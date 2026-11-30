@@ -39,3 +39,19 @@ _Avoid_: Manifest desync
 **Floating skill**:
 Rule `floating-skill`. A `SKILL.md` file (or symlink to one) sitting in a user-level agent skills folder (`.claude/skills`, `.agents/skills`, `.codex/skills`, `.gemini/config/skills`, or `.pi/agent/skills`) outside a plugin or repository, excluding tool-owned app folders. `floating-skill check` fails when any exist; `floating-skill list` returns them as data. See agent-engineering ADR 0003.
 _Avoid_: Loose skill, unmanaged skill
+
+**Markdown database pattern**:
+The `frontmatter-design` model that treats a Markdown vault, wiki, or docs site as a database: a file is a record, its properties are columns, a folder is a table, and a saved view is a query. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
+_Avoid_: Note database, frontmatter database, vault-as-database
+
+**Base layer**:
+The lowest schema layer in `frontmatter-design`: the fields every record requires, stored in a fixed order. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
+_Avoid_: Core fields, global fields, common fields
+
+**Family layer**:
+The middle schema layer in `frontmatter-design`: the fields shared by one record family and kept out of the base layer. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
+_Avoid_: Group fields, category fields, section fields
+
+**Type or archetype layer**:
+The top schema layer in `frontmatter-design`: the extra fields needed by one record type or archetype and kept out of unrelated records. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
+_Avoid_: Subtype fields, leaf fields, record extras
