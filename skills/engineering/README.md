@@ -11,5 +11,6 @@ Daily code and repository hardening skills shipped in the plugin.
 
 - **[ci-reproduce](./ci-reproduce/SKILL.md)**: Diagnose failing CI builds, tests or deployments when local checks pass, build inputs differ, or remote logs are unavailable. Reproduce the failing stage and verify the correction in CI.
 - **[frontmatter-design](./frontmatter-design/SKILL.md)**: Design, extend or audit front matter for Markdown notes in a wiki, vault or docs site.
+- **[taxonomy-design](./taxonomy-design/SKILL.md)**: Structure glossary vocabulary, audit terms across contexts, and compare naming metaphors alongside domain-modeling.
 - **[test-design](./test-design/SKILL.md)**: Design or change tests, fixtures, mocks, snapshots, helpers, or harnesses; audit test-writing anti-patterns; select a proportional brief or read-only verdict.
 - **[xdg](./xdg/SKILL.md)**: XDG Base Directory v0.8 rules for CLI config, data, state, cache, and runtime directories.

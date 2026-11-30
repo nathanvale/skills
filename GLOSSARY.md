@@ -40,6 +40,9 @@ _Avoid_: Manifest desync
 Rule `floating-skill`. A `SKILL.md` file (or symlink to one) sitting in a user-level agent skills folder (`.claude/skills`, `.agents/skills`, `.codex/skills`, `.gemini/config/skills`, or `.pi/agent/skills`) outside a plugin or repository, excluding tool-owned app folders. `floating-skill check` fails when any exist; `floating-skill list` returns them as data. See agent-engineering ADR 0003.
 _Avoid_: Loose skill, unmanaged skill
 
+**taxonomy-design**:
+The [taxonomy-design](./skills/engineering/taxonomy-design/SKILL.md) skill structures glossary vocabulary and audits terms across contexts. domain-modeling owns finding and recording terms during design.
+
 **Markdown database pattern**:
 The `frontmatter-design` model that treats a Markdown vault, wiki, or docs site as a database: a file is a record, its properties are columns, a folder is a table, and a saved view is a query. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
 _Avoid_: Note database, frontmatter database, vault-as-database
