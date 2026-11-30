@@ -13,6 +13,8 @@ Pairs with `domain-modeling`: it finds and records terms during design; this ski
 2. Apply every rule below to the affected entries and their references. For an audit, read [audit.md](audit.md) before assigning readers. For a metaphor choice, read [metaphors.md](metaphors.md).
 3. Return proposed changes with evidence and unresolved decisions. Edit only within authorized scope. After an edit, verify affected labels, cross-references, and caller references; a rename is complete when callers use the preferred term and former synonyms resolve through `_Avoid_`.
 
+When a term becomes a property name or an allowed value, call the Skill tool with `frontmatter-design`.
+
 ## Rules
 
 The entry heading (including an existing `**Term**:`) carries the preferred term; keep the current Markdown layout and fit scope notes and cross-references into the entry's prose. Rules follow ANSI/NISO Z39.19 and W3C SKOS; see [sources.md](sources.md) for per-rule citations.
