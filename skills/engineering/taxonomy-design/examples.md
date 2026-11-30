@@ -20,12 +20,12 @@ The `_Avoid_` placement directs Seal to Fingerprint (R1 to R2). If the two value
 
 ```markdown
 **Chapter**:
-A periodic snapshot belonging to a [Volume](#volume).
+A periodic snapshot belonging to a **Volume**.
 Here Chapter means an approved snapshot; an unapproved candidate is a chapter draft.
 _Avoid_: Episode (periodic snapshot)
 
 **Volume**:
-An annual collection containing [Chapters](#chapter).
+An annual collection containing **Chapter** entries.
 ```
 
 Chapter is part of Volume (R5). The second sentence supplies a scope note (R4) without prescribing a schedule or approval algorithm.
@@ -34,14 +34,14 @@ Chapter is part of Volume (R5). The second sentence supplies a scope note (R4) w
 
 ```markdown
 **Invoice**:
-A request for payment after delivery; see also [Payment](#payment).
+A request for payment after delivery; see also **Payment**.
 _Avoid_: Bill
 
 **Payment**:
-A transfer of funds that settles an obligation; see also [Invoice](#invoice).
+A transfer of funds that settles an obligation; see also **Invoice**.
 ```
 
-These concepts are related (R6), not synonyms or kinds of each other. The reciprocal links preserve that distinction.
+These concepts are related (R6), not synonyms or kinds of each other. The reciprocal references preserve that distinction.
 
 ## Hidden label in private material
 
@@ -49,7 +49,7 @@ In an authorized private glossary only:
 
 ```markdown
 **Chapter**:
-See the [public Chapter entry](../GLOSSARY.md#chapter) for its meaning.
+See **Chapter** in [GLOSSARY.md](../GLOSSARY.md) for its meaning.
 Known hidden label: "chaptar", observed in a fictional transcription.
 ```
 
