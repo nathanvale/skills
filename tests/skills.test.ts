@@ -21,6 +21,7 @@ import {
   plantedCodexPolicies,
   withCatalogCopy,
 } from "./support/catalog-copy.ts";
+import { expectedPromotedSkills } from "./support/promoted-catalog.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const repoCli = join(repositoryRoot(), "src", "cli.ts");
@@ -44,83 +45,7 @@ test("front-door CLI lists promoted skills, validates manifests, and runs greet"
         commandIdentity: "skills.list",
         causeCode: "SUCCESS_UNCHANGED",
         data: {
-          skills: [
-            {
-              name: "ci-reproduce",
-              bucket: "engineering",
-              invocation: "user-invoked",
-              promoted: true,
-              portableCli: null,
-            },
-            {
-              name: "hello-world",
-              bucket: "engineering",
-              promoted: true,
-              portableCli: "skills/engineering/hello-world/dist/cli.mjs",
-            },
-            {
-              name: "taxonomy-design",
-              bucket: "engineering",
-              invocation: "model-invoked",
-              promoted: true,
-              portableCli: null,
-            },
-            {
-              name: "test-design",
-              bucket: "engineering",
-              invocation: "model-invoked",
-              promoted: true,
-              portableCli: null,
-            },
-            {
-              name: "weekly-hardening",
-              bucket: "engineering",
-              promoted: true,
-              portableCli: null,
-            },
-            {
-              name: "xdg",
-              bucket: "engineering",
-              invocation: "user-invoked",
-              promoted: true,
-              portableCli: null,
-            },
-            {
-              name: "delivery-slice",
-              bucket: "experimental",
-              invocation: "model-invoked",
-              promoted: true,
-              portableCli: null,
-            },
-            {
-              name: "test-runner",
-              bucket: "experimental",
-              invocation: "model-invoked",
-              promoted: true,
-              portableCli: null,
-            },
-            {
-              name: "cv-tailor",
-              bucket: "productivity",
-              invocation: "model-invoked",
-              promoted: true,
-              portableCli: "skills/productivity/cv-tailor/dist/cli.mjs",
-            },
-            {
-              name: "imessage-reader",
-              bucket: "productivity",
-              invocation: "user-invoked",
-              promoted: true,
-              portableCli: null,
-            },
-            {
-              name: "linear-intake",
-              bucket: "productivity",
-              invocation: "model-invoked",
-              promoted: true,
-              portableCli: null,
-            },
-          ],
+          skills: expectedPromotedSkills,
         },
       },
     });
@@ -137,7 +62,7 @@ test("front-door CLI lists promoted skills, validates manifests, and runs greet"
       result: {
         commandIdentity: "skills.validate",
         causeCode: "SUCCESS_UNCHANGED",
-        data: { valid: true, skillCount: 12, promotedCount: 11, issues: [] },
+        data: { valid: true, skillCount: 13, promotedCount: 12, issues: [] },
       },
     });
 
@@ -257,7 +182,7 @@ test("copied hello-world skill runs standalone in a sterile folder without node_
 test("portable skill CLI bundles match fresh builds and repository catalogs stay valid", () => {
   expect(helloWorldContract.cli).toBe("hello-world");
   const skills = discoverSkills();
-  expect(skills.length).toBe(12);
+  expect(skills.length).toBe(13);
   expect(skills.find((item) => item.name === "google-contacts")).toMatchObject({
     name: "google-contacts",
     bucket: "in-progress",

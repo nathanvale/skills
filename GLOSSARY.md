@@ -42,3 +42,19 @@ _Avoid_: Loose skill, unmanaged skill
 
 **taxonomy-design**:
 The [taxonomy-design](./skills/engineering/taxonomy-design/SKILL.md) skill structures glossary vocabulary and audits terms across contexts. domain-modeling owns finding and recording terms during design.
+
+**Markdown database pattern**:
+The `frontmatter-design` model that treats a Markdown vault, wiki, or docs site as a database: a file is a record, its properties are columns, a folder is a table, and a saved view is a query. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
+_Avoid_: Note database, frontmatter database, vault-as-database
+
+**Base layer**:
+The lowest schema layer in `frontmatter-design`: the fields every record requires, stored in a fixed order. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
+_Avoid_: Core fields, global fields, common fields
+
+**Family layer**:
+The middle schema layer in `frontmatter-design`: the fields shared by one record family and kept out of the base layer. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
+_Avoid_: Group fields, category fields, section fields
+
+**Type or archetype layer**:
+The top schema layer in `frontmatter-design`: the extra fields needed by one record type or archetype and kept out of unrelated records. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
+_Avoid_: Subtype fields, leaf fields, record extras

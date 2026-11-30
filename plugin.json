@@ -5,6 +5,7 @@
   "name": "nathanvale-skills",
   "skills": [
     "./skills/engineering/ci-reproduce",
+    "./skills/engineering/frontmatter-design",
     "./skills/engineering/hello-world",
     "./skills/engineering/taxonomy-design",
     "./skills/engineering/test-design",
