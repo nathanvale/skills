@@ -53,6 +53,13 @@ test("front-door CLI lists promoted skills, validates manifests, and runs greet"
               portableCli: null,
             },
             {
+              name: "frontmatter-design",
+              bucket: "engineering",
+              invocation: "model-invoked",
+              promoted: true,
+              portableCli: null,
+            },
+            {
               name: "hello-world",
               bucket: "engineering",
               promoted: true,
@@ -130,7 +137,7 @@ test("front-door CLI lists promoted skills, validates manifests, and runs greet"
       result: {
         commandIdentity: "skills.validate",
         causeCode: "SUCCESS_UNCHANGED",
-        data: { valid: true, skillCount: 11, promotedCount: 10, issues: [] },
+        data: { valid: true, skillCount: 12, promotedCount: 11, issues: [] },
       },
     });
 
@@ -250,7 +257,7 @@ test("copied hello-world skill runs standalone in a sterile folder without node_
 test("portable skill CLI bundles match fresh builds and repository catalogs stay valid", () => {
   expect(helloWorldContract.cli).toBe("hello-world");
   const skills = discoverSkills();
-  expect(skills.length).toBe(11);
+  expect(skills.length).toBe(12);
   expect(skills.find((item) => item.name === "google-contacts")).toMatchObject({
     name: "google-contacts",
     bucket: "in-progress",
