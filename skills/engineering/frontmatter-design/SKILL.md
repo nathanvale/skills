@@ -11,6 +11,8 @@ Read [references/sources.md](references/sources.md) for source details, consumer
 
 ## Rules
 
+Before naming a property or listing its allowed values, call the Skill tool with `taxonomy-design`: names and values are preferred terms, and their synonyms stay under `_Avoid_` in the glossary.
+
 - **Define the schema.** Record each key's type, layer, requiredness, allowed values, default, order and writer. Extend the schema only for a real record need.
 
 - **Use three layers.** Keep shared fields in the lowest layer that needs them. The consumer defines each layer's keys and order.
