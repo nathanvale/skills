@@ -1,6 +1,6 @@
 # Fictional worked examples
 
-These snippets use domain-modeling's existing entry shape. Apply the rules in [SKILL.md](SKILL.md); the snippets illustrate them rather than introduce new rules.
+Fictional entries using domain-modeling's `GLOSSARY-FORMAT.md` to illustrate the rules in [SKILL.md](SKILL.md).
 
 ## Two labels for one concept
 
@@ -14,7 +14,7 @@ A value identifying a snapshot's content for comparison with another snapshot.
 _Avoid_: Seal
 ```
 
-The `_Avoid_` placement directs Seal to Fingerprint (R1–R2). If the two values instead identify different objects, keep both concepts and scope them. A matching algorithm alone does not establish equivalence.
+The `_Avoid_` placement directs Seal to Fingerprint (R1 to R2). If the two values instead identify different objects, keep both concepts and scope them; a matching algorithm alone does not establish equivalence.
 
 ## Scope and hierarchy
 
@@ -28,7 +28,7 @@ _Avoid_: Episode (periodic snapshot)
 An annual collection containing [Chapters](#chapter).
 ```
 
-Chapter is part of Volume (R5). The second sentence supplies a scope note (R4). It does not prescribe a schedule or approval algorithm.
+Chapter is part of Volume (R5). The second sentence supplies a scope note (R4) without prescribing a schedule or approval algorithm.
 
 ## Separate a related concept
 
@@ -50,7 +50,7 @@ In an authorized private glossary only:
 ```markdown
 **Chapter**:
 See the [public Chapter entry](../GLOSSARY.md#chapter) for its meaning.
-Known hidden label: “chaptar”, observed in a fictional transcription.
+Known hidden label: "chaptar", observed in a fictional transcription.
 ```
 
 Keep the slip out of public headings and `_Avoid_` (R7). The private pointer uses the public owner instead of copying its definition (R9).
