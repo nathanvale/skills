@@ -6,6 +6,7 @@
   "skills": [
     "./skills/engineering/ci-reproduce",
     "./skills/engineering/hello-world",
+    "./skills/engineering/taxonomy-design",
     "./skills/engineering/test-design",
     "./skills/engineering/weekly-hardening",
     "./skills/engineering/xdg",
