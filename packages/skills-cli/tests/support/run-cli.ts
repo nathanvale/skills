@@ -9,7 +9,7 @@ export type CliRun = {
 };
 
 export function runCli(args: readonly string[]): CliRun {
-  const ran = Bun.spawnSync([process.execPath, "run", cli, ...args, "--json"], {
+  const ran = Bun.spawnSync([process.execPath, "run", cli, "--json", ...args], {
     stdout: "pipe",
     stderr: "pipe",
     timeout: 120_000,

@@ -16,6 +16,8 @@ bun run start -- validate
 bun run start -- floating-skill check
 bun run start -- floating-skill list
 bun run start -- greet World
+bun run start -- bundles check
+bun run start -- changesets gate
 bun run check
 ```
 
