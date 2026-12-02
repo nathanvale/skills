@@ -126,7 +126,7 @@
     "rules": [
       {
         "from": "internal",
-        "allow": ["internal/test-support", "skill"]
+        "allow": ["internal/test-support", "internal/known-flaky", "skill"]
       },
       {
         "from": "skill",

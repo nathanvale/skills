@@ -66,6 +66,21 @@ export const repositoryCauses = {
   DOMAIN_RECORDED_SIZE_FILE_INVALID: domainRefusal,
   DOMAIN_RECORDED_SIZE_SETTINGS_INVALID: domainRefusal,
   DOMAIN_RECORDED_SIZE_FALLOW_FAILED: domainRefusal,
+  DOMAIN_FLAKY_TESTS_NEW: { ...domainRefusal, carriesData: true },
+  DOMAIN_FLAKY_TESTS_REASON_MISSING: { ...domainRefusal, carriesData: true },
+  DOMAIN_FLAKY_TESTS_SCOPE_MISSING: domainRefusal,
+  DOMAIN_FLAKY_TESTS_RUN_FAILED: domainRefusal,
+  DOMAIN_FLAKY_TESTS_PACKAGE_UNKNOWN: domainRefusal,
+  DOMAIN_FLAKY_TESTS_FILE_UNREADABLE: domainRefusal,
+  DOMAIN_FLAKY_TESTS_HELD: { ...domainRefusal, guidance: "handoff" },
+  DOMAIN_FLAKY_TESTS_UNRESOLVED: { ...domainRefusal, guidance: "handoff" },
+  DOMAIN_FLAKY_TESTS_UNAVAILABLE: { ...domainRefusal, guidance: "handoff" },
+  DOMAIN_FLAKY_TESTS_UNCONFIRMED: {
+    ...domainRefusal,
+    guidance: "handoff",
+    outcome: "failed",
+    transactionState: "unknown",
+  },
 } as const satisfies CauseTable;
 
 export const readOnlyStation = {

@@ -5,10 +5,12 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 const KERNEL = "agent-cli-kernel";
-const USAGE = "Usage: bundle <entry.ts> <output.mjs>\n";
+const USAGE =
+  "Usage: bundle <entry.ts> <output.mjs> [--committed-output=<output.mjs>]\n";
+const COMMITTED_OUTPUT = "--committed-output=";
 const REBUILD =
   "run bun install --frozen-lockfile, then turbo run build in this package.";
 
@@ -98,28 +100,68 @@ function kernelCommit(root: string): string {
   return pinned;
 }
 
-async function render(entry: string, banner: string): Promise<Buffer> {
+type Rendered = { readonly code: Buffer; readonly map: Buffer };
+
+function mapSourcesFrom(
+  text: string,
+  cwd: string,
+  committedFolder: string,
+): Buffer {
+  const map: unknown = JSON.parse(text);
+  const sources = field(map, "sources");
+  if (typeof map !== "object" || map === null || !Array.isArray(sources))
+    throw new Error(
+      "Bun.build wrote a source map without a sources list. Repair: check the Bun version against the toolchain pin, then run bundle again.",
+    );
+  const rebased = {
+    ...map,
+    sources: sources.map((source: unknown) =>
+      typeof source === "string"
+        ? relative(committedFolder, resolve(cwd, source))
+        : source,
+    ),
+  };
+  return Buffer.from(`${JSON.stringify(rebased)}\n`);
+}
+
+async function render(
+  entry: string,
+  banner: string,
+  cwd: string,
+  committed: string,
+): Promise<Rendered> {
   const built = await Bun.build({
     entrypoints: [entry],
     target: "bun",
     format: "esm",
     minify: true,
-    sourcemap: "none",
+    sourcemap: "linked",
+    naming: basename(committed),
     banner,
     throw: false,
   });
-  const [output] = built.outputs;
-  if (!built.success || built.outputs.length !== 1 || output === undefined)
+  const code = built.outputs.find((output) => output.kind === "entry-point");
+  const map = built.outputs.find((output) => output.kind === "sourcemap");
+  if (
+    !built.success ||
+    built.outputs.length !== 2 ||
+    code === undefined ||
+    map === undefined
+  )
     throw new Error(
-      `Bun.build cannot bundle ${entry} into one file: ${built.logs.map((log) => log.message).join("; ") || `${built.outputs.length} outputs`}. Repair: fix ${entry}, then run bundle again.`,
+      `Bun.build cannot bundle ${entry} into one file and its source map: ${built.logs.map((log) => log.message).join("; ") || `${built.outputs.length} outputs`}. Repair: fix ${entry}, then run bundle again.`,
     );
-  return Buffer.from(await output.arrayBuffer());
+  return {
+    code: Buffer.from(await code.arrayBuffer()),
+    map: mapSourcesFrom(await map.text(), cwd, dirname(committed)),
+  };
 }
 
 async function bundle(
   cwd: string,
   entry: string,
   output: string,
+  committedOutput: string,
 ): Promise<string> {
   const entryPath = resolve(cwd, entry);
   if (lstatSync(entryPath, { throwIfNoEntry: false })?.isFile() !== true)
@@ -129,21 +171,36 @@ async function bundle(
       "create the entry, or fix the build script that names it.",
     );
   const banner = `// bundle: ${KERNEL}@${kernelCommit(workspaceRoot(cwd))} bun@${Bun.version}`;
-  const rendered = await render(entryPath, banner);
+  const rendered = await render(
+    entryPath,
+    banner,
+    cwd,
+    resolve(cwd, committedOutput),
+  );
   const outputPath = resolve(cwd, output);
   mkdirSync(dirname(outputPath), { recursive: true });
-  writeFileSync(outputPath, rendered);
-  return `Built ${output} (${rendered.length} bytes).`;
+  writeFileSync(outputPath, rendered.code);
+  writeFileSync(`${outputPath}.map`, rendered.map);
+  return `Built ${output} (${rendered.code.length} bytes) and ${output}.map (${rendered.map.length} bytes).`;
 }
 
 async function main(args: readonly string[], cwd: string): Promise<number> {
-  const [entry, output] = args;
-  if (args.length !== 2 || entry === undefined || output === undefined) {
+  const [entry, output, committed] = args;
+  if (
+    args.length < 2 ||
+    args.length > 3 ||
+    entry === undefined ||
+    output === undefined ||
+    (committed !== undefined && !committed.startsWith(COMMITTED_OUTPUT))
+  ) {
     process.stderr.write(USAGE);
     return 2;
   }
+  const committedOutput = committed?.slice(COMMITTED_OUTPUT.length) || output;
   try {
-    process.stdout.write(`${await bundle(cwd, entry, output)}\n`);
+    process.stdout.write(
+      `${await bundle(cwd, entry, output, committedOutput)}\n`,
+    );
     return 0;
   } catch (error) {
     if (error instanceof Refusal) {

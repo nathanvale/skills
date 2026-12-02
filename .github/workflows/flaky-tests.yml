@@ -1,0 +1,59 @@
+name: Flaky tests
+
+on:
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  CACHE_PATHS: |
+    .turbo/cache
+    .eslintcache
+    ~/.bun/install/cache
+
+jobs:
+  flaky-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Restore the Turborepo task cache, the ESLint cache and the Bun install cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CACHE_PATHS }}
+          key: hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
+            hosted-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: Install Poppler for PDF text and metadata tests
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Build the bundles the tests run
+        run: bun run tasks build
+      - name: Rerun every package's tests and report flaky ones (reporting only)
+        id: flaky
+        continue-on-error: true
+        run: bun packages/skills-cli/src/cli.ts tests flaky --all --json > flaky-tests-result.json
+      - name: Upload the flaky-test result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flaky-tests-result
+          path: flaky-tests-result.json
+          if-no-files-found: warn
+      - name: Name the result in the run summary
+        if: always()
+        env:
+          OUTCOME: ${{ steps.flaky.outcome }}
+        run: |
+          {
+            echo "skills tests flaky: ${OUTCOME}"
+            bun -e 'const body = await Bun.file("flaky-tests-result.json").json().catch(() => null); console.log(body?.message ?? "No result envelope was written.")'
+          } >> "$GITHUB_STEP_SUMMARY"

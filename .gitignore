@@ -4,6 +4,7 @@ node_modules/
 !skills/*/*/dist/cli.mjs
 !hooks/*/dist/
 !hooks/*/dist/compaction-reground.mjs
+!hooks/*/*/dist/
 coverage/
 .fallow/
 .DS_Store

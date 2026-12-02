@@ -29,6 +29,8 @@ import { stopGateCommand } from "./stop-gate/stop-gate.ts";
 import { agentsCheckCommand } from "./agents/check.ts";
 import { agentsSyncCommand } from "./agents/sync.ts";
 import { setupCommand } from "./setup/setup.ts";
+import { flakyTestsCommand } from "./flaky-tests/flaky.ts";
+import { flakyTestsRecordCommand } from "./flaky-tests/record.ts";
 
 const causes = {
   ...repositoryCauses,
@@ -465,6 +467,8 @@ export function skillsContract(environment: Environment = process.env) {
       stopGateCommand(state, home, pathBoundary.parse),
       agentsCheckCommand,
       agentsSyncCommand(state, pathBoundary.parse),
+      flakyTestsCommand(pathBoundary.parse),
+      flakyTestsRecordCommand(state, pathBoundary.parse),
       pendingCommand(state, home),
     ],
     state: state.descriptor,
