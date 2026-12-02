@@ -127,7 +127,14 @@ const packageInputs: readonly InputRow[] = [
   },
   {
     input: `cv-tailor hashed env ${cvTailorStateVariable}`,
-    change: { env: { [cvTailorStateVariable]: "/cv-tailor-state" } },
+    change: {
+      env: {
+        [cvTailorStateVariable]: flipped(
+          cvTailorStateVariable,
+          "/cv-tailor-state",
+        ),
+      },
+    },
     invalidates: [cvTailor.test],
   },
   {
@@ -439,7 +446,14 @@ const faultyConfigs: readonly FaultyConfig[] = [
     task: cvTailor.test,
     row: {
       input: `cv-tailor hashed env ${cvTailorStateVariable}`,
-      change: { env: { [cvTailorStateVariable]: "/cv-tailor-state" } },
+      change: {
+        env: {
+          [cvTailorStateVariable]: flipped(
+            cvTailorStateVariable,
+            "/cv-tailor-state",
+          ),
+        },
+      },
       invalidates: [cvTailor.test],
     },
   },
