@@ -16,20 +16,16 @@ staged() {
 check_staged_blobs() {
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
-  unformatted=""
-  set -f
-  IFS='
-'
-  for file in $(git diff --cached --name-only --diff-filter=ACMR); do
-    case "$(git diff --cached --numstat -- "$file")" in
-      "-	-	"*) continue ;;
-    esac
-    git show ":$file" > "$scratch/staged"
-    "$bin/biome" format --stdin-file-path="$file" < "$scratch/staged" > "$scratch/formatted" 2>/dev/null || true
-    cmp -s "$scratch/staged" "$scratch/formatted" || unformatted="$unformatted $file"
-  done
-  unset IFS
-  set +f
+  unformatted=$(staged | BIOME="$bin/biome" SCRATCH="$scratch" xargs -0 sh -c '
+    for file do
+      case "$(git diff --cached --numstat -- "$file")" in
+        "-	-	"*) continue ;;
+      esac
+      git show ":$file" > "$SCRATCH/staged"
+      "$BIOME" format --stdin-file-path="$file" < "$SCRATCH/staged" > "$SCRATCH/formatted" 2>/dev/null || true
+      cmp -s "$SCRATCH/staged" "$SCRATCH/formatted" || printf " %s" "$file"
+    done
+  ' sh)
   if [ -n "$unformatted" ]; then
     echo "pre-commit: the staged copy of these files is not Biome-formatted:$unformatted. Some staged files also have unstaged edits, so the hook will not rewrite them. Repair: run bun run format, stage the rewritten files, and commit again. Done when bun run format:check passes." >&2
     exit 1
