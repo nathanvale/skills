@@ -45,6 +45,17 @@ async function changedPaths(
     if (!listed.ok) return listed;
     for (const path of nulSeparated(listed.stdout)) paths.add(path);
   }
+  const untracked = await git([
+    "ls-files",
+    "-z",
+    "--others",
+    "--exclude-standard",
+    "--full-name",
+    "--",
+    ":(top).changeset",
+  ]);
+  if (!untracked.ok) return untracked;
+  for (const path of nulSeparated(untracked.stdout)) paths.add(path);
   return { ok: true, paths: [...paths] };
 }
 

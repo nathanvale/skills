@@ -98,6 +98,23 @@ test("changesets gate passes a package-source change that adds a changeset", () 
   });
 });
 
+test("changesets gate counts an untracked changeset that bun changeset add just wrote", () => {
+  withBranch((root) => {
+    write(root, "packages/demo/src/main.ts", "export const a = 2;\n");
+    commitAll(root, "change source");
+    write(root, ".changeset/untracked-demo.md", "---\n---\n\nDemo.\n");
+    expect(gate(root)).toMatchObject({
+      exitCode: 0,
+      body: {
+        result: {
+          causeCode: "SUCCESS_UNCHANGED",
+          data: { changesets: [".changeset/untracked-demo.md"] },
+        },
+      },
+    });
+  });
+});
+
 test("changesets gate does not count the changesets README as a changeset", () => {
   withBranch((root) => {
     write(root, "packages/demo/src/main.ts", "export const a = 2;\n");
