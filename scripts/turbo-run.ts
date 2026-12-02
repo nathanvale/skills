@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 type FailedTask = {
   readonly packageName: string;
@@ -9,6 +9,17 @@ type FailedTask = {
 
 const quietFlags = ["--output-logs=errors-only", "--summarize"];
 const summaryLine = /^Summary:\s+(\S+\.json)\s*$/m;
+const packageRunnerBin = /[\\/]node_modules[\\/]\.bin[\\/]?$/;
+
+function pathWithoutPackageRunnerBins(path: string): string {
+  const entries = path.split(delimiter);
+  const firstShellEntry = entries.findIndex(
+    (entry) => !packageRunnerBin.test(entry),
+  );
+  return firstShellEntry === -1
+    ? ""
+    : entries.slice(firstShellEntry).join(delimiter);
+}
 
 function own(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null
@@ -57,7 +68,16 @@ async function main(args: readonly string[], root: string): Promise<number> {
       ...args,
       ...quietFlags,
     ],
-    { cwd: root, stdin: "inherit", stdout: "pipe", stderr: "inherit" },
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: pathWithoutPackageRunnerBins(process.env.PATH ?? ""),
+      },
+      stdin: "inherit",
+      stdout: "pipe",
+      stderr: "inherit",
+    },
   );
   let output = "";
   const decoder = new TextDecoder();

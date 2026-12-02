@@ -30,7 +30,13 @@ function fixtureRepository(testScript: string): string {
   writeFileSync(
     join(root, "turbo.json"),
     JSON.stringify({
-      tasks: { test: { description: "Fixture test task.", outputs: [] } },
+      tasks: {
+        test: {
+          description: "Fixture test task that hashes PATH.",
+          env: ["PATH"],
+          outputs: [],
+        },
+      },
     }),
   );
   writeFileSync(
@@ -52,10 +58,10 @@ function fixtureRepository(testScript: string): string {
   return root;
 }
 
-function runWrapper(root: string) {
+function runWrapper(root: string, path = toolEnv().PATH ?? "") {
   const ran = Bun.spawnSync([process.execPath, wrapper, "test"], {
     cwd: root,
-    env: toolEnv(),
+    env: { ...toolEnv(), PATH: path },
     stdout: "pipe",
     stderr: "pipe",
     ...toolTimeout,
@@ -94,6 +100,37 @@ test("a passing run keeps task output out of the agent's view", () => {
       noisy: ran.stdout.includes(noisyLine),
       failures: ran.stderr.includes("failed:"),
     }).toEqual({ exitCode: 0, noisy: false, failures: false });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function cachedTasks(stdout: string): number | undefined {
+  const cached = /Cached:\s+(\d+) cached/.exec(stdout)?.[1];
+  return cached === undefined ? undefined : Number(cached);
+}
+
+test("a PATH-hashing task replays from cache when bun run has prepended its node_modules/.bin folders, and misses when a real tool folder is added", () => {
+  const root = fixtureRepository(`echo ${noisyLine}`);
+  const shellPath = toolEnv().PATH ?? "";
+  const bunRunPath = [
+    join(root, "pkgs", "fixture", "node_modules", ".bin"),
+    join(root, "node_modules", ".bin"),
+    join(root, "..", "node_modules", ".bin"),
+    shellPath,
+  ].join(":");
+  try {
+    const first = runWrapper(root, shellPath);
+    const throughBunRun = runWrapper(root, bunRunPath);
+    const withToolFolder = runWrapper(root, `${shellPath}:${root}/tools`);
+    expect({
+      exitCodes: [first.exitCode, throughBunRun.exitCode, withToolFolder.exitCode],
+      cached: [
+        cachedTasks(first.stdout),
+        cachedTasks(throughBunRun.stdout),
+        cachedTasks(withToolFolder.stdout),
+      ],
+    }).toEqual({ exitCodes: [0, 0, 0], cached: [0, 1, 0] });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
