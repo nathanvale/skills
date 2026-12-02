@@ -1,27 +1,8 @@
 # `nathanvale/skills`
 
-Reusable agent skills built on `bun-typescript-template` and `agent-cli-kernel`.
+Agent skills and a coordinator hook, shipped as one plugin for Claude Code, Codex and Antigravity. Other agents can add the skills with `skills.sh`.
 
-- **Front-door CLI:** one `agent-cli-kernel` application CLI (`packages/skills-cli/src/cli.ts`, run with `bun run start`) for listing, validating, and running skill commands.
-- **Nested `skills/` buckets:** Matt Pocock-style category folders (`skills/engineering/`, `skills/experimental/`, `skills/productivity/`, `skills/in-progress/`) with `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and root `plugin.json`.
-- **Portable kernel-backed skills:** skills that need deterministic execution are private Bun workspace packages: source, tests and a zero-`node_modules`, cross-platform `dist/cli.mjs` bundle sit beside the skill's `SKILL.md`. Turborepo builds and tests them (`bun run tasks build test`) and caches what passed across git worktrees.
-
-## Quick start
-
-```sh
-bun install --frozen-lockfile
-bun run start -- --help
-bun run start -- list
-bun run start -- validate
-bun run start -- floating-skill check
-bun run start -- floating-skill list
-bun run start -- greet World
-bun run check
-```
-
-`bun run start -- floating-skill check` checks user-level skill folders for floating skills per agent-engineering ADR 0003 and exits 3 when any exist (`--home <path>` overrides the home directory); `bun run start -- floating-skill list` returns the full report as typed data and exits 0.
-
-## Installation
+## Install the plugin
 
 ### Claude Code
 
@@ -89,24 +70,24 @@ Experimental skills that load with the plugin but are not yet stable.
 
 ### Coordinator reground (Claude Code and Antigravity)
 
-After a coordinator session compacts its context, this plugin puts a short reground note back into that session's context. The note tells the coordinator to reread its standing orders and its unit state in the state folder before any gated act. The hook stays silent for every session that is not on the coordinator roster, and for subagents.
+After a coordinator session compacts its context, the plugin puts a short reground note back into that session. The note tells the coordinator to reread its standing orders and its unit state before any gated act. The hook stays silent for subagents and for every session that is not on the coordinator roster.
 
-Both platforms share the same coordinator roster, state folder, shell wrapper (`hooks/coordinator/reground/reground.sh`), and reground wording:
+Both platforms run the same shell wrapper, `hooks/coordinator/reground/reground.sh`, with the same roster, state folder and wording:
 
-- **Claude Code** loads `hooks/claude/hooks.json`, which runs on `SessionStart` (`compact`) and returns `hookSpecificOutput.additionalContext`.
-- **Antigravity** loads root `hooks.json` (`coordinator-compaction-reground`), which runs on `PreInvocation`. For rostered conversations, the hook scans `transcriptPath` from its saved byte offset for new completed `CHECKPOINT` steps. It injects `injectSteps[0].systemMessage.systemMessage` once per compaction and saves the compaction cursor in `<state folder>/compaction-cursors/<conversationId>`. Non-rostered conversations exit with `{}` and never create `compaction-cursors/`. If `/rewind` truncates or rewrites a transcript, the `prefixSha256` continuity hash mismatch resets the cursor without a repeat injection and fires again on the next `CHECKPOINT`.
+- **Claude Code** loads `hooks/claude/hooks.json`. The hook runs on `SessionStart` with the `compact` matcher and returns `hookSpecificOutput.additionalContext`.
+- **Antigravity** loads the root `hooks.json` (key `coordinator-compaction-reground`). The hook runs on `PreInvocation`. For a rostered conversation, it reads `transcriptPath` from its saved byte offset and looks for new completed `CHECKPOINT` steps. It injects `injectSteps[0].systemMessage.systemMessage` once per compaction and saves its cursor in `<state folder>/compaction-cursors/<conversationId>`. A conversation that is not on the roster gets `{}`, and the hook creates no `compaction-cursors/` folder for it. If `/rewind` cuts or rewrites a transcript, the `prefixSha256` check resets the cursor without a second injection, and the hook fires again on the next `CHECKPOINT`.
 
-The hook reads one state folder:
+The hook reads one state folder, the first that applies:
 
-- `COORDINATION_STATE_DIR`, when it is set to an absolute path of at most 256 characters with no control characters. A relative, longer, or control-character value makes the hook stay silent.
-- Otherwise, `$XDG_STATE_HOME/my-agent-dojo/agent-coordination`, when `XDG_STATE_HOME` is an absolute path.
-- Otherwise, `$HOME/.local/state/my-agent-dojo/agent-coordination`.
+- `COORDINATION_STATE_DIR`, when it is an absolute path of at most 256 characters with no control characters. Any other value makes the hook stay silent.
+- `$XDG_STATE_HOME/my-agent-dojo/agent-coordination`, when `XDG_STATE_HOME` is an absolute path.
+- `$HOME/.local/state/my-agent-dojo/agent-coordination`.
 
-The roster is the `coordinator-roster` folder inside the state folder. Each roster entry is a file named by a session id or conversation id. Its first line is the coordinator's folder name in the state folder: lowercase letters, digits, and hyphens, up to 64 characters. Any other first line gets a note without the folder name.
+The roster is the `coordinator-roster` folder inside the state folder. Each roster entry is a file named by a session ID or conversation ID. Its first line is the coordinator's folder name in the state folder: lowercase letters, digits and hyphens, at most 64 characters. Any other first line gets the note without a folder name.
 
-Claude Code and Antigravity pass their own environment to the hook. Set `COORDINATION_STATE_DIR` in the environment that the tool starts with, not in a project's `.env` file.
+Claude Code and Antigravity pass their own environment to the hook. Set `COORDINATION_STATE_DIR` in the environment that the tool starts with. A project's `.env` file does not reach the hook.
 
-To register a coordinator, run these commands from its own shell. Replace `example-coordinator` with its folder name:
+To register a coordinator, run these commands in its own shell. Replace `example-coordinator` with its folder name:
 
 ```sh
 session_id="${CLAUDE_CODE_SESSION_ID:-${ANTIGRAVITY_CONVERSATION_ID:?}}"
@@ -122,10 +103,62 @@ state="${COORDINATION_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/my-agent-
 rm -f "$state/coordinator-roster/$session_id" "$state/compaction-cursors/$session_id"
 ```
 
-The hook needs `bun` on `PATH`. Without it, the hook does nothing. The hook looks up `bun` from inside the plugin's own folder, so a `bun` in the session's project folder never runs.
+The hook needs `bun` on `PATH`. Without `bun`, the hook does nothing. The hook looks up `bun` from inside the plugin's own folder, so a `bun` in the session's project folder never runs.
 
-## Adding a skill with a portable kernel CLI
+## Work on this repository
 
-1. Make `skills/<bucket>/<skill>/` a workspace package: a `package.json` named `@repo/<skill>` with `"private": true`, `build` set to `bundle src/main.ts dist/cli.mjs`, `test` set to `test-run tests`, and `@repo/bundler` and `@repo/test-support` as devDependencies; plus a `bunfig.toml` preloading `@repo/test-support/preload`.
-2. Put the command and contract in its `src/`, add `src/main.ts` to `.fallowrc.json` `"entry"`, and run `bun run tasks build test --filter=@repo/<skill>`. To expose it on the front-door CLI, export it from the package's `"."` entry and register it in `packages/skills-cli/src/commands.ts`.
-3. Add `skills/<bucket>/<skill>/SKILL.md`, register promoted skills in `.claude-plugin/plugin.json` and `plugin.json`, and run `bun run check`.
+You need Bun 1.4.4, the version in `devEngines.packageManager`.
+
+1. Install the dependencies:
+
+   ```sh
+   bun install --frozen-lockfile
+   ```
+
+2. Check that your agent has the Turborepo skill. If the check refuses, run the command it prints, then run it again:
+
+   ```sh
+   bun run doctor
+   ```
+
+3. Run every check:
+
+   ```sh
+   bun run check
+   ```
+
+Each skill or hook that ships code is a private Bun workspace package named `@repo/<folder>`. Its source, tests and committed `dist/` bundle sit beside its `SKILL.md`. Shared code lives in `packages/`. Turborepo builds and tests the packages. It caches each passing task, and every git worktree of this repository shares that cache. Before you change `turbo.json`, a package script or CI, read the `turborepo` skill from `nathanvale-skills-vendored` and the docs in `node_modules/turbo/docs/README.md`.
+
+| Task | Command |
+| --- | --- |
+| Build and test every package | `bun run tasks build test` |
+| Build and test one package | `bun run tasks build test --filter=@repo/<package>` |
+| Build and test what your branch changed | `bun run tasks build test --affected` |
+| Rebuild the committed bundles | `bun run build:bundles` |
+| Check that every committed bundle matches a fresh build | `bun run check:bundles` |
+| Copy one package with its runtime dependencies only | `bun run prune @repo/<package> --out-dir=<folder>` |
+| Run the repository CLI | `bun run start -- <command>` |
+
+`bun run tasks` shows only the output of failed tasks. After a failure, it prints the package, the task and the path of the log that holds the error.
+
+The repository CLI has these commands. Add `--json` for one machine-readable result:
+
+- `list`: list every skill with its bucket and its bundle.
+- `validate`: check each `SKILL.md` front matter against the plugin manifests.
+- `floating-skill check`: exit 3 when a user-level skill folder holds a skill outside a plugin or repository (agent-engineering ADR 0003). `--home <path>` sets the home folder to scan.
+- `floating-skill list`: return the full floating-skill report and exit 0.
+- `doctor`: check that each supported agent has the vendored `turborepo` skill.
+- `greet <name>`: run the `hello-world` reference command.
+
+### Add a skill with a portable kernel CLI
+
+1. In `skills/<bucket>/<skill>/`, add a `package.json` named `@repo/<skill>` with `"private": true`.
+2. In that file, set the `build` script to `bundle src/main.ts dist/cli.mjs` and the `test` script to `test-run tests`.
+3. List `@repo/bundler` and `@repo/test-support` under `devDependencies`, and `agent-cli-kernel` under `dependencies` as `catalog:`.
+4. Add a `bunfig.toml` that preloads `@repo/test-support/preload`.
+5. Put the command and its contract in `src/`, and add `src/main.ts` to `"entry"` in `.fallowrc.json`.
+6. Run `bun run tasks build test --filter=@repo/<skill>`.
+7. Add `SKILL.md`, and register a promoted skill in `.claude-plugin/plugin.json` and `plugin.json`.
+8. Run `bun run check`.
+
+To expose the command on the repository CLI, export it from the package's `"."` entry and register it in `packages/skills-cli/src/commands.ts`.
