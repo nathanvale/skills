@@ -47,7 +47,7 @@
     "doctor": "bun packages/skills-cli/src/cli.ts doctor",
     "regenerate": "turbo run build",
     "check": "bun run check:static && bun run tasks build test",
-    "check:static": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow",
+    "check:static": "bun run check:bundles && bun run lint && bun run lint:md && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow",
     "tasks": "bun scripts/turbo-run.ts",
     "prune": "bun scripts/prune.ts",
     "build:bundles": "turbo run build",
@@ -57,8 +57,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "quality:fallow": "node_modules/.bin/fallow --format json --quiet --type-aware --type-aware-require complete --fail-on-issues --baseline-mode identity --baseline fallow-dead-code-recorded-hits.json --dupes-baseline fallow-duplicates-recorded-hits.json --health-baseline fallow-health-recorded-hits.json",
     "quality:fallow:record-hits": "node_modules/.bin/fallow --format json --quiet --type-aware --type-aware-require complete --save-baseline fallow-dead-code-recorded-hits.json && node_modules/.bin/fallow dupes --format json --quiet --save-baseline fallow-duplicates-recorded-hits.json && node_modules/.bin/fallow health --report-only --format json --quiet --baseline-mode identity --save-baseline fallow-health-recorded-hits.json && biome format --write fallow-dead-code-recorded-hits.json fallow-duplicates-recorded-hits.json fallow-health-recorded-hits.json",
-    "lint": "eslint . --max-warnings 0 --cache --cache-strategy content --cache-location .eslintcache",
-    "format:check": "biome format .",
+    "lint": "eslint . --max-warnings 0 --concurrency auto --suppressions-location recorded-hits/eslint-suppressions.json -f ./config/agent-formatter.mjs",
+    "lint:md": "rumdl check --fail-on warning -q .",
+    "lint:md:fix": "rumdl check --fix --unfixable MD040 .",
+    "format:check": "biome format --reporter=concise --colors=off --max-diagnostics=10 .",
+    "format:changed": "biome format --changed --write --reporter=concise --colors=off",
     "format": "biome format --write ."
   },
   "dependencies": {
@@ -68,15 +71,17 @@
     "@biomejs/biome": "2.6.7",
     "@changesets/cli": "3.0.3",
     "@changesets/read": "1.0.1",
-    "@types/bun": "1.4.4",
-    "fallow": "3.43.2",
-    "typescript": "npm:@typescript/typescript6@6.0.2",
-    "@typescript/native": "npm:typescript@7.1.0-beta",
-    "eslint": "10.15.0",
     "@eslint/js": "10.0.1",
-    "typescript-eslint": "8.73.0",
+    "@types/bun": "1.4.4",
+    "@typescript/native": "npm:typescript@7.1.0-beta",
+    "agent-gates": "github:nathanvale/agent-gates#fa0db27320a8f77f2c71d7d558f489fae22f327f",
+    "eslint": "10.15.0",
+    "fallow": "3.43.2",
     "fallow-type-aware": "3.43.2",
-    "turbo": "2.11.13"
+    "rumdl": "0.3.5",
+    "turbo": "2.11.13",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.73.0"
   },
   "overrides": {
     "@typescript/old@npm:typescript@^6": "npm:typescript@6.0.2"

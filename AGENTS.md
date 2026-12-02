@@ -10,6 +10,22 @@ List packages, their paths and tasks: `bunx turbo ls --output=json`
 Build portable skill CLIs and bundles: `bun run build:bundles`
 Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
 Smoke: `bun run start -- --help`
+
+## Lint, Markdown and format
+
+Lint output: `bun run lint` prints one line per finding (`path:line rule message (docs url)`) and nothing on a pass; each custom rule's page is in `config/rule-docs/`; `bunx eslint . -f stylish` gives the long view
+Apply safe lint fixes: `bunx eslint . --fix --fix-type layout,suggestion` (never `problem` fixes); preview with `--fix-dry-run -f json`
+Lint is slow: `TIMING=1 bunx eslint .` (or `--stats -f json`); the first type-aware rule always looks slowest, so time rules one at a time; never part of a normal run
+Lint suppressions live only in `recorded-hits/eslint-suppressions.json` (inline config is off): add with `--suppress-rule <id>` when a new rule lands, shrink with `--prune-suppressions`; CI refuses a raised count
+No ESLint cache: type-aware rules read other files, so a cached pass can be stale; Turborepo's hash is the only skip
+Markdown: `bun run lint:md`; fix with `bun run lint:md:fix` (rumdl replaces an em or en dash with a hyphen; a code fence with no language stays yours to name)
+Format: `bun run format:check` is the gate; `bun run format:changed` formats what differs from `main` in an agent loop; the commit hook formats staged files
+
+## Naming
+
+While designing, run `domain-modeling`: it finds the terms and records them in `GLOSSARY.md`.
+To structure or audit the glossary (one preferred term per concept, synonyms on _Avoid_), run `taxonomy-design`.
+Name files, folders and symbols with glossary terms.
 Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
 Source packet: `https://github.com/nathanvale/skills`
 

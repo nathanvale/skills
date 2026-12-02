@@ -30,7 +30,7 @@ type HealthData = {
 };
 
 const HEALTH_FILE = "fallow-health-recorded-hits.json";
-const ESLINT_FILE = "eslint-suppressions.json";
+const ESLINT_FILE = "recorded-hits/eslint-suppressions.json";
 const HEALTH_KEYS =
   "kind finding_counts identity_finding_counts runtime_coverage_findings target_keys approved".split(
     " ",

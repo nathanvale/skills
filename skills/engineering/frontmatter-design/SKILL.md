@@ -43,7 +43,7 @@ Before naming a property or listing its allowed values, call the Skill tool with
 ## Gotchas
 
 - Anything before the opening `---` (a BOM, a blank line) and the block is read as body text.
-- `: ` inside an unquoted value breaks the YAML. Quote it.
+- A colon followed by a space inside an unquoted value breaks the YAML. Quote it.
 - One name, one type, vault-wide: `status` cannot be text in one note and a list in another.
 - Lists are YAML lists, never comma-separated strings.
 - Hugo reserves `type`, and its `aliases` means redirects. Do not reuse either for your own meaning.

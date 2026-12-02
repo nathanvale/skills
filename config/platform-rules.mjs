@@ -6,6 +6,9 @@ export default {
     "no-host-path-literal": {
       meta: {
         type: "problem",
+        docs: {
+          url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-host-path-literal.md",
+        },
         schema: [],
         messages: {
           host: '"{{path}}" names a folder on one host\'s filesystem, so the code fails on the other OS: /private/tmp exists only on macOS, and what sits under /usr/share differs between hosts. Repair: make a scratch folder with testFolder(prefix) from tests/support/test-folder.ts, or derive the system path from the host and check its precondition with a test-owned read.',

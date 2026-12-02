@@ -20,6 +20,7 @@
         "$TURBO_ROOT$/skills/engineering/hello-world/dist/**",
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/AGENTS.md",
+        "$TURBO_ROOT$/config/**",
         "$TURBO_ROOT$/scripts/**",
         "$TURBO_ROOT$/skills/*/*/bunfig.toml",
         "$TURBO_ROOT$/hooks/*/*/bunfig.toml",

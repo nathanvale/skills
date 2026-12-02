@@ -350,6 +350,9 @@ const doctorInput = {
   ],
 } as const;
 
+const slowLintRoute =
+  "Lint is slow? Run TIMING=1 bunx eslint . (or --stats -f json) and time rules one at a time: the first type-aware rule always looks slowest.";
+
 const turborepoSkillRepair =
   "run the commands the message names for that agent, then run bun run doctor again.";
 
@@ -414,7 +417,7 @@ const doctor = command({
     return context.result(
       { commandIdentity: "skills.doctor", causeCode: succeeded },
       {
-        message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
+        message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}. ${slowLintRoute}`,
         data: report,
         effects: noEffects,
       },

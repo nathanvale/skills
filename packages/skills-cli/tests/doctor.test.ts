@@ -43,7 +43,7 @@ function withHome(run: (home: string) => void): void {
   }
 }
 
-test("doctor passes when Claude Code's install record names a readable turborepo skill", () => {
+test("doctor passes when Claude Code's install record names a readable turborepo skill, and names the slow-lint route", () => {
   withHome((home) => {
     const installPath = join(home, "plugin-cache", "vendored");
     mkdirSync(join(installPath, "skills", "turborepo"), { recursive: true });
@@ -55,6 +55,8 @@ test("doctor passes when Claude Code's install record names a readable turborepo
     expect(runDoctor(home)).toMatchObject({
       exitCode: 0,
       body: {
+        message:
+          "The turborepo skill is installed for claude-code. Lint is slow? Run TIMING=1 bunx eslint . (or --stats -f json) and time rules one at a time: the first type-aware rule always looks slowest.",
         result: {
           commandIdentity: "skills.doctor",
           causeCode: "SUCCESS_UNCHANGED",
