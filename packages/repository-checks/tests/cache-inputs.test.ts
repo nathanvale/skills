@@ -35,13 +35,20 @@ const everyTask: readonly string[] = ["build", "test"];
 const cvTailorSource = "skills/productivity/cv-tailor/src/main.ts";
 const cvTailorStateVariable = "CV_TAILOR_STATE_DIR";
 
+function flipped(variable: string, value: string): string {
+  return process.env[variable] === value ? `not-${value}` : value;
+}
+
 const globalInputs: readonly InputRow[] = [
   { input: "bunfig.toml", change: { file: "bunfig.toml" } },
   { input: "bun.lock", change: { file: "bun.lock" } },
   { input: "tsconfig.json", change: { file: "tsconfig.json" } },
   { input: "tsconfig.base.json", change: { file: "tsconfig.base.json" } },
-  { input: "globalEnv CI", change: { env: { CI: "true" } } },
-  { input: "globalEnv NODE_ENV", change: { env: { NODE_ENV: "production" } } },
+  { input: "globalEnv CI", change: { env: { CI: flipped("CI", "true") } } },
+  {
+    input: "globalEnv NODE_ENV",
+    change: { env: { NODE_ENV: flipped("NODE_ENV", "production") } },
+  },
 ].map((row) => ({ ...row, invalidates: everyCommandTask }));
 
 const bundledPackageTasks: readonly string[] = [
