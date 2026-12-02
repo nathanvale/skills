@@ -1,6 +1,7 @@
 [install]
 auto = "disable"
+linker = "isolated"
 
 [test]
-preload = ["./tests/support/test-run-folder.ts"]
+preload = ["@repo/test-support/preload"]
 pathIgnorePatterns = ["skills/experimental/test-runner/dist/fixtures/**"]

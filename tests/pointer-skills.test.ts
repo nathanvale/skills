@@ -29,12 +29,15 @@ function pinnedCommit(): string {
   const manifest: unknown = JSON.parse(
     readFileSync(join(root, "package.json"), "utf8"),
   );
-  const pin = ownValue(ownValue(manifest, "dependencies"), "agent-cli-kernel");
+  const pin = ownValue(
+    ownValue(ownValue(manifest, "workspaces"), "catalog"),
+    "agent-cli-kernel",
+  );
   const commit =
     typeof pin === "string" ? /#([0-9a-f]{40})$/.exec(pin)?.[1] : undefined;
   if (commit === undefined)
     throw new Error(
-      `package.json pins no full kernel commit: its agent-cli-kernel dependency is ${JSON.stringify(pin)}. Repair: write the dependency as github:nathanvale/agent-cli-kernel#<full 40-character commit>.`,
+      `package.json pins no full kernel commit: its workspaces.catalog agent-cli-kernel entry is ${JSON.stringify(pin)}. Repair: write the catalog entry as github:nathanvale/agent-cli-kernel#<full 40-character commit>.`,
     );
   return commit;
 }

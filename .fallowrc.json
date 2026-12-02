@@ -16,8 +16,12 @@
     "src/compaction-reground/compaction-reground.ts",
     "src/cv-tailor/main.ts",
     "src/google-contacts/main.ts",
-    "src/skill-clis/hello-world-main.ts",
-    "skills/engineering/test-design/evals/smoke-definitions.ts"
+    "skills/engineering/hello-world/src/main.ts",
+    "skills/engineering/test-design/evals/smoke-definitions.ts",
+    "packages/bundler/src/bundle.ts",
+    "packages/test-support/src/test-run.ts",
+    "packages/test-support/src/preload.ts",
+    "scripts/check-bundles.ts"
   ],
   "typeAware": {
     "enabled": true,
@@ -103,6 +107,21 @@
   "boundaries": {
     "zones": [
       {
+        "name": "internal",
+        "patterns": ["packages/*/src/**", "packages/*/tests/support/**"],
+        "autoDiscover": ["packages"]
+      },
+      {
+        "name": "skill",
+        "patterns": ["skills/*/*/src/**"],
+        "autoDiscover": [
+          "skills/engineering",
+          "skills/experimental",
+          "skills/in-progress",
+          "skills/productivity"
+        ]
+      },
+      {
         "name": "entry",
         "patterns": ["src/cli.ts", "src/commands.ts", "src/commands/**"]
       },
@@ -127,7 +146,7 @@
     "rules": [
       {
         "from": "entry",
-        "allow": ["entry", "rules", "shared", "subject", "flat"]
+        "allow": ["entry", "rules", "shared", "subject", "flat", "skill"]
       },
       {
         "from": "flat",
@@ -144,6 +163,14 @@
       {
         "from": "subject",
         "allow": ["rules", "shared"]
+      },
+      {
+        "from": "internal",
+        "allow": []
+      },
+      {
+        "from": "skill",
+        "allow": ["internal"]
       }
     ],
     "coverage": {
@@ -155,7 +182,9 @@
         "scripts/**",
         "skills/engineering/test-design/evals/smoke-definitions.ts",
         "skills/engineering/test-design/evals/smoke-pairwise.ts",
-        "skills/engineering/test-design/tests/skill-contract.test.ts"
+        "skills/engineering/test-design/tests/skill-contract.test.ts",
+        "skills/*/*/tests/**",
+        "packages/*/bin/**"
       ]
     }
   }

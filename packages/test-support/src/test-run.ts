@@ -16,12 +16,12 @@ import {
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
 
-export type TestRunEnvironment = Readonly<Record<string, string | undefined>>;
+type TestRunEnvironment = Readonly<Record<string, string | undefined>>;
 
 export const testRunFolderVariable = "TEST_RUN_FOLDER";
 export const testRunProcessVariable = "TEST_RUN_PID";
 export const teardownMark = ".test-run-teardown";
-export const testRunProcessMark = ".test-run-process";
+const testRunProcessMark = ".test-run-process";
 
 const bareTempMilliseconds = 10_000;
 const signalGraceMilliseconds = 2_000;
@@ -106,7 +106,7 @@ function bareTemp(bun: string = process.execPath): string {
   return child.stdout.toString();
 }
 
-export function leftoverFolders(
+function leftoverFolders(
   env: TestRunEnvironment,
   bun: string = process.execPath,
 ): string[] {
@@ -120,7 +120,7 @@ export function leftoverFolders(
   return [...new Set(folders)];
 }
 
-export type TestRunOptions = {
+type TestRunOptions = {
   readonly cwd: string;
   readonly env: TestRunEnvironment;
   readonly leftoverFolders: readonly string[];
@@ -242,7 +242,7 @@ function leftoversOf(
   );
 }
 
-export type TestRunResult = {
+type TestRunResult = {
   readonly exitCode: number;
   readonly signalCode: NodeJS.Signals | null;
 };
@@ -323,7 +323,7 @@ function testRunResult(
   return { exitCode: problemCount > 0 ? 1 : 0, signalCode };
 }
 
-export async function runTests(
+async function runTests(
   args: readonly string[],
   options: TestRunOptions,
 ): Promise<TestRunResult> {
@@ -353,7 +353,7 @@ export async function runTests(
   }
   if (code === 0 && !marked)
     problems.push(
-      `bun test did not load tests/support/test-run-folder.ts, so plain bun test is unguarded and a killed test run would leave its folder behind. Repair: add preload = ["./tests/support/test-run-folder.ts"] under [test] in bunfig.toml.`,
+      `bun test did not load the @repo/test-support/preload module, so plain bun test is unguarded and a killed test run would leave its folder behind. Repair: add preload = ["@repo/test-support/preload"] under [test] in the bunfig.toml beside the package.json whose tests run.`,
     );
   problems.push(
     ...leftoverProblems(
@@ -373,7 +373,7 @@ export async function runTests(
   return testRunResult(code, child.signalCode, problems.length);
 }
 
-if (import.meta.main) {
+export async function runTestRunCli(): Promise<void> {
   const result = await runTests(process.argv.slice(2), {
     cwd: process.cwd(),
     env: process.env,

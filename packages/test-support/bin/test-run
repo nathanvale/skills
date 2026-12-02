@@ -1,0 +1,4 @@
+#!/usr/bin/env bun
+import { runTestRunCli } from "../src/test-run.ts";
+
+await runTestRunCli();

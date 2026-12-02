@@ -1,5 +1,5 @@
 import { cpSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import {
   discoverSkills,
   repositoryRoot,
@@ -51,6 +51,7 @@ export function withCatalogCopy(
   const copy = testFolder(prefix);
   cpSync(join(repositoryRoot(), "skills"), join(copy, "skills"), {
     recursive: true,
+    filter: (path) => !path.split(sep).includes("node_modules"),
   });
   cpSync(
     join(repositoryRoot(), ".claude-plugin"),

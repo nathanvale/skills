@@ -4,10 +4,7 @@ import {
   commonCauses as sharedCauses,
   station,
 } from "agent-cli-kernel";
-import {
-  helloWorldCauses,
-  helloWorldCommand,
-} from "./skill-clis/hello-world.ts";
+import { helloWorldCauses, helloWorldCommand } from "@repo/hello-world";
 import {
   discoverSkills,
   validateSkillsRepository,

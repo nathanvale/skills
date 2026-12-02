@@ -215,7 +215,7 @@ function collectSkillFiles(dir: string, files: string[]): void {
   );
   for (const entry of entries) {
     const fullPath = join(dir, entry.name);
-    if (entry.isDirectory()) {
+    if (entry.isDirectory() && entry.name !== "node_modules") {
       collectSkillFiles(fullPath, files);
     } else if (entry.isFile() && entry.name === "SKILL.md") {
       files.push(fullPath);

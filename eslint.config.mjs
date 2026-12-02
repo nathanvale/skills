@@ -56,7 +56,7 @@ const repository = {
 export default tseslint.config(
   {
     ignores: [
-      "node_modules/**",
+      "**/node_modules/**",
       "dist/**",
       "hooks/**/dist/**",
       "skills/**/dist/**",
@@ -73,8 +73,19 @@ export default tseslint.config(
     addons: [],
     plugin: repository,
   }),
+  ...kernelLint({
+    rootDir: import.meta.dirname,
+    srcDir: "skills/engineering/hello-world/src",
+    testDirs: ["skills/engineering/hello-world/tests"],
+    addons: [],
+    plugin: repository,
+  }),
   {
-    files: ["scripts/**/*.ts"],
+    files: [
+      "scripts/**/*.ts",
+      "packages/*/src/**/*.ts",
+      "packages/*/tests/**/*.ts",
+    ],
     extends: [
       js.configs.recommended,
       ...tseslint.configs.recommendedTypeChecked,

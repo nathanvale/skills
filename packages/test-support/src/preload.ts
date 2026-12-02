@@ -7,7 +7,7 @@ import {
   teardownMark,
   testRunFolderVariable,
   testRunProcessVariable,
-} from "../../scripts/test-run.ts";
+} from "./test-run.ts";
 
 function real(path: string | undefined): string | undefined {
   try {
@@ -65,9 +65,9 @@ if (
   guard(runFolder, testRunProcess);
 else if (inPackageScriptUnderCi)
   throw new Error(
-    "bun test started without scripts/test-run.ts in a package script under CI, so its tests and their children would write to the system temp folder. Repair: make the test script bun scripts/test-run.ts, and pass test paths and bun test options after it.",
+    "bun test started without test-run (from @repo/test-support) in a package script under CI, so its tests and their children would write to the system temp folder. Repair: make the package test script test-run tests, and pass test paths and bun test options after it.",
   );
 else
   process.stderr.write(
-    "Warning: bun test started without scripts/test-run.ts, so child processes can write outside a test run folder, into the system temp folder. bun run test is the guarded route.\n",
+    "Warning: bun test started without test-run (from @repo/test-support), so child processes can write outside a test run folder, into the system temp folder. test-run is the guarded route.\n",
   );
