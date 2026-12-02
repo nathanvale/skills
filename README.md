@@ -152,13 +152,23 @@ The repository CLI has these commands. Add `--json` for one machine-readable res
 
 ### Add a skill with a portable kernel CLI
 
+Copy `skills/engineering/hello-world/` as your template. It is the smallest skill with a bundled CLI. Before you write a command, read the kernel's authoring skill at `node_modules/agent-cli-kernel/skills/agent-cli-kernel/SKILL.md`.
+
 1. In `skills/<bucket>/<skill>/`, add a `package.json` named `@repo/<skill>` with `"private": true`.
 2. In that file, set the `build` script to `bundle src/main.ts dist/cli.mjs` and the `test` script to `test-run tests`.
 3. List `@repo/bundler` and `@repo/test-support` under `devDependencies`, and `agent-cli-kernel` under `dependencies` as `catalog:`.
 4. Add a `bunfig.toml` that preloads `@repo/test-support/preload`.
-5. Put the command and its contract in `src/`, and add `src/main.ts` to `"entry"` in `.fallowrc.json`.
-6. Run `bun run tasks build test --filter=@repo/<skill>`.
-7. Add `SKILL.md`, and register a promoted skill in `.claude-plugin/plugin.json` and `plugin.json`.
-8. Run `bun run check`.
+5. Run `bun install`, without `--frozen-lockfile`, so Bun links the `bundle` and `test-run` commands and updates `bun.lock`.
+6. Put the command and its contract in `src/`, with `src/main.ts` as the entry. Add `src/main.ts` to `"entry"` in `.fallowrc.json`.
+7. Put at least one test in `tests/`. `test-run` only finds files named `*.test.ts`.
+8. Run `bun run tasks build test --filter=@repo/<skill>`.
+9. Add `SKILL.md`. If its front matter sets `disable-model-invocation: true`, also add `agents/openai.yaml` as `hello-world` does.
+10. Register a promoted skill in each of these places:
+    - `.claude-plugin/plugin.json` and `plugin.json`.
+    - `pi.skills` in the root `package.json`.
+    - A row in this README and in `skills/<bucket>/README.md`.
+    - `packages/skills-cli/tests/support/promoted-catalog.ts`, and the skill counts in `packages/skills-cli/tests/skills.test.ts`.
+    - `bundledPackageTasks` in `packages/repository-checks/tests/support/task-ids.ts`.
+11. Run `bunx biome format --write <your files>`, then `bun run check`. `bun run start -- validate` names any manifest you missed.
 
 To expose the command on the repository CLI, export it from the package's `"."` entry and register it in `packages/skills-cli/src/commands.ts`.
