@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { delimiter, isAbsolute, join, relative, resolve } from "node:path";
 
 type FailedTask = {
   readonly packageName: string;
@@ -9,6 +9,33 @@ type FailedTask = {
 
 const quietFlags = ["--output-logs=errors-only", "--summarize"];
 const summaryLine = /^Summary:\s+(\S+\.json)\s*$/m;
+const packageRunnerBin = /[\\/]node_modules[\\/]\.bin[\\/]?$/;
+
+function realFolder(folder: string): string {
+  return existsSync(folder) ? realpathSync(folder) : resolve(folder);
+}
+
+function within(parent: string, child: string): boolean {
+  const path = relative(parent, child);
+  return !path.startsWith("..") && !isAbsolute(path);
+}
+
+function binBunAddsForRoot(root: string, entry: string): boolean {
+  if (!packageRunnerBin.test(entry)) return false;
+  const folder = realFolder(resolve(entry, "..", ".."));
+  const realRoot = realFolder(root);
+  return within(realRoot, folder) || within(folder, realRoot);
+}
+
+function pathWithoutBunRunBins(root: string, path: string): string {
+  const entries = path.split(delimiter);
+  const firstShellEntry = entries.findIndex(
+    (entry) => !binBunAddsForRoot(root, entry),
+  );
+  return firstShellEntry === -1
+    ? ""
+    : entries.slice(firstShellEntry).join(delimiter);
+}
 
 function own(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null
@@ -57,7 +84,16 @@ async function main(args: readonly string[], root: string): Promise<number> {
       ...args,
       ...quietFlags,
     ],
-    { cwd: root, stdin: "inherit", stdout: "pipe", stderr: "inherit" },
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: pathWithoutBunRunBins(root, process.env.PATH ?? ""),
+      },
+      stdin: "inherit",
+      stdout: "pipe",
+      stderr: "inherit",
+    },
   );
   let output = "";
   const decoder = new TextDecoder();

@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { repositoryRoot, testFolder } from "@repo/test-support";
 import { toolEnv } from "./support/tool-env.ts";
 
@@ -27,10 +27,17 @@ function fixtureRepository(testScript: string): string {
       devEngines: { packageManager: { name: "bun", version: Bun.version } },
     }),
   );
+  writeFileSync(join(root, ".gitignore"), "node_modules/\n.turbo/\n");
   writeFileSync(
     join(root, "turbo.json"),
     JSON.stringify({
-      tasks: { test: { description: "Fixture test task.", outputs: [] } },
+      tasks: {
+        test: {
+          description: "Fixture test task that hashes PATH.",
+          env: ["PATH"],
+          outputs: [],
+        },
+      },
     }),
   );
   writeFileSync(
@@ -52,10 +59,10 @@ function fixtureRepository(testScript: string): string {
   return root;
 }
 
-function runWrapper(root: string) {
+function runWrapper(root: string, path = toolEnv().PATH ?? "") {
   const ran = Bun.spawnSync([process.execPath, wrapper, "test"], {
     cwd: root,
-    env: toolEnv(),
+    env: { ...toolEnv(), PATH: path },
     stdout: "pipe",
     stderr: "pipe",
     ...toolTimeout,
@@ -94,6 +101,40 @@ test("a passing run keeps task output out of the agent's view", () => {
       noisy: ran.stdout.includes(noisyLine),
       failures: ran.stderr.includes("failed:"),
     }).toEqual({ exitCode: 0, noisy: false, failures: false });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function cachedTasks(stdout: string): number | undefined {
+  const cached = /Cached:\s+(\d+) cached/.exec(stdout)?.[1];
+  return cached === undefined ? undefined : Number(cached);
+}
+
+test("a PATH-hashing task replays from cache when bun run has prepended this repository's node_modules/.bin folders, and misses when a real tool folder is added or a user's own package bin folder leads", () => {
+  const root = fixtureRepository(`echo ${noisyLine}`);
+  const shellPath = toolEnv().PATH ?? "";
+  const bunRunPath = [
+    join(root, "pkgs", "fixture", "node_modules", ".bin"),
+    join(root, "node_modules", ".bin"),
+    join(root, "..", "node_modules", ".bin"),
+    shellPath,
+  ].join(delimiter);
+  const userPackageBin = [
+    join(root, "..", "elsewhere", "node_modules", ".bin"),
+    shellPath,
+  ].join(delimiter);
+  try {
+    const runs = [
+      shellPath,
+      bunRunPath,
+      [shellPath, join(root, "tools")].join(delimiter),
+      userPackageBin,
+    ].map((path) => runWrapper(root, path));
+    expect({
+      exitCodes: runs.map((run) => run.exitCode),
+      cached: runs.map((run) => cachedTasks(run.stdout)),
+    }).toEqual({ exitCodes: [0, 0, 0, 0], cached: [0, 1, 0, 0] });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

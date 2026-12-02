@@ -5,6 +5,8 @@ Keep domain implementation in separate files and preserve one public application
 
 Check command: `bun run check`
 Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`)
+Ask what a change would rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
+List packages, their paths and tasks: `bunx turbo ls --output=json`
 Build portable skill CLIs and bundles: `bun run build:bundles`
 Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
 Smoke: `bun run start -- --help`
@@ -50,3 +52,14 @@ Lint refuses a comment in code, so say it in a name, a type or a test title.
 A comment that opens with `Platform:` or `Interface:` makes a claim that a reviewer checks. It is not a way to keep a comment.
 
 The lint rule files in `config/` are the template's. Change a lint rule in the template, not here.
+
+<!-- BEGIN:turborepo-agent-rules -->
+
+# This is NOT the Turborepo you know
+
+Turborepo configuration, task behavior, and CLI commands can vary between installed versions and may differ from your training data. Resolve the `turbo` package from this file's directory or relevant workspace; in monorepos, it may not be visible from the repository root. For example, run `node -p "require.resolve('turbo/package.json')"` from a workspace that depends on `turbo`.
+
+Read `docs/README.md` inside that installed package first, then read the relevant pages from its `docs/` directory before changing Turborepo configuration or commands. Heed deprecation notices. These bundled docs match the installed package version and are available without network access.
+
+This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": true` in the root `turbo.json` or `turbo.jsonc` to opt in; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
+<!-- END:turborepo-agent-rules -->
