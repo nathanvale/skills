@@ -48,6 +48,8 @@
     "start": "bun packages/skills-cli/src/cli.ts",
     "doctor": "bun packages/skills-cli/src/cli.ts doctor",
     "setup": "bun packages/skills-cli/src/cli.ts setup",
+    "evals": "bun packages/agent-evals/src/main.ts run",
+    "evals:compare": "bun packages/agent-evals/src/main.ts compare",
     "regenerate": "turbo run build",
     "check": "bun run check:static && bun run tasks build test",
     "check:static": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow && bun run --silent quality:fallow:prune-check",

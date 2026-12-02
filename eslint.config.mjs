@@ -189,6 +189,8 @@ export default tseslint.config(
   {
     files: [
       "scripts/**/*.ts",
+      "packages/agent-evals/src/**/*.ts",
+      "packages/agent-evals/tests/**/*.ts",
       "packages/bundler/src/**/*.ts",
       "packages/known-flaky/src/**/*.ts",
       "packages/test-support/src/**/*.ts",

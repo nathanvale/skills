@@ -11,6 +11,7 @@ import {
   type TaskRows,
 } from "./support/repository-copy.ts";
 import {
+  agentEvalsTest,
   bundledPackageTasks,
   cvTailor,
   everyCommandTask,
@@ -67,6 +68,11 @@ const sharedPackageInputs: readonly InputRow[] = [
     input: "@repo/test-support test-folder helper",
     change: { file: "packages/test-support/tests/support/test-folder.ts" },
     invalidates: everyCommandTask,
+  },
+  {
+    input: "@repo/agent-evals source",
+    change: { file: "packages/agent-evals/src/main.ts" },
+    invalidates: [agentEvalsTest],
   },
   {
     input: "@repo/skills-cli source",
@@ -203,8 +209,7 @@ const packageInputs: readonly InputRow[] = [
     invalidates: [repositoryChecksTest, skillsCliTest],
   },
   {
-    input:
-      "$TURBO_ROOT$ eslint.config.mjs, whose scripts-are-glue rule a check lints with",
+    input: "$TURBO_ROOT$ eslint.config.mjs, the scripts-are-glue rule",
     change: { file: "eslint.config.mjs" },
     invalidates: [repositoryChecksTest],
   },
