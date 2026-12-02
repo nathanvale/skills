@@ -11,7 +11,7 @@ export type ClaudeMetrics = {
   readonly resultText: string;
 };
 
-export type ClaudeParse =
+type ClaudeParse =
   | { readonly ok: true; readonly metrics: ClaudeMetrics }
   | { readonly ok: false; readonly cause: string };
 

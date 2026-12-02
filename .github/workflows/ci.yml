@@ -44,6 +44,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Repository-wide checks (bundles, lint, format, types, boundaries, Fallow)
         run: bun run check:static
+      - name: Package AGENTS.md facts are current
+        run: bun run agents:check
       - name: Build and test what this pull request can affect
         if: github.event_name == 'pull_request'
         run: bun run tasks build test --affected
@@ -68,7 +70,7 @@ jobs:
             exit 1
           fi
           bun run --silent quality:fallow -- --fail-on-baseline-growth --baseline-base "$BASE"
-          bun scripts/check-recorded-health-sizes.ts --base "$BASE"
+          bun packages/skills-cli/src/cli.ts recorded-size check --base "$BASE"
       - name: Save the caches from main only
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/cache/save@v4

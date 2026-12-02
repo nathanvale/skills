@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { repositoryRoot, testFolder } from "@repo/test-support";
-import { toolEnv } from "./support/tool-env.ts";
+import { repositoryRoot, testFolder, toolEnv } from "@repo/test-support";
 
 const shippedPackages = [
   {
@@ -51,7 +50,7 @@ for (const shipped of shippedPackages)
         ],
         {
           cwd: repositoryRoot(),
-          env: toolEnv(),
+          env: toolEnv({ SKILLS_STATE_HOME: join(folder, "state") }),
           stdout: "pipe",
           stderr: "pipe",
           ...toolTimeout,

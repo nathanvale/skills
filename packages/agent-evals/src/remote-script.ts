@@ -1,12 +1,12 @@
 import type { EvalTask } from "./task.ts";
 
-export type RemoteTarget = {
+type RemoteTarget = {
   readonly repo: string;
   readonly commit: string;
   readonly model: string;
 };
 
-export type RemoteCheck = {
+type RemoteCheck = {
   readonly index: number;
   readonly exitCode: number;
   readonly outputTail: string;

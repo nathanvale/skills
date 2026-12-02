@@ -204,8 +204,13 @@ const packageInputs: readonly InputRow[] = [
     invalidates: [repositoryChecksTest],
   },
   {
-    input: "$TURBO_ROOT$ scripts/turbo-run.ts",
-    change: { file: "scripts/turbo-run.ts" },
+    input: "$TURBO_ROOT$ scripts/stop-gate.sh, which a stop-gate test runs",
+    change: { file: "scripts/stop-gate.sh" },
+    invalidates: [repositoryChecksTest, skillsCliTest],
+  },
+  {
+    input: "$TURBO_ROOT$ eslint.config.mjs, the scripts-are-glue rule",
+    change: { file: "eslint.config.mjs" },
     invalidates: [repositoryChecksTest],
   },
   {

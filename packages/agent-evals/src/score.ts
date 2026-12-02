@@ -2,13 +2,13 @@ import { type ClaudeMetrics, parseClaudeResult } from "./claude-result.ts";
 import type { RemoteOutcome } from "./remote-script.ts";
 import type { EvalTask } from "./task.ts";
 
-export type CheckResult = {
+type CheckResult = {
   readonly command: string;
   readonly exitCode: number;
   readonly outputTail: string;
 };
 
-export type AttemptStatus = "passed" | "failed" | "notApplicable";
+type AttemptStatus = "passed" | "failed" | "notApplicable";
 
 export type AttemptResult = {
   readonly name: string;
@@ -35,7 +35,7 @@ export type AttemptResult = {
   readonly cloneRemoved: boolean;
 };
 
-export type RunTotals = {
+type RunTotals = {
   readonly passed: number;
   readonly failed: number;
   readonly notApplicable: number;

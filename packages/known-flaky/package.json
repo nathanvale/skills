@@ -1,0 +1,9 @@
+{
+  "name": "@repo/known-flaky",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/known-flaky.ts"
+  }
+}
