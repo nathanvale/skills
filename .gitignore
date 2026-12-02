@@ -15,3 +15,5 @@ coverage/
 .worktrees/
 .turbo/
 .eslintcache
+.coverage/
+.test-results/

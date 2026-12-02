@@ -1,0 +1,92 @@
+import { expect, test } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { repositoryRoot, testFolder } from "@repo/test-support";
+
+const preload = join(
+  repositoryRoot(),
+  "packages",
+  "test-support",
+  "src",
+  "preload.ts",
+);
+const testRun = join(
+  repositoryRoot(),
+  "packages",
+  "test-support",
+  "bin",
+  "test-run",
+);
+const childTimeout = { timeout: 60_000, killSignal: "SIGKILL" } as const;
+
+const fixtureTests = `import { expect, test } from "bun:test";
+test("passing test that logs", () => {
+  console.log(["passing", "test-log-line"].join("-"));
+  expect(1).toBe(1);
+});
+test.each([[1], [2]])("table row %p", (row) => {
+  console.info(["table-row-log-line", row].join("-"));
+  expect(row).toBe(1);
+});
+test("failing test that logs", async () => {
+  console.log(["failing", "test-log-line"].join("-"));
+  await Promise.resolve();
+  expect(1).toBe(2);
+});
+`;
+
+function fixturePackage(): string {
+  const folder = testFolder("test-output-");
+  writeFileSync(
+    join(folder, "bunfig.toml"),
+    `[test]\npreload = [${JSON.stringify(preload)}]\n`,
+  );
+  writeFileSync(join(folder, "fixture.test.ts"), fixtureTests);
+  return folder;
+}
+
+function run(command: string[], cwd: string, env: Record<string, string>) {
+  const child = Bun.spawnSync(command, {
+    cwd,
+    env: { ...process.env, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+    ...childTimeout,
+  });
+  return {
+    exitCode: child.exitCode,
+    output: `${child.stdout.toString()}${child.stderr.toString()}`,
+  };
+}
+
+test("a passing test's console output is held back and a failing test's is printed", () => {
+  const folder = fixturePackage();
+  const { exitCode, output } = run(
+    [process.execPath, "test", "fixture.test.ts"],
+    folder,
+    {},
+  );
+  expect(exitCode).toBe(1);
+  expect(output).toContain("failing-test-log-line");
+  expect(output).toContain("table-row-log-line-2");
+  expect(output).not.toContain("table-row-log-line-1");
+  expect(output).not.toContain("passing-test-log-line");
+});
+
+test("test-run writes a JUnit report under CI and none outside it", () => {
+  const ciFolder = fixturePackage();
+  const localFolder = fixturePackage();
+  const report = (folder: string) => join(folder, ".test-results", "junit.xml");
+
+  expect(
+    run([testRun, "fixture.test.ts"], ciFolder, { CI: "true" }).exitCode,
+  ).toBe(1);
+  expect(
+    run([testRun, "fixture.test.ts"], localFolder, { CI: "" }).exitCode,
+  ).toBe(1);
+
+  expect(readFileSync(report(ciFolder), "utf8")).toContain(
+    'name="failing test that logs"',
+  );
+  expect(existsSync(report(localFolder))).toBe(false);
+});

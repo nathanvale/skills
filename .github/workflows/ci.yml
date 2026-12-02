@@ -48,6 +48,17 @@ jobs:
       - name: Build and test everything, uncached (main and nightly)
         if: github.event_name != 'pull_request'
         run: bun run tasks build test --force
+      - name: Upload each package's JUnit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            packages/*/.test-results/junit.xml
+            skills/*/*/.test-results/junit.xml
+            hooks/*/*/.test-results/junit.xml
+          include-hidden-files: true
+          if-no-files-found: warn
       - name: Changesets
         if: github.event_name == 'pull_request'
         run: bun run check:changesets

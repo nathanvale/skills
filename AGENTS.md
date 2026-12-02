@@ -5,6 +5,8 @@ Keep domain implementation in separate files and preserve one public application
 
 Check command: `bun run check`
 Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`)
+Quick test loop (stops after 3 failures): `bun run test:quick` in a package folder; full runs (`bun run check`, CI) never bail
+Test output: passing tests print nothing, not even their `console.log`; coverage goes to `<package>/.coverage/lcov.info`; CI uploads each package's JUnit report as the `test-results` artifact (`gh run download <run> -n test-results`)
 Ask what a change would rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
 List packages, their paths and tasks: `bunx turbo ls --output=json`
 Build portable skill CLIs and bundles: `bun run build:bundles`
