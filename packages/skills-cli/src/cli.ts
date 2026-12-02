@@ -1,11 +1,7 @@
-import { commands, skillCauses } from "./commands.ts";
-import { contractFor, runProcess } from "agent-cli-kernel";
+import { runProcess } from "agent-cli-kernel";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
+import { skillsContract } from "./commands.ts";
 
-const contract = contractFor({
-  cli: "skills",
-  causes: skillCauses,
-  commands,
-  installedAddons: [],
-});
-
-await runProcess(contract)(process.argv.slice(2));
+await runProcess(skillsContract, { addons: { programs: programsAddon() } })(
+  process.argv.slice(2),
+);
