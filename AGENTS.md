@@ -9,7 +9,7 @@ Fresh worktree: `bun install --frozen-lockfile && bun run setup`
 Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`; failures name each task and its log file)
 Ask what a change would rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
 List packages, their paths and tasks: `bunx turbo ls --output=json`
-Did my change add code problems? `bunx fallow audit --format json --quiet --explain` (changed files, new findings only; the commit hook runs it on the staged tree, and `bun run check` and CI keep the full root-wide run)
+Did my change add code problems? `bunx fallow audit --format json --quiet --explain` (changed files, new findings only; the commit hook runs it on the staged tree against its merge base with `origin/main`, so a merge of main is not blamed for main's lines, and `bun run check` and CI keep the full root-wide run)
 Before adding a file: `bunx fallow guard --format json --quiet <path>` (the architecture zones and rules that apply to it)
 Package-level view of a change: `bunx fallow --changed-workspaces origin/main --format json --quiet` (fallow stays one root-wide step in `bun run check`, because a per-package run misses cross-package imports)
 Opening a pull request: run `bunx fallow decision-surface --base origin/main --format json --quiet` and write its questions under a "Decisions in this change" section of the body

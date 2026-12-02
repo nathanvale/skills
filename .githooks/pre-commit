@@ -18,7 +18,16 @@ staged() {
 }
 
 scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
+audit_tree="$scratch/fallow-audit"
+remove_scratch() {
+  if [ -d "$audit_tree" ]; then
+    find "$audit_tree" -name node_modules -type l -prune -exec rm -f {} +
+    (unset GIT_INDEX_FILE; git worktree remove "$audit_tree") ||
+      echo "pre-commit: could not remove the temporary worktree $audit_tree. Repair: run git worktree prune." >&2
+  fi
+  rm -rf "$scratch"
+}
+trap remove_scratch EXIT
 
 check_staged_blobs() {
   unformatted=$(staged | BIOME="$bin/biome" SCRATCH="$scratch" xargs -0 sh -c '
@@ -74,7 +83,33 @@ if [ "$lint_failed" -ne 0 ]; then
   exit 1
 fi
 
-"$bin/fallow" audit --staged --quiet || {
-  echo "pre-commit: fallow found new problems in the staged changes (above). Repair: correct each one in code, stage the change, and commit again. Done when node_modules/.bin/fallow audit --staged passes." >&2
+if ! git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' > /dev/null; then
+  echo "pre-commit: origin/main is missing, so the fallow gate has no merge base to compare the staged changes with. Repair: run git fetch origin main, then commit again." >&2
+  exit 1
+fi
+parents="-p HEAD"
+merge_heads=$(git rev-parse --git-path MERGE_HEAD)
+if [ -f "$merge_heads" ]; then
+  for merged in $(cat "$merge_heads"); do
+    parents="$parents -p $merged"
+  done
+fi
+staged_commit=$(git commit-tree $parents -m "pre-commit fallow audit" "$(git write-tree)")
+(unset GIT_INDEX_FILE; git worktree add --quiet --detach "$audit_tree" "$staged_commit")
+git ls-files -z -- package.json '*/package.json' | AUDIT_TREE="$audit_tree" xargs -0 sh -c '
+  for manifest do
+    folder=$(dirname "$manifest")
+    if [ ! -d "$folder/node_modules" ] || [ ! -d "$AUDIT_TREE/$folder" ]; then
+      continue
+    fi
+    if [ "$folder" = . ]; then
+      ln -s "$PWD/node_modules" "$AUDIT_TREE/node_modules"
+    else
+      cp -RP "$folder/node_modules" "$AUDIT_TREE/$folder/node_modules"
+    fi
+  done
+' sh
+(unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE; cd "$audit_tree" && "$bin/fallow" audit --base origin/main --quiet) || {
+  echo "pre-commit: fallow found new problems in the staged changes, compared with their merge base with origin/main (above). Repair: correct each one in code, stage the change, and commit again. Done when this hook passes on the same commit." >&2
   exit 1
 }

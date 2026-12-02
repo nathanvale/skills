@@ -33,19 +33,42 @@ function inherited(): Record<string, string | undefined> {
   );
 }
 
-export function git(root: string, ...args: string[]): string {
+export type GitOutcome = {
+  readonly exitCode: number;
+  readonly stderr: string;
+};
+
+function spawnGit(
+  root: string,
+  args: readonly string[],
+  limitMilliseconds: number,
+) {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
     env: { ...inherited(), ...gitEnv },
     stdout: "pipe",
     stderr: "pipe",
-    timeout: gitMilliseconds,
+    timeout: limitMilliseconds,
     killSignal: "SIGKILL",
   });
   if (result.exitedDueToTimeout)
     throw new Error(
-      `git ${args.join(" ")} did not exit within ${gitMilliseconds} ms.`,
+      `git ${args.join(" ")} did not exit within ${limitMilliseconds} ms.`,
     );
+  return result;
+}
+
+export function gitOutcome(
+  root: string,
+  limitMilliseconds: number,
+  ...args: string[]
+): GitOutcome {
+  const result = spawnGit(root, args, limitMilliseconds);
+  return { exitCode: result.exitCode ?? 1, stderr: result.stderr.toString() };
+}
+
+export function git(root: string, ...args: string[]): string {
+  const result = spawnGit(root, args, gitMilliseconds);
   if (result.exitCode !== 0)
     throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
   return result.stdout.toString().trim();
