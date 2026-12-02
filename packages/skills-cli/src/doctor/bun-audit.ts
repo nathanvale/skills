@@ -13,7 +13,7 @@ import type {
 
 export type BunRun = (args: readonly string[]) => Promise<ProgramOutput>;
 
-export type DependencyAdvisoryReport = {
+type DependencyAdvisoryReport = {
   readonly root: string;
   readonly findings: readonly DependencyAdvisoryFinding[];
 };

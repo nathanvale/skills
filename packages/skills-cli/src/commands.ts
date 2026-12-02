@@ -16,6 +16,7 @@ import {
   inspectUserSkillFolders,
 } from "./floating-skill/floating-skill.ts";
 import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
+import { inspectFallowCache } from "./doctor/fallow-cache.ts";
 import { bunRunner, inspectDependencyAdvisories } from "./doctor/bun-audit.ts";
 
 const causes = {
@@ -350,6 +351,21 @@ const doctorInput = {
         pattern: null,
       },
     },
+    {
+      name: "--root",
+      aliases: [],
+      summary:
+        "Repository whose .fallow cache size to check (defaults to this repository).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 4096,
+        choices: null,
+        pattern: null,
+      },
+    },
   ],
 } as const;
 
@@ -360,7 +376,7 @@ const doctor = command({
   identity: "skills.doctor",
   route: ["doctor"],
   summary:
-    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), and warn about high or critical dependency advisories.",
+    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), warn about high or critical dependency advisories, and warn when the .fallow cache is large.",
   input: doctorInput,
   capabilities: { programs: true },
   stations: [
@@ -401,10 +417,12 @@ const doctor = command({
       ),
       repositoryRoot(),
     );
-    const withAdvisories = (message: string) =>
+    const fallowCache = inspectFallowCache(input["--root"]);
+    const withWarnings = (message: string) =>
       [
         message,
         ...dependencyAdvisories.findings.map((finding) => finding.message),
+        ...(fallowCache.warning === null ? [] : [fallowCache.warning]),
       ].join("; ");
     const missing = report.findings.filter(
       (finding) => finding.skillFile === null,
@@ -416,7 +434,7 @@ const doctor = command({
           causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
         },
         {
-          message: withAdvisories(
+          message: withWarnings(
             missing
               .map(
                 (finding) =>
@@ -431,10 +449,10 @@ const doctor = command({
     return context.result(
       { commandIdentity: "skills.doctor", causeCode: succeeded },
       {
-        message: withAdvisories(
+        message: withWarnings(
           `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
         ),
-        data: { ...report, dependencyAdvisories },
+        data: { ...report, dependencyAdvisories, fallowCache },
         effects: noEffects,
       },
     );
