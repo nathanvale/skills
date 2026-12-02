@@ -5,6 +5,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -394,6 +395,23 @@ describe("skills tests flaky record keeps the flaky-tests file a ratchet", () =>
         },
       },
     });
+  });
+
+  test("refuses a flaky-tests file that is a symlink, and never writes through it", () => {
+    const fixture = workspace({ "stable.test.ts": stableTest() });
+    const outside = testFolder("flaky-outside-");
+    folders.push(outside);
+    const victim = join(outside, "victim.json");
+    writeFileSync(victim, '{ "tests": [] }\n');
+    mkdirSync(join(fixture.root, "recorded-hits"));
+    symlinkSync(victim, join(fixture.root, flakyFile));
+    const ran = skills(fixture, ["tests", "flaky", "record"]);
+    expect(ran).toMatchObject({
+      exitCode: 3,
+      body: { result: { causeCode: "DOMAIN_FLAKY_TESTS_FILE_UNREADABLE" } },
+    });
+    expect(messageOf(ran.body)).toContain("is a symlink");
+    expect(readFileSync(victim, "utf8")).toBe('{ "tests": [] }\n');
   });
 
   test("refuses when the state folder cannot take a change", () => {

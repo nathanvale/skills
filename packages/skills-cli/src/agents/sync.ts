@@ -1,3 +1,4 @@
+import { constants } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { commonCauses } from "agent-cli-kernel";
@@ -127,8 +128,17 @@ function refusalRepair(kind: string): string {
   return unavailableRepair;
 }
 
+const writeNoFollow =
+  constants.O_WRONLY |
+  constants.O_CREAT |
+  constants.O_TRUNC |
+  constants.O_NOFOLLOW;
+
 async function rewrite(root: string, stale: readonly AgentsFile[]) {
-  for (const file of stale) await writeFile(join(root, file.path), file.wanted);
+  for (const file of stale)
+    await writeFile(join(root, file.path), file.wanted, {
+      flag: writeNoFollow,
+    });
 }
 
 async function confirmed(root: string, stale: readonly AgentsFile[]) {

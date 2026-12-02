@@ -1,5 +1,6 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -140,6 +141,28 @@ const brokenArrangements = [
   ],
 ] as const;
 
+test(
+  "check and sync both refuse an AGENTS.md that is a symlink, and sync never writes through it",
+  withAgents((fixture) => {
+    const outside = testFolder("agents-outside-");
+    try {
+      const victim = join(outside, "victim.md");
+      writeFileSync(victim, `${handWritten}\n`);
+      rmSync(demoAgents(fixture.root));
+      symlinkSync(victim, demoAgents(fixture.root));
+      for (const verb of ["check", "sync"]) {
+        const ran = agentsPlain(fixture, verb);
+        expect(ran.exitCode).toBe(3);
+        expect(ran.stderr).toContain("pkgs/demo/AGENTS.md (is a symlink");
+        expect(ran.stderr).toEndWith("[DOMAIN_AGENTS_BLOCK_BROKEN]\n");
+      }
+      expect(readFileSync(victim, "utf8")).toBe(`${handWritten}\n`);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  }),
+);
+
 test.each(brokenArrangements)(
   "check and sync both refuse a block where %s, and sync leaves the file byte for byte",
   (reason, arrange) =>
@@ -162,8 +185,7 @@ test.each(brokenArrangements)(
 test(
   "an AGENTS.md whose rewrite does not read back fails unconfirmed, is listed by pending, and blocks the next sync as unresolved",
   withAgents((fixture) => {
-    rmSync(demoAgents(fixture.root));
-    symlinkSync("/dev/null", demoAgents(fixture.root));
+    chmodSync(demoAgents(fixture.root), 0o444);
     expect(agents(fixture, "sync")).toMatchObject({
       exitCode: 3,
       envelope: {
@@ -180,7 +202,7 @@ test(
             {
               commandIdentity: "skills.agents.sync",
               effects: ["agents.package-facts", "agents.staged"],
-              scope: ["agents-file /dev/null"],
+              scope: [`agents-file ${demoAgents(fixture.root)}`],
             },
           ],
         },

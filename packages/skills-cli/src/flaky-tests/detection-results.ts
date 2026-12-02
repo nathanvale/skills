@@ -104,7 +104,7 @@ export function detectionFailureStations<Identity extends string>(
       ...readOnlyStation,
       commandIdentity: identity,
       causeCode: "DOMAIN_FLAKY_TESTS_FILE_UNREADABLE",
-      trigger: `${flakyTestsFile} is not JSON, or an entry lacks its package, file, name or reason.`,
+      trigger: `${flakyTestsFile} is not JSON, an entry lacks its package, file, name or reason, or the file is a symlink or lies outside the checkout.`,
       guidance: {
         next: {
           kind: "instruction",

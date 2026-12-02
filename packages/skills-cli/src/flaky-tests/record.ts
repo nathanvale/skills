@@ -1,5 +1,6 @@
+import { constants, existsSync, lstatSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import type { commonCauses } from "agent-cli-kernel";
 import { changing, station } from "agent-cli-kernel";
 import { flakyTestsFile } from "@repo/known-flaky";
@@ -25,6 +26,21 @@ const completed = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 const identity = "skills.tests.flaky.record";
 const effect = "flaky-tests.write";
 const reasonRepair = `fix each named test's root cause and run ${recordWords} again; only if it cannot be fixed now, run ${recordWords} with the same --package or --all and --reason "why it flakes and who will fix it" to list it as known-flaky.`;
+const writeNoFollow =
+  constants.O_WRONLY |
+  constants.O_CREAT |
+  constants.O_TRUNC |
+  constants.O_NOFOLLOW;
+
+function misplacedFile(root: string, path: string): string | null {
+  if (existsSync(path) && !lstatSync(path).isFile())
+    return "is a symlink or not a regular file";
+  const inside = relative(realPathOf(root), realPathOf(path));
+  return inside.startsWith("..") || isAbsolute(inside)
+    ? `resolves outside the checkout (${realPathOf(path)})`
+    : null;
+}
+
 const unresolvedRepair = `Repair: run skills pending to see the operation id, then check ${flakyTestsFile} by hand. It stays blocked until a qualified close exists.`;
 const unavailableRepair =
   "Repair: check the state folder (SKILLS_STATE_HOME) is a writable folder, then run tests flaky record again.";
@@ -190,6 +206,19 @@ export function flakyTestsRecordCommand(
         );
       const root = detection.root;
       const path = join(root, flakyTestsFile);
+      const misplaced = misplacedFile(root, path);
+      if (misplaced !== null)
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_FLAKY_TESTS_FILE_UNREADABLE",
+          },
+          {
+            message: `Nothing was written: ${flakyTestsFile} ${misplaced}. Repair: replace ${flakyTestsFile} with a regular file inside this checkout, then run the command again.`,
+            data: null,
+            effects: noEffects,
+          },
+        );
       const text = flakyTestsText(
         recordedAfter(detection.recorded, detection.change, reason ?? ""),
       );
@@ -210,7 +239,7 @@ export function flakyTestsRecordCommand(
             effect,
             async () => {
               await mkdir(dirname(path), { recursive: true });
-              await writeFile(path, text);
+              await writeFile(path, text, { flag: writeNoFollow });
             },
             async () => (await readFile(path, "utf8")) === text,
           );

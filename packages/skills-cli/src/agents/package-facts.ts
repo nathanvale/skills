@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checkoutRoot } from "../shared/programs.ts";
 import { noEffects } from "../shared/repository-causes.ts";
@@ -53,6 +53,14 @@ function agentsFiles(root: string): AgentsFile[] {
         tasks: mergedTaskSettings(name, rootTasks, packageTasks(root, folder)),
       };
       const path = join(folder, "AGENTS.md");
+      if (!lstatSync(join(root, path)).isFile())
+        return {
+          path,
+          current: "",
+          wanted: "",
+          broken: "is a symlink or not a regular file",
+          hadBlock: false,
+        };
       const current = readFileSync(join(root, path), "utf8");
       const place = blockPlace(current);
       return {
@@ -74,7 +82,7 @@ function brokenWords(files: readonly AgentsFile[]): string {
 }
 
 export const brokenRepair =
-  "edit the named AGENTS.md by hand so it holds exactly one BEGIN marker line followed by one END marker line (or neither), then run bun run agents:sync.";
+  "edit the named AGENTS.md by hand so it is a regular file holding exactly one BEGIN marker line followed by one END marker line (or neither), then run bun run agents:sync.";
 
 type AgentsPlan =
   | { readonly kind: "broken"; readonly words: string }
