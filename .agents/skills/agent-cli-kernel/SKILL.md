@@ -14,11 +14,11 @@ Read the full skill in node_modules before any kernel source:
 | Install the kernel at its pin          | `bun install --frozen-lockfile` |
 | List the commands                      | `bun run start -- --help`       |
 | Run a command                          | `bun run start -- <route>`      |
-| Test the commands                      | `bun run test`                  |
+| Test the commands                      | `bun run tasks test`            |
 | Check the repository before handing on | `bun run check`                 |
 
-`tests/pointer-skills.test.ts` fails when the pinned commit below is not the
-one `package.json` pins, or when the installed kernel does not hold the full
+`packages/repository-checks/tests/pointer-skills.test.ts` fails when the pinned commit below is not the
+one the root `package.json` catalog pins, or when the installed kernel does not hold the full
 skill.
 
 Full skill: `node_modules/agent-cli-kernel/skills/agent-cli-kernel/SKILL.md`

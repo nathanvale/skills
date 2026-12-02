@@ -106,47 +106,55 @@ export function repositoryRoot(): string {
   return MODULE_ROOT;
 }
 
-export function discoverSkills(root = MODULE_ROOT): readonly SkillEntry[] {
-  const skillsDir = join(root, "skills");
-  if (!existsSync(skillsDir)) return [];
-  const entries: SkillEntry[] = [];
-  const bucketDirs = readdirSync(skillsDir, { withFileTypes: true })
+function sortedFolders(path: string): string[] {
+  return readdirSync(path, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort(compareCodeUnit);
+}
 
-  for (const bucketName of bucketDirs) {
+function skillEntry(
+  root: string,
+  bucket: SkillBucket,
+  skillFolder: string,
+  skillDir: string,
+): SkillEntry | undefined {
+  const skillFile = join(skillFolder, "SKILL.md");
+  if (!existsSync(skillFile)) return undefined;
+  const fields = parseFrontmatter(readFileSync(skillFile, "utf8"));
+  const cliBundle = join(skillFolder, "dist", "cli.mjs");
+  return {
+    name: readFrontmatterString(fields, "name") ?? skillDir,
+    bucket,
+    description: readFrontmatterString(fields, "description") ?? "",
+    invocation: isModelInvocationDisabled(fields)
+      ? "user-invoked"
+      : "model-invoked",
+    promoted: PROMOTED_BUCKETS.has(bucket),
+    skillPath: relative(root, skillFolder).split("\\").join("/"),
+    portableCli: existsSync(cliBundle)
+      ? relative(root, cliBundle).split("\\").join("/")
+      : null,
+  };
+}
+
+export function discoverSkills(root = MODULE_ROOT): readonly SkillEntry[] {
+  const skillsDir = join(root, "skills");
+  if (!existsSync(skillsDir)) return [];
+  return sortedFolders(skillsDir).flatMap((bucketName) => {
     const bucket = KNOWN_BUCKETS.get(bucketName);
-    if (bucket === undefined) continue;
+    if (bucket === undefined) return [];
     const bucketPath = join(skillsDir, bucketName);
-    const skillDirs = readdirSync(bucketPath, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort(compareCodeUnit);
-
-    for (const skillDir of skillDirs) {
-      const skillFolder = join(bucketPath, skillDir);
-      const skillFile = join(skillFolder, "SKILL.md");
-      if (!existsSync(skillFile)) continue;
-      const fields = parseFrontmatter(readFileSync(skillFile, "utf8"));
-      const name = readFrontmatterString(fields, "name") ?? skillDir;
-      const description = readFrontmatterString(fields, "description") ?? "";
-      const disabled = isModelInvocationDisabled(fields);
-      const cliBundle = join(skillFolder, "dist", "cli.mjs");
-      entries.push({
-        name,
+    return sortedFolders(bucketPath).flatMap((skillDir) => {
+      const entry = skillEntry(
+        root,
         bucket,
-        description,
-        invocation: disabled ? "user-invoked" : "model-invoked",
-        promoted: PROMOTED_BUCKETS.has(bucket),
-        skillPath: relative(root, skillFolder).split("\\").join("/"),
-        portableCli: existsSync(cliBundle)
-          ? relative(root, cliBundle).split("\\").join("/")
-          : null,
-      });
-    }
-  }
-  return entries;
+        join(bucketPath, skillDir),
+        skillDir,
+      );
+      return entry === undefined ? [] : [entry];
+    });
+  });
 }
 
 const FRONTMATTER_OPENS_WITH_A_FIELD = /^---\r?\n[A-Za-z]/;

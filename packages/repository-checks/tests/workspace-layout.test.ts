@@ -48,7 +48,10 @@ const formerTests: readonly (readonly [string, readonly string[], number])[] = [
   ],
   [
     "tests/compaction-reground.test.ts",
-    ["hooks/coordinator/reground/tests/compaction-reground.test.ts"],
+    [
+      "hooks/coordinator/reground/tests/compaction-reground.test.ts",
+      "hooks/coordinator/reground/tests/compaction-reground-plugin-and-project.test.ts",
+    ],
     44,
   ],
   [

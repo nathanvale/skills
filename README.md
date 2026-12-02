@@ -2,9 +2,9 @@
 
 Reusable agent skills built on `bun-typescript-template` and `agent-cli-kernel`.
 
-- **`src/` front-door CLI:** one repo-root `agent-cli-kernel` application CLI (`src/cli.ts`) for listing, validating, and running skill commands.
+- **Front-door CLI:** one `agent-cli-kernel` application CLI (`packages/skills-cli/src/cli.ts`, run with `bun run start`) for listing, validating, and running skill commands.
 - **Nested `skills/` buckets:** Matt Pocock-style category folders (`skills/engineering/`, `skills/experimental/`, `skills/productivity/`, `skills/in-progress/`) with `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and root `plugin.json`.
-- **Portable kernel-backed skills:** skills that need deterministic execution keep their TypeScript source under `src/skill-clis/` and ship a zero-`node_modules`, cross-platform `dist/cli.mjs` bundle built with `bun run build:bundles`.
+- **Portable kernel-backed skills:** skills that need deterministic execution are private Bun workspace packages: source, tests and a zero-`node_modules`, cross-platform `dist/cli.mjs` bundle sit beside the skill's `SKILL.md`. Turborepo builds and tests them (`bun run tasks build test`) and caches what passed across git worktrees.
 
 ## Quick start
 
@@ -91,7 +91,7 @@ Experimental skills that load with the plugin but are not yet stable.
 
 After a coordinator session compacts its context, this plugin puts a short reground note back into that session's context. The note tells the coordinator to reread its standing orders and its unit state in the state folder before any gated act. The hook stays silent for every session that is not on the coordinator roster, and for subagents.
 
-Both platforms share the same coordinator roster, state folder, shell wrapper (`hooks/coordinator/compaction-reground.sh`), and reground wording:
+Both platforms share the same coordinator roster, state folder, shell wrapper (`hooks/coordinator/reground/reground.sh`), and reground wording:
 
 - **Claude Code** loads `hooks/claude/hooks.json`, which runs on `SessionStart` (`compact`) and returns `hookSpecificOutput.additionalContext`.
 - **Antigravity** loads root `hooks.json` (`coordinator-compaction-reground`), which runs on `PreInvocation`. For rostered conversations, the hook scans `transcriptPath` from its saved byte offset for new completed `CHECKPOINT` steps. It injects `injectSteps[0].systemMessage.systemMessage` once per compaction and saves the compaction cursor in `<state folder>/compaction-cursors/<conversationId>`. Non-rostered conversations exit with `{}` and never create `compaction-cursors/`. If `/rewind` truncates or rewrites a transcript, the `prefixSha256` continuity hash mismatch resets the cursor without a repeat injection and fires again on the next `CHECKPOINT`.
@@ -126,6 +126,6 @@ The hook needs `bun` on `PATH`. Without it, the hook does nothing. The hook look
 
 ## Adding a skill with a portable kernel CLI
 
-1. Put the skill's `agent-cli-kernel` command and contract in `src/skill-clis/<skill>.ts` and export the command into `src/commands.ts` so the front-door CLI exposes it too.
-2. Add an entry file (for example `src/skill-clis/<skill>-main.ts`), list `"skills/<bucket>/<skill>/dist/cli.mjs"` in `package.json` `bundles` (and the entry in `.fallowrc.json` `"entry"`), and run `bun run build:bundles`.
+1. Make `skills/<bucket>/<skill>/` a workspace package: a `package.json` named `@repo/<skill>` with `"private": true`, `build` set to `bundle src/main.ts dist/cli.mjs`, `test` set to `test-run tests`, and `@repo/bundler` and `@repo/test-support` as devDependencies; plus a `bunfig.toml` preloading `@repo/test-support/preload`.
+2. Put the command and contract in its `src/`, add `src/main.ts` to `.fallowrc.json` `"entry"`, and run `bun run tasks build test --filter=@repo/<skill>`. To expose it on the front-door CLI, export it from the package's `"."` entry and register it in `packages/skills-cli/src/commands.ts`.
 3. Add `skills/<bucket>/<skill>/SKILL.md`, register promoted skills in `.claude-plugin/plugin.json` and `plugin.json`, and run `bun run check`.
