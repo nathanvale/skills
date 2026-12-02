@@ -92,12 +92,13 @@ function heldTestBody(
     if (kind === "each" && lastArgumentIsFunction)
       return body.apply(this, args);
     const held: HeldTest = { name, calls: [], finished: false };
+    passedBodyAwaitingAfterEach = undefined;
     const finish = (passed: boolean) => {
       if (held.finished) return;
       held.finished = true;
       testsWithoutFinishHook.delete(held);
-      if (passed) passedBodyAwaitingAfterEach = held;
-      else replay(held.calls);
+      passedBodyAwaitingAfterEach = passed ? held : undefined;
+      if (!passed) replay(held.calls);
     };
     finishOnTimeout(held, () => {
       finish(false);

@@ -66,6 +66,23 @@ describe("a failing afterEach hook", () => {
     console.log(["after-each", "failure", "log-line"].join("-"));
   });
 });
+describe("an afterEach hook that fails only after a failing body", () => {
+  let failNextHook = false;
+  afterEach(() => {
+    if (failNextHook) throw new Error("planted afterEach failure after a failing body");
+  });
+  test.concurrent("earlier passing body that logs", () => {
+    console.log(["earlier", "passing", "log-line"].join("-"));
+  });
+  test.concurrent("second earlier passing body that logs", () => {
+    console.log(["earlier", "passing", "log-line"].join("-"));
+  });
+  test("failing body, then failing afterEach", () => {
+    failNextHook = true;
+    console.log(["failing-body", "then-hook", "log-line"].join("-"));
+    expect(1).toBe(2);
+  });
+});
 test("failing test that logs", async () => {
   console.log(["failing", "test-log-line"].join("-"));
   await Promise.resolve();
@@ -117,7 +134,9 @@ test("a passing test's console output is held back and a failing test's is print
   );
   expect(output).toContain("concurrent-timeout-log-line");
   expect(output).toContain("after-each-failure-log-line");
-  expect(output).toMatch(/^ 4 pass\n 5 fail$/m);
+  expect(output).toContain("failing-body-then-hook-log-line");
+  expect(output).not.toContain("earlier-passing-log-line");
+  expect(output).toMatch(/^ 6 pass\n 6 fail$/m);
 });
 
 test("test-run writes a JUnit report under CI and none outside it", () => {
