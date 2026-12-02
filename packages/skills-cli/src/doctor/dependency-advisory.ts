@@ -9,7 +9,7 @@ type SevereAdvisory = {
   readonly advisoryUrls: readonly string[];
 };
 
-export type AuditReport =
+type AuditReport =
   | { readonly kind: "read"; readonly advisories: readonly SevereAdvisory[] }
   | { readonly kind: "unread"; readonly cause: string };
 
