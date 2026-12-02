@@ -39,12 +39,13 @@ jobs:
           MAX_MUTANTS: ${{ inputs.max_mutants || '300' }}
           SINCE: ${{ inputs.since }}
         run: |
+          report="$RUNNER_TEMP/mutation-report.json"
           base="${SINCE:-$(git rev-list -n 1 --before='24 hours ago' HEAD)}"
           if [ -z "$base" ] || [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then
             echo "No commit changed code since the last report." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          node_modules/.bin/fallow mutation --changed-since "$base" --max-mutants "$MAX_MUTANTS" --format json --quiet > mutation-report.json
+          node_modules/.bin/fallow mutation --changed-since "$base" --max-mutants "$MAX_MUTANTS" --format json --quiet > "$report"
           jq -r --arg base "$base" '
             "## Mutation report since \($base)",
             "",
@@ -56,13 +57,15 @@ jobs:
             "",
             "### Survivors (a change no test detects)",
             "",
+            "A test that runs the code in a child process (most CLI tests here) cannot kill a mutant, so check a survivor by hand before writing a test for it.",
+            "",
             (.mutants[] | select(.status == "survived") | "- `\(.file):\(.line)` \(.function // "") \(.change.from) -> \(.change.to)")
-          ' mutation-report.json >> "$GITHUB_STEP_SUMMARY"
+          ' "$report" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the full report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mutation-report
-          path: mutation-report.json
+          path: ${{ runner.temp }}/mutation-report.json
           if-no-files-found: ignore
           retention-days: 14
