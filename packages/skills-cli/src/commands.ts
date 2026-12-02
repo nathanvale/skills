@@ -14,6 +14,7 @@ import {
   inspectUserSkillFolders,
 } from "./floating-skill/floating-skill.ts";
 import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
+import { inspectFallowCache } from "./doctor/fallow-cache.ts";
 
 const causes = {
   ...sharedCauses,
@@ -347,6 +348,21 @@ const doctorInput = {
         pattern: null,
       },
     },
+    {
+      name: "--root",
+      aliases: [],
+      summary:
+        "Repository whose .fallow cache size to check (defaults to this repository).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 4096,
+        choices: null,
+        pattern: null,
+      },
+    },
   ],
 } as const;
 
@@ -357,7 +373,7 @@ const doctor = command({
   identity: "skills.doctor",
   route: ["doctor"],
   summary:
-    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first).",
+    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), and warn when the .fallow cache is large.",
   input: doctorInput,
   capabilities: {},
   stations: [
@@ -391,6 +407,11 @@ const doctor = command({
   ],
   run: (input, context) => {
     const report = inspectTurborepoSkill(input["--home"], input["--agent"]);
+    const fallowCache = inspectFallowCache(input["--root"]);
+    const withCacheWarning = (message: string) =>
+      fallowCache.warning === null
+        ? message
+        : `${message}; ${fallowCache.warning}`;
     const missing = report.findings.filter(
       (finding) => finding.skillFile === null,
     );
@@ -401,12 +422,14 @@ const doctor = command({
           causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
         },
         {
-          message: missing
-            .map(
-              (finding) =>
-                `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
-            )
-            .join("; "),
+          message: withCacheWarning(
+            missing
+              .map(
+                (finding) =>
+                  `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
+              )
+              .join("; "),
+          ),
           data: null,
           effects: noEffects,
         },
@@ -414,8 +437,10 @@ const doctor = command({
     return context.result(
       { commandIdentity: "skills.doctor", causeCode: succeeded },
       {
-        message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
-        data: report,
+        message: withCacheWarning(
+          `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
+        ),
+        data: { ...report, fallowCache },
         effects: noEffects,
       },
     );
