@@ -134,7 +134,7 @@ test("doctor warns with the prune command when the .fallow cache is above 512 MB
   withHome((home) => {
     installTurborepoSkill(home);
     plantFallowCache(home, 600 * 1024 * 1024);
-    const warning = `[fallow-cache] ${join(home, ".fallow")} holds 600 MB, above 512 MB. Repair: bunx fallow audit-cache prune`;
+    const warning = `[fallow-cache] ${join(home, ".fallow")} holds 600 MB, above 512 MB. Repair: bunx fallow audit-cache prune --root ${home}`;
     const ran = runDoctor(home);
     expect(ran).toMatchObject({
       exitCode: 0,
@@ -144,6 +144,22 @@ test("doctor warns with the prune command when the .fallow cache is above 512 MB
           data: { fallowCache: { warning } },
         },
       },
+    });
+    expect(messageOf(ran.body)).toContain(warning);
+  });
+});
+
+test("doctor names a quoted --root in the prune command when the inspected root holds a space and a single quote", () => {
+  withHome((home) => {
+    installTurborepoSkill(home);
+    const root = join(home, "other repo's root");
+    plantFallowCache(root, 600 * 1024 * 1024);
+    const quotedRoot = `'${home}/other repo'\\''s root'`;
+    const warning = `[fallow-cache] ${root}/.fallow holds 600 MB, above 512 MB. Repair: bunx fallow audit-cache prune --root ${quotedRoot}`;
+    const ran = runDoctor(home, root);
+    expect(ran).toMatchObject({
+      exitCode: 0,
+      body: { result: { data: { fallowCache: { warning } } } },
     });
     expect(messageOf(ran.body)).toContain(warning);
   });
