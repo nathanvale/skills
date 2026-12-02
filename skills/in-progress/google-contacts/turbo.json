@@ -1,6 +1,7 @@
 {
   "$schema": "../../../node_modules/turbo/schema.json",
   "extends": ["//"],
+  "tags": ["skill"],
   "tasks": {
     "test": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/verify/**"],

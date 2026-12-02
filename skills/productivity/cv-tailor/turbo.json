@@ -1,6 +1,7 @@
 {
   "$schema": "../../../node_modules/turbo/schema.json",
   "extends": ["//"],
+  "tags": ["skill"],
   "tasks": {
     "test": {
       "env": ["CV_TAILOR_*", "PATH"]

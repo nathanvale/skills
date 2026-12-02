@@ -1,6 +1,8 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   "ui": "stream",
+  "noUpdateNotifier": true,
+  "agentGuidance": true,
   "cacheMaxAge": "14d",
   "cacheMaxSize": "5GB",
   "globalDependencies": [
@@ -22,7 +24,10 @@
   ],
   "futureFlags": {
     "affectedUsingTaskInputs": true,
-    "githubActionsRemoteBaseRefFallback": true
+    "githubActionsRemoteBaseRefFallback": true,
+    "errorsOnlyShowHash": true,
+    "filterUsingTasks": true,
+    "strictTaskEntrypointSelection": true
   },
   "tasks": {
     "build": {
