@@ -10,6 +10,9 @@ List packages, their paths and tasks: `bunx turbo ls --output=json`
 Build portable skill CLIs and bundles: `bun run build:bundles`
 Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
 Smoke: `bun run start -- --help`
+Why a package is installed: `bun why <package> --top`.
+Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
+Source packet: `https://github.com/nathanvale/skills`
 
 ## Lint, Markdown and format
 
@@ -27,8 +30,6 @@ Format: `bun run format:check` is the gate; `bun run format:changed` formats wha
 While designing, run `domain-modeling`: it finds the terms and records them in `GLOSSARY.md`.
 To structure or audit the glossary (one preferred term per concept, synonyms on _Avoid_), run `taxonomy-design`.
 Name files, folders and symbols with glossary terms.
-Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
-Source packet: `https://github.com/nathanvale/skills`
 
 ## Kernel skills (authoring, debugging, observability, and CLI proof)
 

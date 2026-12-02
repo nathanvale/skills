@@ -12,7 +12,12 @@ const claudeInstallCommand =
 function runDoctor(home: string) {
   const ran = Bun.spawnSync(
     [process.execPath, "run", cli, "doctor", "--home", home, "--json"],
-    { stdout: "pipe", stderr: "pipe", timeout: 20_000 },
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 20_000,
+      env: { ...process.env, BUN_CONFIG_REGISTRY: "http://127.0.0.1:9" },
+    },
   );
   const body: unknown = JSON.parse(ran.stdout.toString());
   return { exitCode: ran.exitCode, body };
@@ -52,29 +57,32 @@ test("doctor passes when Claude Code's install record names a readable turborepo
       "---\nname: turborepo\n---\n",
     );
     recordInstall(home, installPath);
-    expect(runDoctor(home)).toMatchObject({
+    const ran = runDoctor(home);
+    expect(ran).toMatchObject({
       exitCode: 0,
       body: {
-        message:
-          "The turborepo skill is installed for claude-code. Lint is slow? Run TIMING=1 bunx eslint . (or --stats -f json) and time rules one at a time: the first type-aware rule always looks slowest.",
         result: {
           commandIdentity: "skills.doctor",
           causeCode: "SUCCESS_UNCHANGED",
         },
       },
     });
+    expect(String(Reflect.get(Object(ran.body), "message"))).toStartWith(
+      "The turborepo skill is installed for claude-code. Lint is slow? Run TIMING=1 bunx eslint . (or --stats -f json) and time rules one at a time: the first type-aware rule always looks slowest.",
+    );
   });
 });
 
 test("doctor refuses with the exact Claude Code install command when nothing is installed", () => {
   withHome((home) => {
-    expect(runDoctor(home)).toMatchObject({
+    const ran = runDoctor(home);
+    expect(ran).toMatchObject({
       exitCode: 3,
-      body: {
-        message: `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand}`,
-        result: { causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING" },
-      },
+      body: { result: { causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING" } },
     });
+    expect(String(Reflect.get(Object(ran.body), "message"))).toStartWith(
+      `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand}`,
+    );
   });
 });
 
