@@ -51,10 +51,14 @@ export async function inspectDependencyAdvisories(
   const cwd = `--cwd=${root}`;
   const audit = await runBun(["audit", cwd, "--json"]).catch(failedOutput);
   const report = readAuditReport(audit);
-  const installed: Record<string, readonly WhyTree[]> = {};
-  for (const name of severePackages(report)) {
-    const why = await runBun(["why", cwd, name]).catch(failedOutput);
-    installed[name] = readWhyTrees(why.stdout);
-  }
+  const installed = Object.fromEntries(
+    await Promise.all(
+      severePackages(report).map(async (name) => {
+        const why = await runBun(["why", cwd, name]).catch(failedOutput);
+        const trees: readonly WhyTree[] = readWhyTrees(why.stdout);
+        return [name, trees] as const;
+      }),
+    ),
+  );
   return { root, findings: dependencyAdvisoryFindings(report, installed) };
 }

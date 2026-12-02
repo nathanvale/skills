@@ -124,7 +124,7 @@ describe("the dependency advisory check", () => {
       {},
     );
     expect(messages(findings)).toEqual([
-      "[dependency-advisory] bun audit could not run: Error: POST http://127.0.0.1:9/-/npm/v1/security/advisories/bulk - ConnectionRefused. Repair: check the connection to the npm registry, then run bun run doctor again.",
+      "[dependency-advisory] bun audit could not run: Error: POST http://127.0.0.1:9/-/npm/v1/security/advisories/bulk - ConnectionRefused. Repair: run bun audit in the repository root to see the error (offline: check the connection to the npm registry), then run bun run doctor again.",
     ]);
     expect(
       messages(
@@ -134,7 +134,7 @@ describe("the dependency advisory check", () => {
         ),
       ),
     ).toEqual([
-      "[dependency-advisory] bun audit could not run: its output is not a JSON report ({not json). Repair: check the connection to the npm registry, then run bun run doctor again.",
+      "[dependency-advisory] bun audit could not run: its output is not a JSON report ({not json). Repair: run bun audit in the repository root to see the error (offline: check the connection to the npm registry), then run bun run doctor again.",
     ]);
   });
 
@@ -146,6 +146,63 @@ describe("the dependency advisory check", () => {
     expect(messages(findings)[0]).toBe(
       "[dependency-advisory] cross-spawn (critical) is installed, but bun why names no direct dependency that brings it in. Repair: run bun why cross-spawn, then update the dependency it names.",
     );
+  });
+});
+
+describe("reading bun why trees", () => {
+  const severeX = `{"x":[{"severity":"high","url":"u","vulnerable_versions":"<2.0.0"}]}`;
+
+  function findingFor(tree: string) {
+    return dependencyAdvisoryFindings(
+      readAuditReport({ stdout: severeX, stderr: "", exitCode: 1 }),
+      { x: readWhyTrees(tree) },
+    );
+  }
+
+  test("names every direct dependency that brings the package in, at any depth", () => {
+    expect(
+      messages(
+        findingFor(`x@1.0.0
+  ├─ a@1.0.0 (requires ^1.0.0)
+  │  └─ dev project (requires 1.0.0)
+  └─ b@1.0.0 (requires ^1.0.0)
+     └─ c@1.0.0 (requires ^1.0.0)
+        └─ project (requires 1.0.0)
+
+`),
+      ),
+    ).toEqual([
+      "[dependency-advisory] x 1.0.0 (high) comes in through a and c. Repair: update a and c, or override x to a patched version.",
+    ]);
+  });
+
+  test("does not walk peer edges, because a peer dependent does not install the package", () => {
+    expect(
+      findingFor(`x@1.0.0
+  ├─ a@1.0.0 (requires ^1.0.0)
+  │  └─ dev project (requires 1.0.0)
+  └─ peer p@1.0.0 (requires ^1.0.0)
+     └─ dev project (requires 1.0.0)
+
+`),
+    ).toMatchObject([{ directDependency: false, bringsIn: ["a"] }]);
+  });
+
+  test("reads a coloured tree, as bun why prints when FORCE_COLOR is set", () => {
+    const coloured = capturedWhyCrossSpawn
+      .replace("cross-spawn@7.0.6", "\u001b[1mcross-spawn@7.0.6\u001b[0m")
+      .replace(
+        "eslint@10.15.0 (requires ^7.0.6)",
+        "\u001b[1meslint\u001b[0m@10.15.0\u001b[2m (requires ^7.0.6)\u001b[0m",
+      );
+    expect(readWhyTrees(coloured)).toEqual(readWhyTrees(capturedWhyCrossSpawn));
+  });
+
+  test("ignores a top line that is not a name@version", () => {
+    expect(
+      readWhyTrees(`note: something about the lockfile
+${capturedWhyNanoid}`).map((tree) => tree.name),
+    ).toEqual(["nanoid"]);
   });
 });
 
@@ -183,7 +240,7 @@ describe("the dependency advisory check through its bun runner", () => {
       "/repository",
     );
     expect(messages(report.findings)).toEqual([
-      "[dependency-advisory] bun audit could not run: spawn failed. Repair: check the connection to the npm registry, then run bun run doctor again.",
+      "[dependency-advisory] bun audit could not run: spawn failed. Repair: run bun audit in the repository root to see the error (offline: check the connection to the npm registry), then run bun run doctor again.",
     ]);
   });
 });
@@ -329,7 +386,7 @@ describe("the doctor command with the dependency advisory check", () => {
         result: { causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING" },
       });
       expect(String(Reflect.get(Object(body), "message"))).toMatch(
-        /; \[dependency-advisory\] bun audit could not run: .*ConnectionRefused\. Repair: check the connection to the npm registry, then run bun run doctor again\.$/u,
+        /; \[dependency-advisory\] bun audit could not run: .*ConnectionRefused\. Repair: run bun audit in the repository root to see the error \(offline: check the connection to the npm registry\), then run bun run doctor again\.$/u,
       );
     } finally {
       rmSync(home, { recursive: true, force: true });

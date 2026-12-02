@@ -22,6 +22,7 @@ export type ProgramOutput = {
 type WhyNode = {
   readonly name: string;
   readonly version: string | null;
+  readonly peer: boolean;
   readonly dependents: WhyNode[];
 };
 
@@ -102,7 +103,12 @@ function codeUnitOrder(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export function readAuditReport(output: ProgramOutput): AuditReport {
+export function readAuditReport(printed: ProgramOutput): AuditReport {
+  const output = {
+    stdout: Bun.stripANSI(printed.stdout),
+    stderr: Bun.stripANSI(printed.stderr),
+    exitCode: printed.exitCode,
+  };
   const json = parsedJson(output.stdout.trim());
   if (typeof json !== "object" || json === null || Array.isArray(json)) {
     const printed = firstLine(output.stdout);
@@ -111,7 +117,9 @@ export function readAuditReport(output: ProgramOutput): AuditReport {
       cause:
         firstLine(output.stderr) ??
         (printed === undefined
-          ? `bun audit exited with ${String(output.exitCode)} and printed nothing`
+          ? output.exitCode === null
+            ? "bun audit stopped before it finished (timed out or killed)"
+            : `bun audit exited with ${String(output.exitCode)} and printed nothing`
           : `its output is not a JSON report (${printed})`),
     };
   }
@@ -130,37 +138,51 @@ const whyLine = /^((?:[│ ] {2})*)[├└]─ (.*)$/u;
 
 function whyNode(label: string): WhyNode | undefined {
   if (label.startsWith("*")) return undefined;
-  const head = label.replace(/ \(requires .*\)$/u, "").trim();
-  const spec = head.split(" ").at(-1) ?? "";
+  const words = label
+    .replace(/ \(requires .*\)$/u, "")
+    .trim()
+    .split(" ");
+  const spec = words.at(-1) ?? "";
   const at = spec.indexOf("@", 1);
+  const peer = words.slice(0, -1).includes("peer");
   return at === -1
-    ? { name: spec, version: null, dependents: [] }
+    ? { name: spec, version: null, peer, dependents: [] }
     : {
         name: spec.slice(0, at),
         version: spec.slice(at + 1),
+        peer,
         dependents: [],
       };
+}
+
+const topLine = /^(@?[^@\s]+)@(\S+)$/u;
+
+function openTree(line: string, open: WhyNode[]): WhyTree | undefined {
+  const tree = topLine.test(line) ? whyNode(line) : undefined;
+  if (tree !== undefined || !line.startsWith(" "))
+    open.splice(0, open.length, ...(tree === undefined ? [] : [tree]));
+  return tree;
+}
+
+function addDependent(branch: RegExpExecArray, open: WhyNode[]): void {
+  const depth = (branch[1] ?? "").length / 3 + 1;
+  const parent = open[depth - 1];
+  const node = whyNode(branch[2] ?? "");
+  if (parent === undefined || node === undefined) return;
+  parent.dependents.push(node);
+  open.splice(depth, open.length - depth, node);
 }
 
 export function readWhyTrees(text: string): readonly WhyTree[] {
   const trees: WhyTree[] = [];
   const open: WhyNode[] = [];
-  for (const line of text.split("\n")) {
+  for (const line of Bun.stripANSI(text).split("\n")) {
     const branch = whyLine.exec(line.replace(/^ {2}/u, ""));
-    if (branch === null) {
-      const top = line.trim().length > 0 ? whyNode(line.trim()) : undefined;
-      if (top !== undefined && !line.startsWith(" ")) {
-        trees.push(top);
-        open.splice(0, open.length, top);
-      }
-      continue;
+    if (branch !== null) addDependent(branch, open);
+    else {
+      const tree = openTree(line, open);
+      if (tree !== undefined) trees.push(tree);
     }
-    const depth = (branch[1] ?? "").length / 3 + 1;
-    const parent = open[depth - 1];
-    const node = whyNode(branch[2] ?? "");
-    if (parent === undefined || node === undefined) continue;
-    parent.dependents.push(node);
-    open.splice(depth, open.length - depth, node);
   }
   return trees;
 }
@@ -170,17 +192,17 @@ function isProject(node: WhyNode): boolean {
 }
 
 function bringingIn(tree: WhyTree): readonly WhyNode[] {
-  let level: readonly WhyNode[] = [tree];
+  const direct: WhyNode[] = [];
   const seen = new Set<WhyNode>();
-  while (level.length > 0) {
-    const direct = level.filter((node) => node.dependents.some(isProject));
-    if (direct.length > 0) return direct;
-    for (const node of level) seen.add(node);
-    level = level
-      .flatMap((node) => node.dependents)
-      .filter((node) => !isProject(node) && !seen.has(node));
+  const waiting: WhyNode[] = [tree];
+  for (let node = waiting.shift(); node !== undefined; node = waiting.shift()) {
+    if (seen.has(node)) continue;
+    seen.add(node);
+    const installers = node.dependents.filter((dependent) => !dependent.peer);
+    if (installers.some(isProject)) direct.push(node);
+    waiting.push(...installers.filter((dependent) => !isProject(dependent)));
   }
-  return [];
+  return direct;
 }
 
 function listed(names: readonly string[]): string {
@@ -257,7 +279,7 @@ export function dependencyAdvisoryFindings(
       {
         kind: "audit-unavailable",
         cause: report.cause,
-        message: `${tag} bun audit could not run: ${report.cause}. Repair: check the connection to the npm registry, then run bun run doctor again.`,
+        message: `${tag} bun audit could not run: ${report.cause}. Repair: run bun audit in the repository root to see the error (offline: check the connection to the npm registry), then run bun run doctor again.`,
       },
     ];
   return report.advisories.map((advisory) => {
