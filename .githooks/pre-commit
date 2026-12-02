@@ -1,9 +1,3 @@
 #!/bin/sh
 git diff --cached --name-only | grep -Eq '(^|/)(package|turbo)\.json$' || exit 0
-synced=$(bun packages/skills-cli/src/cli.ts agents sync --json) || {
-  bun packages/skills-cli/src/cli.ts agents sync
-  exit 1
-}
-paths=$(printf '%s' "$synced" | bun -e 'for (const path of JSON.parse(await Bun.stdin.text()).result.data.rewritten) console.log(path)') || exit 1
-[ -z "$paths" ] && exit 0
-printf '%s\n' "$paths" | while IFS= read -r path; do git add -- "$path" || exit 1; done
+bun packages/skills-cli/src/cli.ts agents sync --stage

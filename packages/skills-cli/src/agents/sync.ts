@@ -12,11 +12,15 @@ import type { SkillsState } from "../shared/state.ts";
 import { pendingStep, realPathOf } from "../shared/state.ts";
 import type { AgentsFile } from "./package-facts.ts";
 import { agentsPlan, brokenFacts, brokenRepair } from "./package-facts.ts";
+import { stagingConfirmed, stagingRequest } from "./staging.ts";
+import type { PathParser } from "../shared/programs.ts";
 
 const completed = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 const identity = "skills.agents.sync";
 const unresolvedRepair =
   "Repair: run bun run start -- pending to see the AGENTS.md files and operation id, then check those files by hand. They stay blocked until a qualified close exists.";
+const gitRepair =
+  "install git so it is on PATH, or run bun run agents:sync without --stage.";
 const unavailableRepair =
   "Repair: check the state folder (SKILLS_STATE_HOME) is a writable folder, then run agents sync again.";
 
@@ -59,8 +63,23 @@ const syncStations = [
   station(repositoryCauses, {
     ...readOnlyStation,
     commandIdentity: identity,
+    causeCode: "DOMAIN_PROGRAM_MISSING",
+    trigger: "--stage was given and git is not on PATH.",
+    guidance: {
+      next: {
+        kind: "instruction",
+        text: "Install git, or run agents sync without --stage.",
+      },
+    },
+    repairAction: `Repair: ${gitRepair}`,
+    independentObservable: "Bun.which('git') returns null.",
+  }),
+  station(repositoryCauses, {
+    ...readOnlyStation,
+    commandIdentity: identity,
     causeCode: "DOMAIN_AGENTS_UNCONFIRMED",
-    trigger: "A rewritten AGENTS.md did not read back as rendered.",
+    trigger:
+      "A rewritten AGENTS.md did not read back as rendered, or --stage could not confirm it in the index.",
     guidance: handoff("The AGENTS.md rewrite is not confirmed."),
     repairAction: unresolvedRepair,
     independentObservable: "The agents.package-facts read-back returned false.",
@@ -119,7 +138,7 @@ async function confirmed(root: string, stale: readonly AgentsFile[]) {
   return true;
 }
 
-export function agentsSyncCommand(state: SkillsState) {
+export function agentsSyncCommand(state: SkillsState, parsePath: PathParser) {
   return changing({
     identity,
     route: ["agents", "sync"],
@@ -127,15 +146,26 @@ export function agentsSyncCommand(state: SkillsState) {
       "Rewrite the package-facts block in every workspace package AGENTS.md from package.json and turbo.json; never creates a file.",
     input: {
       arguments: [],
-      options: [rootOption],
+      options: [
+        {
+          name: "--stage",
+          aliases: [],
+          summary:
+            "Also stage exactly the AGENTS.md files this run rewrote (git add), as the pre-commit hook does.",
+          required: false,
+          repeatable: false,
+          value: null,
+        },
+        rootOption,
+      ],
       constraints: [],
       deadlineSupported: false,
       additionalArguments: false,
       additionalOptions: false,
     },
-    capabilities: {},
+    capabilities: { programs: true },
     effectClass: "repository-local",
-    effects: ["agents.package-facts"],
+    effects: ["agents.package-facts", "agents.staged"],
     ifNoResult: state.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_AGENTS_HELD",
     unresolvedCaseCause: "DOMAIN_AGENTS_UNRESOLVED",
@@ -152,6 +182,19 @@ export function agentsSyncCommand(state: SkillsState) {
         );
       const { root, files, stale } = plan;
       const rewritten = stale.map((file) => file.path);
+      const stage = input["--stage"] === true;
+      const found = stage ? Bun.which("git") : null;
+      if (stage && found === null)
+        return context.result(
+          { commandIdentity: identity, causeCode: "DOMAIN_PROGRAM_MISSING" },
+          {
+            message: `git is not on PATH, so --stage cannot stage the rewritten files. Repair: ${gitRepair}`,
+            data: null,
+            effects: noEffects,
+          },
+        );
+      const git = found === null ? null : parsePath(found);
+      const staged = git === null ? [] : rewritten;
       const outcome = await state.transaction(
         context.state,
         {
@@ -168,10 +211,28 @@ export function agentsSyncCommand(state: SkillsState) {
           facts: { root, rewritten },
         },
         async (transaction) => {
+          let factsConfirmed = false;
           await transaction.record(
             "agents.package-facts",
             () => rewrite(root, stale),
-            () => confirmed(root, files),
+            async () => {
+              factsConfirmed = await confirmed(root, files);
+              return factsConfirmed;
+            },
+          );
+          if (!factsConfirmed) return;
+          await transaction.record(
+            "agents.staged",
+            (recorded) =>
+              git === null || staged.length === 0
+                ? Promise.resolve(null)
+                : context.programs
+                    .domain(recorded)
+                    .start(stagingRequest(git, root, staged)),
+            (added) =>
+              git === null || added === null
+                ? Promise.resolve(true)
+                : stagingConfirmed(context.programs, git, root, staged, added),
           );
         },
       );
@@ -197,7 +258,7 @@ export function agentsSyncCommand(state: SkillsState) {
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_AGENTS_UNCONFIRMED" },
           {
-            message: `The rewrite of ${rewritten.join(", ")} did not read back. ${unresolvedRepair}`,
+            message: `The rewrite or staging of ${rewritten.join(", ")} did not read back. ${unresolvedRepair}`,
             data: null,
             transaction: outcome.proof,
           },
@@ -208,8 +269,8 @@ export function agentsSyncCommand(state: SkillsState) {
           message:
             rewritten.length === 0
               ? `${String(files.length)} package AGENTS.md file${files.length === 1 ? "" : "s"} already current; nothing rewritten.`
-              : `Rewrote the package-facts block in ${rewritten.join(", ")}.`,
-          data: { root, rewritten },
+              : `Rewrote the package-facts block in ${rewritten.join(", ")}${staged.length === 0 ? "" : " and staged it"}.`,
+          data: { root, rewritten, staged },
           transaction: outcome.proof,
         },
       );

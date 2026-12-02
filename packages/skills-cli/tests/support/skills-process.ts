@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-const skillsCliEntry = join(import.meta.dir, "..", "..", "src", "cli.ts");
+export const skillsCli = join(import.meta.dir, "..", "..", "src", "cli.ts");
 
 export type ProcessRun = {
   readonly exitCode: number;
@@ -32,7 +32,7 @@ export function runSkills(
   args: readonly string[],
   env: Readonly<Record<string, string>>,
 ): ProcessRun {
-  return runProcess([process.execPath, skillsCliEntry, ...args], env);
+  return runProcess([process.execPath, skillsCli, ...args], env);
 }
 
 export function envelopeOf(run: ProcessRun): unknown {

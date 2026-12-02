@@ -464,7 +464,7 @@ export function skillsContract(environment: Environment = process.env) {
       pruneCommand(state, pathBoundary.parse),
       stopGateCommand(state, home, pathBoundary.parse),
       agentsCheckCommand,
-      agentsSyncCommand(state),
+      agentsSyncCommand(state, pathBoundary.parse),
       pendingCommand(state, home),
     ],
     state: state.descriptor,

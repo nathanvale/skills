@@ -16,7 +16,12 @@ import {
   handWritten,
 } from "./support/agents-fixture.ts";
 import { whileScopeHeld } from "./support/scope-holder.ts";
-import { envelopeOf, runSkills } from "./support/skills-process.ts";
+import {
+  envelopeOf,
+  runProcess,
+  runSkills,
+  skillsCli,
+} from "./support/skills-process.ts";
 
 setDefaultTimeout(120_000);
 
@@ -42,8 +47,8 @@ function agentsPlain({ root, stateHome }: Agents, ...args: string[]) {
   );
 }
 
-function agents(fixture: Agents, verb: string) {
-  const ran = agentsPlain(fixture, verb, "--json");
+function agents(fixture: Agents, verb: string, ...extra: string[]) {
+  const ran = agentsPlain(fixture, verb, ...extra, "--json");
   return { exitCode: ran.exitCode, envelope: envelopeOf(ran) };
 }
 
@@ -70,8 +75,8 @@ test(
         result: {
           commandIdentity: "skills.agents.sync",
           causeCode: "SUCCESS_COMPLETED",
-          effects: { completed: ["agents.package-facts"] },
-          data: { rewritten: ["pkgs/demo/AGENTS.md"] },
+          effects: { completed: ["agents.package-facts", "agents.staged"] },
+          data: { rewritten: ["pkgs/demo/AGENTS.md"], staged: [] },
         },
       },
     });
@@ -174,7 +179,7 @@ test(
           unfinished: [
             {
               commandIdentity: "skills.agents.sync",
-              effects: ["agents.package-facts"],
+              effects: ["agents.package-facts", "agents.staged"],
               scope: ["agents-file /dev/null"],
             },
           ],
@@ -212,6 +217,135 @@ test(
     expect(agents(fixture, "sync")).toMatchObject({
       exitCode: 3,
       envelope: { result: { causeCode: "DOMAIN_AGENTS_UNAVAILABLE" } },
+    });
+    expect(readFileSync(demoAgents(fixture.root), "utf8")).toBe(handWritten);
+  }),
+);
+
+function git(root: string, ...args: string[]) {
+  return runProcess(
+    [
+      "git",
+      "-C",
+      root,
+      "-c",
+      "user.name=fixture",
+      "-c",
+      "user.email=fixture@example.com",
+      ...args,
+    ],
+    toolEnv(),
+  );
+}
+
+function stagedPaths(root: string): string[] {
+  return git(root, "diff", "--cached", "--name-only")
+    .stdout.split("\n")
+    .filter((line) => line !== "");
+}
+
+function committedWorkspace(fixture: Agents): void {
+  git(fixture.root, "init", "--quiet", "--initial-branch=main");
+  git(
+    fixture.root,
+    "add",
+    "--",
+    "AGENTS.md",
+    "package.json",
+    "turbo.json",
+    "pkgs",
+  );
+  git(fixture.root, "commit", "--quiet", "--message=fixture");
+}
+
+test(
+  "sync --stage stages exactly the AGENTS.md files it rewrote, as its own recorded effect, and leaves other unstaged work alone",
+  withAgents((fixture) => {
+    committedWorkspace(fixture);
+    const manifest = join(fixture.root, "pkgs", "demo", "package.json");
+    writeFileSync(
+      manifest,
+      readFileSync(manifest, "utf8").replace('"test":', '"test:unit":'),
+    );
+    git(fixture.root, "add", "--", "pkgs/demo/package.json");
+    writeFileSync(join(fixture.root, "AGENTS.md"), "# Root, edited by hand\n");
+    expect(agents(fixture, "sync", "--stage")).toMatchObject({
+      exitCode: 0,
+      envelope: {
+        result: {
+          causeCode: "SUCCESS_COMPLETED",
+          effects: { completed: ["agents.package-facts", "agents.staged"] },
+          data: {
+            rewritten: ["pkgs/demo/AGENTS.md"],
+            staged: ["pkgs/demo/AGENTS.md"],
+          },
+        },
+      },
+    });
+    expect(stagedPaths(fixture.root)).toEqual([
+      "pkgs/demo/AGENTS.md",
+      "pkgs/demo/package.json",
+    ]);
+    expect(agents(fixture, "sync", "--stage")).toMatchObject({
+      exitCode: 0,
+      envelope: { result: { data: { rewritten: [], staged: [] } } },
+    });
+  }),
+);
+
+test(
+  "sync without --stage stages nothing",
+  withAgents((fixture) => {
+    committedWorkspace(fixture);
+    expect(agents(fixture, "sync")).toMatchObject({
+      exitCode: 0,
+      envelope: {
+        result: { data: { rewritten: ["pkgs/demo/AGENTS.md"], staged: [] } },
+      },
+    });
+    expect(stagedPaths(fixture.root)).toEqual([]);
+  }),
+);
+
+test(
+  "sync --stage outside a git repository rewrites the block, then fails unconfirmed because nothing could be staged",
+  withAgents((fixture) => {
+    expect(agents(fixture, "sync", "--stage")).toMatchObject({
+      exitCode: 3,
+      envelope: {
+        result: {
+          causeCode: "DOMAIN_AGENTS_UNCONFIRMED",
+          effects: {
+            completed: ["agents.package-facts"],
+            uncertain: ["agents.staged"],
+          },
+        },
+      },
+    });
+  }),
+);
+
+test(
+  "sync --stage refuses before any rewrite when git is not on PATH",
+  withAgents((fixture) => {
+    const ran = runProcess(
+      [
+        process.execPath,
+        skillsCli,
+        "agents",
+        "sync",
+        "--stage",
+        "--root",
+        fixture.root,
+        "--json",
+      ],
+      toolEnv({ SKILLS_STATE_HOME: fixture.stateHome, PATH: "" }),
+    );
+    expect(ran.exitCode).toBe(3);
+    expect(envelopeOf(ran)).toMatchObject({
+      message:
+        "git is not on PATH, so --stage cannot stage the rewritten files. Repair: install git so it is on PATH, or run bun run agents:sync without --stage.",
+      result: { causeCode: "DOMAIN_PROGRAM_MISSING" },
     });
     expect(readFileSync(demoAgents(fixture.root), "utf8")).toBe(handWritten);
   }),
