@@ -15,6 +15,7 @@ Fallow recorded hits live in `recorded-hits/`; `bun run check` fails when a fixe
 Build portable skill CLIs and bundles: `bun run build:bundles`
 Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
 Smoke: `bun run start -- --help`
+Why a package is installed: `bun why <package> --top`.
 Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
 Source packet: `https://github.com/nathanvale/skills`
 

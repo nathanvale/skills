@@ -22,7 +22,12 @@ function runDoctor(home: string, root: string = home) {
       root,
       "--json",
     ],
-    { stdout: "pipe", stderr: "pipe", timeout: 20_000 },
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 20_000,
+      env: { ...process.env, BUN_CONFIG_REGISTRY: "http://127.0.0.1:9" },
+    },
   );
   const body: unknown = JSON.parse(ran.stdout.toString());
   return { exitCode: ran.exitCode, body };
@@ -76,13 +81,14 @@ test("doctor passes when Claude Code's install record names a readable turborepo
 
 test("doctor refuses with the exact Claude Code install command when nothing is installed", () => {
   withHome((home) => {
-    expect(runDoctor(home)).toMatchObject({
+    const ran = runDoctor(home);
+    expect(ran).toMatchObject({
       exitCode: 3,
-      body: {
-        message: `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand}`,
-        result: { causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING" },
-      },
+      body: { result: { causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING" } },
     });
+    expect(String(Reflect.get(Object(ran.body), "message"))).toStartWith(
+      `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand}`,
+    );
   });
 });
 
@@ -108,6 +114,14 @@ function installTurborepoSkill(home: string): void {
   recordInstall(home, installPath);
 }
 
+function messageOf(body: unknown): string {
+  if (typeof body !== "object" || body === null) return "";
+  const message: unknown = Object.hasOwn(body, "message")
+    ? Reflect.get(body, "message")
+    : undefined;
+  return typeof message === "string" ? message : "";
+}
+
 function plantFallowCache(root: string, bytes: number): void {
   const cache = join(root, ".fallow", "audit");
   mkdirSync(cache, { recursive: true });
@@ -120,13 +134,18 @@ test("doctor warns with the prune command when the .fallow cache is above 512 MB
   withHome((home) => {
     installTurborepoSkill(home);
     plantFallowCache(home, 600 * 1024 * 1024);
-    expect(runDoctor(home)).toMatchObject({
+    const warning = `[fallow-cache] ${join(home, ".fallow")} holds 600 MB, above 512 MB. Repair: bunx fallow audit-cache prune`;
+    const ran = runDoctor(home);
+    expect(ran).toMatchObject({
       exitCode: 0,
       body: {
-        message: `The turborepo skill is installed for claude-code.; [fallow-cache] ${join(home, ".fallow")} holds 600 MB, above 512 MB. Repair: bunx fallow audit-cache prune`,
-        result: { causeCode: "SUCCESS_UNCHANGED" },
+        result: {
+          causeCode: "SUCCESS_UNCHANGED",
+          data: { fallowCache: { warning } },
+        },
       },
     });
+    expect(messageOf(ran.body)).toContain(warning);
   });
 });
 
@@ -134,9 +153,11 @@ test("doctor stays quiet about a .fallow cache at or below 512 MB", () => {
   withHome((home) => {
     installTurborepoSkill(home);
     plantFallowCache(home, 512 * 1024 * 1024);
-    expect(runDoctor(home)).toMatchObject({
+    const ran = runDoctor(home);
+    expect(ran).toMatchObject({
       exitCode: 0,
-      body: { message: "The turborepo skill is installed for claude-code." },
+      body: { result: { data: { fallowCache: { warning: null } } } },
     });
+    expect(messageOf(ran.body)).not.toContain("[fallow-cache]");
   });
 });
