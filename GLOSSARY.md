@@ -52,6 +52,10 @@ _Avoid_: Stop hook (names the Claude Code event, not this gate), edit gate, pre-
 The generated part of a workspace package's `AGENTS.md`, between `<!-- BEGIN:agent-repo-template-package-facts -->` and `<!-- END:agent-repo-template-package-facts -->`: the package's name, path, build and test commands, dependencies and Turborepo task settings, rewritten from `package.json` and `turbo.json`. Everything outside the markers is hand-written. See also **Workspace package**.
 _Avoid_: Generated section, facts header, AGENTS.md template
 
+**Dependency advisory**:
+Doctor finding `dependency-advisory`. A high or critical advisory that `bun audit --json` reports for an installed package, named with every direct dependency that brings it in: each package, walking up `bun why <package>` past peer edges, that the root package or a workspace package declares. The finding is advisory: it never changes the doctor's exit code or cause. Moderate and low advisories are ignored.
+_Avoid_: Vulnerability warning, audit failure
+
 **taxonomy-design**:
 The [taxonomy-design](./skills/engineering/taxonomy-design/SKILL.md) skill structures glossary vocabulary and audits terms across contexts. domain-modeling owns finding and recording terms during design.
 

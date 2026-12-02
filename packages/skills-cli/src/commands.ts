@@ -4,6 +4,7 @@ import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { helloWorldCauses, helloWorldCommand } from "@repo/hello-world";
 import {
   discoverSkills,
+  repositoryRoot,
   validateSkillsRepository,
 } from "./skills-catalog/skills-catalog.ts";
 import {
@@ -13,12 +14,14 @@ import {
 import {
   agentEnvWarning,
   agentEnvWords,
-  DOCTOR_AGENTS,
+  doctorInput,
   inspectTurborepoSkill,
 } from "./doctor/doctor.ts";
+import { bunRunner, inspectDependencyAdvisories } from "./doctor/bun-audit.ts";
 import { bundlesCheckCommand } from "./bundles/check.ts";
 import { changesetsGateCommand } from "./changesets/gate.ts";
 import { recordedSizeCheckCommand } from "./recorded-size/check.ts";
+import type { PathParser } from "./shared/programs.ts";
 import { lateBoundPathParser } from "./shared/programs.ts";
 import { repositoryCauses } from "./shared/repository-causes.ts";
 import { skillsState, skillsStateHome } from "./shared/state.ts";
@@ -332,54 +335,19 @@ const floatingSkillList = command({
   },
 });
 
-const doctorInput = {
-  ...noInput,
-  options: [
-    {
-      name: "--home",
-      aliases: [],
-      summary:
-        "Home directory whose agent installs to check (defaults to the current user's home directory).",
-      required: false,
-      repeatable: false,
-      value: {
-        kind: "string",
-        minLength: 1,
-        maxLength: 4096,
-        choices: null,
-        pattern: null,
-      },
-    },
-    {
-      name: "--agent",
-      aliases: [],
-      summary: "Check one agent only (default: every supported agent).",
-      required: false,
-      repeatable: false,
-      value: {
-        kind: "string",
-        minLength: 1,
-        maxLength: 64,
-        choices: DOCTOR_AGENTS,
-        pattern: null,
-      },
-    },
-  ],
-} as const;
-
 const turborepoSkillRepair =
   "run the commands the message names for that agent, then run bun run doctor again.";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-const doctor = (environment: Environment) =>
+const doctor = (environment: Environment, parsePath: PathParser) =>
   command({
     identity: "skills.doctor",
     route: ["doctor"],
     summary:
-      "Check that each supported agent has the vendored turborepo skill installed (Claude Code first).",
+      "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), and warn about high or critical dependency advisories.",
     input: doctorInput,
-    capabilities: {},
+    capabilities: { programs: true },
     stations: [
       station(causes, {
         ...stationWords,
@@ -409,9 +377,18 @@ const doctor = (environment: Environment) =>
           "At least one checked agent's install record names no readable skills/turborepo/SKILL.md.",
       }),
     ],
-    run: (input, context) => {
+    run: async (input, context) => {
       const report = inspectTurborepoSkill(input["--home"], input["--agent"]);
       const warning = agentEnvWarning(environment);
+      const dependencyAdvisories = await inspectDependencyAdvisories(
+        bunRunner(context.programs, parsePath(process.execPath)),
+        repositoryRoot(),
+      );
+      const withAdvisories = (message: string) =>
+        [
+          message,
+          ...dependencyAdvisories.findings.map((finding) => finding.message),
+        ].join("; ");
       const missing = report.findings.filter(
         (finding) => finding.skillFile === null,
       );
@@ -422,12 +399,14 @@ const doctor = (environment: Environment) =>
             causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
           },
           {
-            message: `${missing
-              .map(
-                (finding) =>
-                  `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
-              )
-              .join("; ")}${agentEnvWords(warning)}`,
+            message: `${withAdvisories(
+              missing
+                .map(
+                  (finding) =>
+                    `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
+                )
+                .join("; "),
+            )}${agentEnvWords(warning)}`,
             data: null,
             effects: noEffects,
           },
@@ -435,8 +414,14 @@ const doctor = (environment: Environment) =>
       return context.result(
         { commandIdentity: "skills.doctor", causeCode: succeeded },
         {
-          message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.${agentEnvWords(warning)}`,
-          data: { ...report, warnings: warning === null ? [] : [warning] },
+          message: `${withAdvisories(
+            `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
+          )}${agentEnvWords(warning)}`,
+          data: {
+            ...report,
+            dependencyAdvisories,
+            warnings: warning === null ? [] : [warning],
+          },
           effects: noEffects,
         },
       );
@@ -456,7 +441,7 @@ export function skillsContract(environment: Environment = process.env) {
       validate,
       floatingSkillCheck,
       floatingSkillList,
-      doctor(environment),
+      doctor(environment, pathBoundary.parse),
       setupCommand(pathBoundary.parse, environment),
       helloWorldCommand,
       bundlesCheckCommand(pathBoundary.parse),

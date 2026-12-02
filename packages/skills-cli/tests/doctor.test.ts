@@ -17,7 +17,7 @@ const claudeInstallCommand =
 function runDoctor(home: string, extra: Readonly<Record<string, string>> = {}) {
   const ran = runSkills(
     ["doctor", "--home", home, "--json"],
-    sessionFreeEnv(extra),
+    sessionFreeEnv({ BUN_CONFIG_REGISTRY: "http://127.0.0.1:9", ...extra }),
   );
   return { exitCode: ran.exitCode, body: envelopeOf(ran) };
 }
@@ -54,13 +54,14 @@ test("doctor passes when Claude Code's install record names a readable turborepo
 
 test("doctor refuses with the exact Claude Code install command when nothing is installed", () => {
   withHome((home) => {
-    expect(runDoctor(home)).toMatchObject({
+    const ran = runDoctor(home);
+    expect(ran).toMatchObject({
       exitCode: 3,
-      body: {
-        message: `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand}`,
-        result: { causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING" },
-      },
+      body: { result: { causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING" } },
     });
+    expect(String(Reflect.get(Object(ran.body), "message"))).toStartWith(
+      `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand}`,
+    );
   });
 });
 
@@ -137,23 +138,28 @@ test.each([
 ] as const)("the doctor is silent about agent-env %s", (_name, session) => {
   withHome((home) => {
     installTurborepoSkill(home);
-    expect(runDoctor(home, session)).toMatchObject({
+    const ran = runDoctor(home, session);
+    expect(ran).toMatchObject({
       exitCode: 0,
-      body: {
-        message: "The turborepo skill is installed for claude-code.",
-        result: { data: { warnings: [] } },
-      },
+      body: { result: { data: { warnings: [] } } },
     });
+    expect(Reflect.get(Object(ran.body), "message")).toStartWith(
+      "The turborepo skill is installed for claude-code.",
+    );
+    expect(Reflect.get(Object(ran.body), "message")).not.toContain("agent-env");
   });
 });
 
 test("a doctor refusal inside an agent session also carries the agent-env warning", () => {
   withHome((home) => {
-    expect(runDoctor(home, { CLAUDECODE: "1" })).toMatchObject({
-      exitCode: 3,
-      body: {
-        message: `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand} Warning [agent-env]: this agent session (CLAUDECODE) is missing AGENT=1 and NO_COLOR=1. Repair: export AGENT=1 NO_COLOR=1 in this agent's environment.`,
-      },
-    });
+    const ran = runDoctor(home, { CLAUDECODE: "1" });
+    const message = String(Reflect.get(Object(ran.body), "message"));
+    expect(ran.exitCode).toBe(3);
+    expect(message).toStartWith(
+      `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand}`,
+    );
+    expect(message).toEndWith(
+      " Warning [agent-env]: this agent session (CLAUDECODE) is missing AGENT=1 and NO_COLOR=1. Repair: export AGENT=1 NO_COLOR=1 in this agent's environment.",
+    );
   });
 });

@@ -15,6 +15,7 @@ Package `AGENTS.md` facts: `bun run agents:sync` rewrites the generated package-
 Stop gate: the Claude Code Stop hook in `.claude/settings.json` runs `skills stop-gate` (`turbo run build test --affected`); it blocks a stop while tasks fail and steps aside after three blocked stops in a row.
 Unfinished changes from `prune`, `stop-gate` or `agents sync`: `bun run start -- pending`
 Smoke: `bun run start -- --help`
+Why a package is installed: `bun why <package> --top`.
 Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
 Source packet: `https://github.com/nathanvale/skills`
 

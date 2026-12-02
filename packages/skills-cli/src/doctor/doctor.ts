@@ -2,7 +2,46 @@ import { accessSync, constants, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const DOCTOR_AGENTS = ["claude-code"] as const;
+const DOCTOR_AGENTS = ["claude-code"] as const;
+
+export const doctorInput = {
+  arguments: [],
+  constraints: [],
+  deadlineSupported: false,
+  additionalArguments: false,
+  additionalOptions: false,
+  options: [
+    {
+      name: "--home",
+      aliases: [],
+      summary:
+        "Home directory whose agent installs to check (defaults to the current user's home directory).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 4096,
+        choices: null,
+        pattern: null,
+      },
+    },
+    {
+      name: "--agent",
+      aliases: [],
+      summary: "Check one agent only (default: every supported agent).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 64,
+        choices: DOCTOR_AGENTS,
+        pattern: null,
+      },
+    },
+  ],
+} as const;
 
 type DoctorAgent = (typeof DOCTOR_AGENTS)[number];
 
