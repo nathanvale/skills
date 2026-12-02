@@ -1,5 +1,6 @@
 import * as bunTest from "bun:test";
 import { mock, onTestFinished } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const heldConsoleMethods = ["log", "info", "debug"] as const;
 type HeldConsoleMethod = (typeof heldConsoleMethods)[number];
@@ -18,6 +19,7 @@ const heldTestApiKeys = new Set<PropertyKey>([
   "skipIf",
   "todoIf",
   "serial",
+  "concurrent",
 ]);
 
 const testConsole: Console = globalThis.console;
@@ -27,9 +29,14 @@ const realConsole: Record<HeldConsoleMethod, AnyFunction> = {
   debug: testConsole.debug.bind(testConsole),
 };
 
-const testApiTargets = new WeakMap<object, object>();
+type HeldTest = {
+  readonly calls: HeldConsoleCall[];
+  finished: boolean;
+};
+type TestBodyKind = "test" | "each";
 
-let heldCalls: HeldConsoleCall[] | undefined;
+const testApiTargets = new WeakMap<object, object>();
+const heldTests = new AsyncLocalStorage<HeldTest>();
 
 function replay(calls: readonly HeldConsoleCall[]): void {
   for (const call of calls) realConsole[call.method](...call.args);
@@ -43,7 +50,7 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
-function takesDoneCallback(body: AnyFunction, args: unknown[]): boolean {
+function endsWithFunction(body: AnyFunction, args: unknown[]): boolean {
   return (
     body.length > 0 &&
     body.length === args.length &&
@@ -51,32 +58,56 @@ function takesDoneCallback(body: AnyFunction, args: unknown[]): boolean {
   );
 }
 
-function heldTestBody(body: AnyFunction): AnyFunction {
+function finishOnTimeout(finish: () => void): void {
+  try {
+    onTestFinished(finish);
+  } catch (error) {
+    void error;
+  }
+}
+
+function heldTestBody(body: AnyFunction, kind: TestBodyKind): AnyFunction {
   function heldBody(this: unknown, ...args: unknown[]): unknown {
-    const calls: HeldConsoleCall[] = [];
-    let passed = false;
-    heldCalls = calls;
-    onTestFinished(() => {
-      if (heldCalls === calls) heldCalls = undefined;
-      if (!passed) replay(calls);
-    });
-    if (takesDoneCallback(body, args)) {
+    const lastArgumentIsFunction = endsWithFunction(body, args);
+    if (kind === "each" && lastArgumentIsFunction)
+      return body.apply(this, args);
+    const held: HeldTest = { calls: [], finished: false };
+    const finish = (passed: boolean) => {
+      if (held.finished) return;
+      held.finished = true;
+      if (!passed) replay(held.calls);
+    };
+    finishOnTimeout(() => finish(false));
+    if (lastArgumentIsFunction) {
       const done = args.at(-1) as AnyFunction;
       args[args.length - 1] = (error?: unknown) => {
-        passed = error === undefined || error === null;
+        finish(error === undefined || error === null);
         return done(error);
       };
-      return body.apply(this, args);
+      return heldTests.run(held, () => body.apply(this, args));
     }
-    const result = body.apply(this, args);
+    let returned = false;
+    let result: unknown;
+    try {
+      result = heldTests.run(held, () => body.apply(this, args));
+      returned = true;
+    } finally {
+      if (!returned) finish(false);
+    }
     if (!isThenable(result)) {
-      passed = true;
+      finish(true);
       return result;
     }
-    return Promise.resolve(result).then((value) => {
-      passed = true;
-      return value;
-    });
+    return Promise.resolve(result).then(
+      (value) => {
+        finish(true);
+        return value;
+      },
+      (error: unknown) => {
+        finish(false);
+        throw error;
+      },
+    );
   }
   Object.defineProperty(heldBody, "length", { value: body.length });
   return heldBody;
@@ -88,23 +119,25 @@ function unwrappedReceiver(receiver: unknown): unknown {
     : receiver;
 }
 
-function heldTestApi<Api extends object>(api: Api): Api {
+function heldTestApi<Api extends object>(api: Api, kind: TestBodyKind): Api {
   const held = new Proxy(api, {
     apply(target, thisArgument, args: unknown[]) {
       const result: unknown = Reflect.apply(
         target as AnyFunction,
         unwrappedReceiver(thisArgument),
         args.map((arg) =>
-          typeof arg === "function" ? heldTestBody(arg as AnyFunction) : arg,
+          typeof arg === "function"
+            ? heldTestBody(arg as AnyFunction, kind)
+            : arg,
         ),
       );
-      return typeof result === "function" ? heldTestApi(result) : result;
+      return typeof result === "function" ? heldTestApi(result, kind) : result;
     },
     get(target, key) {
       const value: unknown = Reflect.get(target, key);
-      return heldTestApiKeys.has(key) && typeof value === "function"
-        ? heldTestApi(value)
-        : value;
+      if (!heldTestApiKeys.has(key) || typeof value !== "function")
+        return value;
+      return heldTestApi(value, key === "each" ? "each" : kind);
     },
   });
   testApiTargets.set(held, api);
@@ -114,9 +147,10 @@ function heldTestApi<Api extends object>(api: Api): Api {
 export function holdPassingTestConsoleOutput(): void {
   for (const method of heldConsoleMethods)
     testConsole[method] = (...args: unknown[]) => {
-      if (heldCalls === undefined) realConsole[method](...args);
-      else heldCalls.push({ method, args });
+      const held = heldTests.getStore();
+      if (held === undefined || held.finished) realConsole[method](...args);
+      else held.calls.push({ method, args });
     };
-  const test = heldTestApi(bunTest.test);
+  const test = heldTestApi(bunTest.test, "test");
   void mock.module("bun:test", () => ({ ...bunTest, test, it: test }));
 }

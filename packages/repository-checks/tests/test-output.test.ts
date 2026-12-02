@@ -28,6 +28,28 @@ test.each([[1], [2]])("table row %p", (row) => {
   console.info(["table-row-log-line", row].join("-"));
   expect(row).toBe(1);
 });
+test.each([[() => "row value"]])("table row holding a function", (handler) => {
+  expect(handler()).toBe("row value");
+});
+let markPassingStarted = () => {};
+const passingStarted = new Promise<void>((resolve) => {
+  markPassingStarted = resolve;
+});
+let markFailingLogged = () => {};
+const failingLogged = new Promise<void>((resolve) => {
+  markFailingLogged = resolve;
+});
+test.concurrent("concurrent failing test that logs", async () => {
+  await passingStarted;
+  console.log(["concurrent", "failing", "log-line"].join("-"));
+  markFailingLogged();
+  expect(1).toBe(2);
+});
+test.concurrent("concurrent passing test that logs", async () => {
+  console.log(["concurrent", "passing", "log-line"].join("-"));
+  markPassingStarted();
+  await failingLogged;
+});
 test("failing test that logs", async () => {
   console.log(["failing", "test-log-line"].join("-"));
   await Promise.resolve();
@@ -71,6 +93,10 @@ test("a passing test's console output is held back and a failing test's is print
   expect(output).toContain("table-row-log-line-2");
   expect(output).not.toContain("table-row-log-line-1");
   expect(output).not.toContain("passing-test-log-line");
+  expect(output).toContain("concurrent-failing-log-line");
+  expect(output).not.toContain("concurrent-passing-log-line");
+  expect(output).not.toContain("(fail) table row holding a function");
+  expect(output).toMatch(/^ 4 pass\n 3 fail$/m);
 });
 
 test("test-run writes a JUnit report under CI and none outside it", () => {
