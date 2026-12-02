@@ -2,11 +2,13 @@ import type { CauseTable, commonCauses } from "agent-cli-kernel";
 import {
   command,
   commonCauses as sharedCauses,
+  contractFor,
   station,
 } from "agent-cli-kernel";
 import { helloWorldCauses, helloWorldCommand } from "@repo/hello-world";
 import {
   discoverSkills,
+  repositoryRoot,
   validateSkillsRepository,
 } from "./skills-catalog/skills-catalog.ts";
 import {
@@ -14,6 +16,7 @@ import {
   inspectUserSkillFolders,
 } from "./floating-skill/floating-skill.ts";
 import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
+import { bunRunner, inspectDependencyAdvisories } from "./doctor/bun-audit.ts";
 
 const causes = {
   ...sharedCauses,
@@ -357,9 +360,9 @@ const doctor = command({
   identity: "skills.doctor",
   route: ["doctor"],
   summary:
-    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first).",
+    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), and warn about high or critical dependency advisories.",
   input: doctorInput,
-  capabilities: {},
+  capabilities: { programs: true },
   stations: [
     station(causes, {
       ...stationWords,
@@ -389,8 +392,20 @@ const doctor = command({
         "At least one checked agent's install record names no readable skills/turborepo/SKILL.md.",
     }),
   ],
-  run: (input, context) => {
+  run: async (input, context) => {
     const report = inspectTurborepoSkill(input["--home"], input["--agent"]);
+    const dependencyAdvisories = await inspectDependencyAdvisories(
+      bunRunner(
+        context.programs,
+        skillsContract.boundary.path(process.execPath),
+      ),
+      repositoryRoot(),
+    );
+    const withAdvisories = (message: string) =>
+      [
+        message,
+        ...dependencyAdvisories.findings.map((finding) => finding.message),
+      ].join("; ");
     const missing = report.findings.filter(
       (finding) => finding.skillFile === null,
     );
@@ -401,12 +416,14 @@ const doctor = command({
           causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
         },
         {
-          message: missing
-            .map(
-              (finding) =>
-                `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
-            )
-            .join("; "),
+          message: withAdvisories(
+            missing
+              .map(
+                (finding) =>
+                  `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
+              )
+              .join("; "),
+          ),
           data: null,
           effects: noEffects,
         },
@@ -414,15 +431,15 @@ const doctor = command({
     return context.result(
       { commandIdentity: "skills.doctor", causeCode: succeeded },
       {
-        message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
-        data: report,
+        message: withAdvisories(
+          `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
+        ),
+        data: { ...report, dependencyAdvisories },
         effects: noEffects,
       },
     );
   },
 });
-
-export const skillCauses = causes;
 
 export const commands = [
   status,
@@ -433,3 +450,10 @@ export const commands = [
   doctor,
   helloWorldCommand,
 ] as const;
+
+export const skillsContract = contractFor({
+  cli: "skills",
+  causes,
+  commands,
+  installedAddons: ["programs"],
+});
