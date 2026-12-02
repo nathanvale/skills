@@ -76,7 +76,7 @@ function brokenWords(files: readonly AgentsFile[]): string {
 export const brokenRepair =
   "edit the named AGENTS.md by hand so it holds exactly one BEGIN marker line followed by one END marker line (or neither), then run bun run agents:sync.";
 
-export type AgentsPlan =
+type AgentsPlan =
   | { readonly kind: "broken"; readonly words: string }
   | {
       readonly kind: "planned";

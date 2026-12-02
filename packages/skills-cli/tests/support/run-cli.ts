@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 const cli = join(import.meta.dir, "..", "..", "src", "cli.ts");
 
-export type CliRun = {
+type CliRun = {
   readonly exitCode: number;
   readonly body: unknown;
   readonly message: string;

@@ -1,3 +1,38 @@
 #!/bin/sh
-git diff --cached --name-only | grep -Eq '(^|/)(package|turbo)\.json$' || exit 0
-bun packages/skills-cli/src/cli.ts agents sync --stage
+set -eu
+
+if git diff --cached --name-only | grep -Eq '(^|/)(package|turbo)\.json$'; then
+  bun packages/skills-cli/src/cli.ts agents sync --stage
+fi
+
+bin=node_modules/.bin
+for tool in biome eslint fallow; do
+  if [ ! -x "$bin/$tool" ]; then
+    echo "pre-commit: node_modules/.bin/$tool is missing. Repair: run bun install --frozen-lockfile, then commit again." >&2
+    exit 1
+  fi
+done
+
+staged() {
+  git diff --cached --name-only --diff-filter=ACMR -z -- "$@"
+}
+
+if [ -n "$(staged | tr -d '\0')" ]; then
+  staged | xargs -0 "$bin/biome" format --no-errors-on-unmatched --files-ignore-unknown=true || {
+    echo "pre-commit: Biome formatting differs in the files above. Repair: run bun run format, stage the rewritten files, and commit again. Done when bun run format:check passes." >&2
+    exit 1
+  }
+fi
+
+source_edits=$(staged '*.ts' '*.mts' '*.cts' '*.mjs' | tr -d '\0')
+if [ -n "$source_edits" ]; then
+  staged '*.ts' '*.mts' '*.cts' '*.mjs' | xargs -0 "$bin/eslint" --config eslint.config.mjs --max-warnings 0 --no-warn-ignored -- || {
+    echo "pre-commit: lint errors above. Repair: correct each one in code, stage the change, and commit again. Done when bun run lint passes." >&2
+    exit 1
+  }
+fi
+
+"$bin/fallow" audit --staged --quiet || {
+  echo "pre-commit: fallow found new problems in the staged changes (above). Repair: correct each one in code, stage the change, and commit again. Done when node_modules/.bin/fallow audit --staged passes." >&2
+  exit 1
+}

@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 export const skillsCli = join(import.meta.dir, "..", "..", "src", "cli.ts");
 
-export type ProcessRun = {
+type ProcessRun = {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;

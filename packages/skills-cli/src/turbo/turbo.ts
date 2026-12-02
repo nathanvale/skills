@@ -6,7 +6,7 @@ import type { PathParser } from "../shared/programs.ts";
 import type { FailedTask } from "./rules.ts";
 import { failedTasksOf, quietFlags, summaryFileOf } from "./rules.ts";
 
-export type TurboRun =
+type TurboRun =
   | { readonly kind: "passed"; readonly output: string }
   | {
       readonly kind: "failed";

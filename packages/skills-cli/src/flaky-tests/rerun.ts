@@ -32,7 +32,7 @@ type TestedPackage = {
   readonly testArgs: readonly string[];
 };
 
-export type PackageRerun = {
+type PackageRerun = {
   readonly package: string;
   readonly folder: string;
   readonly seed: string | null;

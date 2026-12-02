@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { repositoryRoot, testFolder, toolEnv } from "@repo/test-support";
 import { runProcess } from "./skills-process.ts";
 
-export type FixturePackage = {
+type FixturePackage = {
   readonly name: string;
   readonly scripts: Readonly<Record<string, string>>;
 };

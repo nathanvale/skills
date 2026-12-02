@@ -40,6 +40,21 @@ export const doctorInput = {
         pattern: null,
       },
     },
+    {
+      name: "--root",
+      aliases: [],
+      summary:
+        "Repository whose .fallow cache size to check (defaults to this repository).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 4096,
+        choices: null,
+        pattern: null,
+      },
+    },
   ],
 } as const;
 
@@ -144,7 +159,7 @@ const agentSessionMarkers = [
 
 const agentEnvRepair = "export AGENT=1 NO_COLOR=1 in this agent's environment";
 
-export type AgentEnvWarning = {
+type AgentEnvWarning = {
   readonly check: "agent-env";
   readonly agentMarkers: readonly string[];
   readonly missing: readonly string[];

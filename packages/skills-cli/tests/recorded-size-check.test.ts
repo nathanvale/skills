@@ -7,7 +7,7 @@ import { runCli } from "./support/run-cli.ts";
 setDefaultTimeout(120_000);
 
 const pinnedFallow = join(repositoryRoot(), "node_modules", ".bin", "fallow");
-const healthFile = "fallow-health-recorded-hits.json";
+const healthFile = "recorded-hits/fallow-health.json";
 
 const smallFunction =
   "export function grow(a: number): number {\n  if (a > 1) return 1;\n  return 2;\n}\n";

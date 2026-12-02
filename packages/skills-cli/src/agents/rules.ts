@@ -11,12 +11,12 @@ export type PackageFacts = {
   readonly tasks: readonly TaskSettings[];
 };
 
-export type TaskSettings = {
+type TaskSettings = {
   readonly task: string;
   readonly settings: readonly (readonly [string, unknown])[];
 };
 
-export type BlockPlace =
+type BlockPlace =
   | { readonly kind: "none" }
   | { readonly kind: "one"; readonly begin: number; readonly end: number }
   | { readonly kind: "broken"; readonly reason: string };

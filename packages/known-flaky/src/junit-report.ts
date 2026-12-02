@@ -1,4 +1,4 @@
-export type TestOutcome = "passed" | "failed" | "skipped";
+type TestOutcome = "passed" | "failed" | "skipped";
 
 export type TestCaseRun = {
   readonly file: string;

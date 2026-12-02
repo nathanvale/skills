@@ -1,7 +1,7 @@
-export const healthFile = "fallow-health-recorded-hits.json";
+export const healthFile = "recorded-hits/fallow-health.json";
 export const eslintFile = "eslint-suppressions.json";
 
-export type RecordedSizeCause =
+type RecordedSizeCause =
   | "DOMAIN_RECORDED_SIZE_GIT_FAILED"
   | "DOMAIN_RECORDED_SIZE_FILE_INVALID"
   | "DOMAIN_RECORDED_SIZE_SETTINGS_INVALID"
@@ -21,7 +21,7 @@ export function refuse(cause: RecordedSizeCause, message: string): never {
   throw new RecordedSizeRefusal(cause, message);
 }
 
-export type CountEntry = {
+type CountEntry = {
   readonly count: number;
   readonly approved: string | undefined;
 };
@@ -32,7 +32,7 @@ export type FindingMetric = {
   readonly cognitive: number;
 };
 export type Revisions = { readonly base: string; readonly head: string };
-export type HealthComparison = {
+type HealthComparison = {
   readonly revisions: Revisions;
   readonly baseHealth: CountTable;
   readonly headHealth: CountTable | undefined;
@@ -48,7 +48,9 @@ const healthKeys = [
   "runtime_coverage_findings",
   "target_keys",
   "approved",
+  "file_lines_categories",
 ];
+const unreadHealthKeys = new Set(["approved", "file_lines_categories"]);
 const fileInvalid = "DOMAIN_RECORDED_SIZE_FILE_INVALID";
 
 const byCodeUnit = (a: string, b: string): number =>
@@ -148,7 +150,10 @@ function requireStringLists(
 
 export function parseHealthHits(text: string, revision: string): CountTable {
   const where = `${healthFile} at ${revision}`;
-  const shape = `{ ${healthKeys.join(", ")}? } as fallow health --baseline-mode identity --save-baseline writes it`;
+  const keyList = healthKeys
+    .map((key) => (unreadHealthKeys.has(key) ? `${key}?` : key))
+    .join(", ");
+  const shape = `{ ${keyList} } as fallow health --baseline-mode identity --save-baseline writes it`;
   const own = shapedMap(
     parseJson(text, where, fileInvalid, jsonRepair),
     where,

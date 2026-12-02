@@ -1,0 +1,10 @@
+{
+  "kind": "health",
+  "runtime_coverage_findings": [],
+  "target_keys": [
+    "skills/in-progress/google-contacts/src/web-firewall/rules.ts:high impact",
+    "skills/in-progress/google-contacts/src/decoders/rules.ts:high impact",
+    "skills/in-progress/google-contacts/tests/support/google-contacts-processes.ts:high impact"
+  ],
+  "file_lines_categories": true
+}

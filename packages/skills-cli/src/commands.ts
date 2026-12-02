@@ -17,6 +17,7 @@ import {
   doctorInput,
   inspectTurborepoSkill,
 } from "./doctor/doctor.ts";
+import { inspectFallowCache } from "./doctor/fallow-cache.ts";
 import { bunRunner, inspectDependencyAdvisories } from "./doctor/bun-audit.ts";
 import { bundlesCheckCommand } from "./bundles/check.ts";
 import { changesetsGateCommand } from "./changesets/gate.ts";
@@ -345,7 +346,7 @@ const doctor = (environment: Environment, parsePath: PathParser) =>
     identity: "skills.doctor",
     route: ["doctor"],
     summary:
-      "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), and warn about high or critical dependency advisories.",
+      "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), warn about high or critical dependency advisories, and warn when the .fallow cache is large.",
     input: doctorInput,
     capabilities: { programs: true },
     stations: [
@@ -384,10 +385,12 @@ const doctor = (environment: Environment, parsePath: PathParser) =>
         bunRunner(context.programs, parsePath(process.execPath)),
         repositoryRoot(),
       );
+      const fallowCache = inspectFallowCache(input["--root"]);
       const withAdvisories = (message: string) =>
         [
           message,
           ...dependencyAdvisories.findings.map((finding) => finding.message),
+          ...(fallowCache.warning === null ? [] : [fallowCache.warning]),
         ].join("; ");
       const missing = report.findings.filter(
         (finding) => finding.skillFile === null,
@@ -420,6 +423,7 @@ const doctor = (environment: Environment, parsePath: PathParser) =>
           data: {
             ...report,
             dependencyAdvisories,
+            fallowCache,
             warnings: warning === null ? [] : [warning],
           },
           effects: noEffects,
