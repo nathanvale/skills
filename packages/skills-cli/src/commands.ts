@@ -18,6 +18,7 @@ import {
 } from "./doctor/doctor.ts";
 import { bundlesCheckCommand } from "./bundles/check.ts";
 import { changesetsGateCommand } from "./changesets/gate.ts";
+import { recordedSizeCheckCommand } from "./recorded-size/check.ts";
 import { lateBoundPathParser } from "./shared/programs.ts";
 import { repositoryCauses } from "./shared/repository-causes.ts";
 import { skillsState, skillsStateHome } from "./shared/state.ts";
@@ -458,6 +459,7 @@ export function skillsContract(environment: Environment = process.env) {
       helloWorldCommand,
       bundlesCheckCommand(pathBoundary.parse),
       changesetsGateCommand(pathBoundary.parse),
+      recordedSizeCheckCommand(pathBoundary.parse),
       tasksRunCommand(pathBoundary.parse),
       pruneCommand(state, pathBoundary.parse),
       stopGateCommand(state, home, pathBoundary.parse),

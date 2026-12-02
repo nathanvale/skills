@@ -61,6 +61,11 @@ export const repositoryCauses = {
     outcome: "failed",
     transactionState: "unknown",
   },
+  DOMAIN_RECORDED_SIZE_GREW: { ...domainRefusal, carriesData: true },
+  DOMAIN_RECORDED_SIZE_GIT_FAILED: domainRefusal,
+  DOMAIN_RECORDED_SIZE_FILE_INVALID: domainRefusal,
+  DOMAIN_RECORDED_SIZE_SETTINGS_INVALID: domainRefusal,
+  DOMAIN_RECORDED_SIZE_FALLOW_FAILED: domainRefusal,
 } as const satisfies CauseTable;
 
 export const readOnlyStation = {

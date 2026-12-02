@@ -159,6 +159,7 @@ The repository CLI has these commands. Add `--json` for one machine-readable res
 - `stop-gate`: the Claude Code Stop hook (`scripts/stop-gate.sh`, registered in `.claude/settings.json`). It runs `turbo run build test --affected`, exits 2 through the hook while tasks fail, and steps aside after three blocked stops in a row.
 - `agents check` and `agents sync`: check or rewrite the generated package-facts block in each workspace package `AGENTS.md` (run by `bun run agents:check` and `bun run agents:sync`, and by the pre-commit hook in `.githooks/` when a commit stages a `package.json` or `turbo.json`). Sync never creates a file and refuses a broken block.
 - `pending`: list changes from `prune`, `stop-gate` or `agents sync` that started and never finished. State lives in `$SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills/skills-cli`.
+- `recorded-size check --base <revision>`: exit 3 when a function, file or eslint suppression count recorded in `fallow-health-recorded-hits.json` or `eslint-suppressions.json` grows from base to head (default `HEAD`) without a new `approved` reason (run by `bun run check:recorded-health-sizes` and CI). Fallow measures both revisions under the base revision's settings. `--root <path>` and `--fallow <path>` check another checkout.
 
 ### Add a skill with a portable kernel CLI
 
