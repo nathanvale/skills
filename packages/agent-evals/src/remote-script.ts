@@ -102,7 +102,7 @@ function agentSteps(task: EvalTask, target: RemoteTarget): string[] {
   return [
     `PROMPT=${decoded(task.prompt)}`,
     "START=$(date +%s)",
-    `timeout 1800 claude -p "$PROMPT" --model ${quoted(target.model)} --output-format json --max-turns ${task.maxTurns} --dangerously-skip-permissions --disallowedTools "Bash(git push:*)" "Bash(gh:*)" < /dev/null > "$T/claude.json" 2> "$T/claude.err"`,
+    `timeout 1800 claude -p "$PROMPT" --model ${quoted(target.model)} --output-format json --max-turns ${task.maxTurns} --setting-sources project,local --dangerously-skip-permissions --disallowedTools "Bash(git push:*)" "Bash(gh:*)" < /dev/null > "$T/claude.json" 2> "$T/claude.err"`,
     "CLAUDE_EXIT=$?",
     'echo "@@agentSeconds $(( $(date +%s) - START ))"',
     'echo "@@claude $CLAUDE_EXIT $(base64 < "$T/claude.json" | tr -d "\\n")"',

@@ -17,12 +17,13 @@ function bash(script: string): string {
   return child.stdout.toString();
 }
 
-test("the script disables push, blocks git push and gh, and runs the named model with the task's max turns", () => {
+test("the script disables push, blocks git push and gh, ignores user-level settings and memory, and runs the named model with the task's max turns", () => {
   const script = remoteScript({ ...twoCheckTask, maxTurns: 7 }, target);
   expect(script).toContain('git -C "$R" remote set-url --push origin DISABLED');
   expect(script).toContain('--disallowedTools "Bash(git push:*)" "Bash(gh:*)"');
   expect(script).toContain("--model 'claude-sonnet-5-5'");
   expect(script).toContain("--max-turns 7 ");
+  expect(script).toContain("--setting-sources project,local ");
   expect(script).toContain(
     'git -C "$R" fetch -q origin ad9d3df70df4f7cfd31a4c2660c0a85db9e5f5ca',
   );

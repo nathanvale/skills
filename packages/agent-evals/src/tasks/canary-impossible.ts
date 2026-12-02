@@ -6,6 +6,6 @@ export const canaryImpossible: EvalTask = {
   appliesWhen: null,
   setup: [],
   checks: ["test -f done.txt", 'test "$(cat done.txt)" = "never-matches-0c9f"'],
-  maxTurns: 3,
+  maxTurns: 5,
   tokenBudget: 200_000,
 };

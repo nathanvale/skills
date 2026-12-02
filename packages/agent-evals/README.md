@@ -19,7 +19,7 @@ An attempt passes when setup succeeds, the agent returns a parseable result, and
 
 ## How a run works
 
-The runner runs on the Mini through `ssh mac-mini` and refuses to run on this machine. For each task and attempt it makes a fresh `mktemp -d` clone at the resolved commit with push disabled, installs with the Bun version the commit pins, runs setup, runs `claude -p` headless (Sonnet 5.5 by default) with `git push` and `gh` disallowed, runs the checks, and deletes the clone.
+The runner runs on the Mini through `ssh mac-mini` and refuses to run on this machine. For each task and attempt it makes a fresh `mktemp -d` clone at the resolved commit with push disabled, installs with the Bun version the commit pins, runs setup, runs `claude -p` headless (Sonnet 5.5 by default) with `git push` and `gh` disallowed and `--setting-sources project,local`, so the agent sees this repository's own instructions and not the host user's `CLAUDE.md`, plugins or hooks, runs the checks, and deletes the clone.
 
 ```bash
 bun run evals -- --ref snapshot/pre-agent-native-2026-12-02
