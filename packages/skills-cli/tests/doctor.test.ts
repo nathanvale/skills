@@ -7,7 +7,7 @@ setDefaultTimeout(30_000);
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 const claudeInstallCommand =
-  "claude plugin install nathanvale-skills-vendored@nathanvale-vendored";
+  "claude plugin marketplace add nathanvale/skills-vendored && claude plugin install nathanvale-skills-vendored@nathanvale-vendored";
 
 function runDoctor(home: string) {
   const ran = Bun.spawnSync(

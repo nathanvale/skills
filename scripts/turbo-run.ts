@@ -39,6 +39,8 @@ function report(root: string, output: string): string {
   if (summaryFile === undefined || !existsSync(summaryFile))
     return "turbo-run: Turborepo wrote no run summary, so no failed task can be named. Repair: rerun with the same arguments and read the output above.\n";
   const failed = failedTasks(root, summaryFile);
+  if (failed.length === 0)
+    return `turbo-run: the run failed, but ${summaryFile} names no task with a nonzero exit code (a task may have been interrupted or never started). Repair: read the output above, then rerun with the same arguments.\n`;
   return failed
     .map(
       ({ packageName, task, logFile }) =>

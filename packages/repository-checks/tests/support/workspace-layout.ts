@@ -106,6 +106,12 @@ function exportProblems(manifest: Manifest, imported: Set<string>): string[] {
       : [
           `${manifest.folder}: ${name} is imported, so its "exports" needs one "." entry. Repair: add "exports": { ".": "./src/<entry>.ts" }.`,
         ]),
+    ...used
+      .filter((key) => key !== "." && !keys.includes(key))
+      .map(
+        (key) =>
+          `${manifest.folder}: ${name}${key.slice(1)} is imported or preloaded, but "exports" has no "${key}". Repair: add it.`,
+      ),
     ...keys
       .filter((key) => key !== "." && !used.includes(key))
       .map(

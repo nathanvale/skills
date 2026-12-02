@@ -31,7 +31,7 @@ const agentHomes: readonly AgentHome[] = [
     agent: "claude-code",
     pluginKey: "nathanvale-skills-vendored@nathanvale-vendored",
     installCommand:
-      "claude plugin install nathanvale-skills-vendored@nathanvale-vendored",
+      "claude plugin marketplace add nathanvale/skills-vendored && claude plugin install nathanvale-skills-vendored@nathanvale-vendored",
     installRecord: (home) =>
       join(home, ".claude", "plugins", "installed_plugins.json"),
   },

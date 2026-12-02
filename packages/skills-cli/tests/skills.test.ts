@@ -98,12 +98,38 @@ test("portable skill CLI bundles exist and repository catalogs stay valid", () =
   });
   expect(validateSkillsRepository().valid).toBe(true);
 
-  const bundleOutputs = skills.flatMap((item) =>
-    item.portableCli === null ? [] : [item.portableCli],
-  );
-  expect(bundleOutputs.length).toBeGreaterThan(0);
-  for (const outputFile of bundleOutputs) {
+  const declaredBundles = [
+    ...new Bun.Glob("skills/*/*/package.json").scanSync({
+      cwd: repositoryRoot(),
+    }),
+  ].flatMap((manifest) => {
+    const build: unknown = Reflect.get(
+      Object(
+        Reflect.get(
+          Object(
+            JSON.parse(readFileSync(join(repositoryRoot(), manifest), "utf8")),
+          ),
+          "scripts",
+        ),
+      ),
+      "build",
+    );
+    const output =
+      typeof build === "string"
+        ? /^bundle \S+ (\S+\.mjs)$/.exec(build)?.[1]
+        : undefined;
+    return output === undefined
+      ? []
+      : [join(manifest, "..", output).split("\\").join("/")];
+  });
+  expect(declaredBundles.length).toBeGreaterThan(0);
+  const discovered = new Set(skills.map((item) => item.portableCli));
+  for (const outputFile of declaredBundles.toSorted()) {
     const fullPath = join(repositoryRoot(), outputFile);
+    expect({ outputFile, discovered: discovered.has(outputFile) }).toEqual({
+      outputFile,
+      discovered: true,
+    });
     expect(existsSync(fullPath)).toBe(true);
     expect(readFileSync(fullPath, "utf8").length).toBeGreaterThan(0);
   }

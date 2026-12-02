@@ -351,7 +351,7 @@ const doctorInput = {
 } as const;
 
 const turborepoSkillRepair =
-  "run the install command the message names for that agent, then run bun run doctor again.";
+  "run the commands the message names for that agent, then run bun run doctor again.";
 
 const doctor = command({
   identity: "skills.doctor",
@@ -381,10 +381,10 @@ const doctor = command({
       guidance: {
         next: {
           kind: "instruction",
-          text: "Install the vendored plugin with the command in the message, then run bun run doctor again.",
+          text: "Add the nathanvale-vendored marketplace and install the vendored plugin with the commands in the message, then run bun run doctor again.",
         },
       },
-      repairAction: `Install nathanvale-skills-vendored for each named agent: ${turborepoSkillRepair}`,
+      repairAction: `Add the nathanvale-vendored marketplace (nathanvale/skills-vendored) and install nathanvale-skills-vendored for each named agent: ${turborepoSkillRepair}`,
       independentObservable:
         "At least one checked agent's install record names no readable skills/turborepo/SKILL.md.",
     }),
