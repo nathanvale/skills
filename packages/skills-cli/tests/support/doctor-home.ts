@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { toolEnv } from "@repo/test-support";
 
 export function recordInstall(home: string, installPath: string): void {
   const plugins = join(home, ".claude", "plugins");
@@ -25,4 +26,24 @@ export function installTurborepoSkill(home: string): void {
     "---\nname: turborepo\n---\n",
   );
   recordInstall(home, installPath);
+}
+
+const agentMarkers = [
+  "CLAUDECODE",
+  "AI_AGENT",
+  "CODEX_SANDBOX",
+  "CODEX_THREAD_ID",
+  "GEMINI_CLI",
+  "CURSOR_AGENT",
+  "COPILOT_CLI",
+  "AGENT",
+  "NO_COLOR",
+];
+
+export function sessionFreeEnv(
+  extra: Readonly<Record<string, string>> = {},
+): Record<string, string> {
+  const env = toolEnv();
+  for (const name of agentMarkers) delete env[name];
+  return { ...env, ...extra };
 }

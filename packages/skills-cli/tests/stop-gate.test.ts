@@ -135,7 +135,7 @@ test(
           causeCode: "DOMAIN_STOP_GATE_UNCONFIRMED",
           transactionState: "unknown",
           repairAction:
-            "Repair: run skills pending to see the checkout and operation id, then check the stop-gate attempt count by hand. The stop gate for that checkout stays blocked until a qualified close exists.",
+            "Repair: run bun run start -- pending to see the checkout and operation id, then check the stop-gate attempt count by hand. The stop gate for that checkout stays blocked until a qualified close exists.",
         },
       },
     });

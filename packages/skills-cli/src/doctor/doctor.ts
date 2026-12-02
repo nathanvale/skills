@@ -127,3 +127,8 @@ export function agentEnvWarning(
     ? null
     : { check: "agent-env", agentMarkers, missing, repair: agentEnvRepair };
 }
+
+export function agentEnvWords(warning: AgentEnvWarning | null): string {
+  if (warning === null) return "";
+  return ` Warning [agent-env]: this agent session (${warning.agentMarkers.join(", ")}) is missing ${warning.missing.map((name) => `${name}=1`).join(" and ")}. Repair: ${warning.repair}.`;
+}

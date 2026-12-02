@@ -1,7 +1,11 @@
 import { resolve } from "node:path";
 import type { commonCauses } from "agent-cli-kernel";
 import { command, station } from "agent-cli-kernel";
-import { inspectTurborepoSkill } from "../doctor/doctor.ts";
+import {
+  agentEnvWarning,
+  agentEnvWords,
+  inspectTurborepoSkill,
+} from "../doctor/doctor.ts";
 import type { PathParser } from "../shared/programs.ts";
 import { checkoutRoot } from "../shared/programs.ts";
 import {
@@ -32,7 +36,10 @@ function doctorStop(home: string | undefined): string | null {
     .join("; ")}.`;
 }
 
-export function setupCommand(parsePath: PathParser) {
+export function setupCommand(
+  parsePath: PathParser,
+  environment: Readonly<Record<string, string | undefined>>,
+) {
   return command({
     identity,
     route: ["setup"],
@@ -84,7 +91,7 @@ export function setupCommand(parsePath: PathParser) {
           next: { kind: "command", command: "skills.doctor", args: [] },
         },
         repairAction:
-          "Repair: run the install command the message names for that agent, then run bun run setup again.",
+          "Repair: run bun run doctor, run the install command it names for that agent, then run bun run setup again.",
         independentObservable: "The doctor's check names a missing skill.",
       }),
       station(repositoryCauses, {
@@ -135,7 +142,11 @@ export function setupCommand(parsePath: PathParser) {
         );
       return context.result(
         { commandIdentity: identity, causeCode: succeeded },
-        { message: "Ready.", data: { root }, effects: noEffects },
+        {
+          message: `Ready.${agentEnvWords(agentEnvWarning(environment))}`,
+          data: { root },
+          effects: noEffects,
+        },
       );
     },
   });

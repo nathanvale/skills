@@ -12,6 +12,7 @@ import {
 } from "./floating-skill/floating-skill.ts";
 import {
   agentEnvWarning,
+  agentEnvWords,
   DOCTOR_AGENTS,
   inspectTurborepoSkill,
 } from "./doctor/doctor.ts";
@@ -418,12 +419,12 @@ const doctor = (environment: Environment) =>
             causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
           },
           {
-            message: missing
+            message: `${missing
               .map(
                 (finding) =>
                   `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
               )
-              .join("; "),
+              .join("; ")}${agentEnvWords(warning)}`,
             data: null,
             effects: noEffects,
           },
@@ -431,7 +432,7 @@ const doctor = (environment: Environment) =>
       return context.result(
         { commandIdentity: "skills.doctor", causeCode: succeeded },
         {
-          message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.${warning === null ? "" : ` Warning [agent-env]: this agent session (${warning.agentMarkers.join(", ")}) is missing ${warning.missing.map((name) => `${name}=1`).join(" and ")}. Repair: ${warning.repair}.`}`,
+          message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.${agentEnvWords(warning)}`,
           data: { ...report, warnings: warning === null ? [] : [warning] },
           effects: noEffects,
         },
@@ -453,7 +454,7 @@ export function skillsContract(environment: Environment = process.env) {
       floatingSkillCheck,
       floatingSkillList,
       doctor(environment),
-      setupCommand(pathBoundary.parse),
+      setupCommand(pathBoundary.parse, environment),
       helloWorldCommand,
       bundlesCheckCommand(pathBoundary.parse),
       changesetsGateCommand(pathBoundary.parse),

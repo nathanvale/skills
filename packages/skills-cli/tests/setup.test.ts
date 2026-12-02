@@ -1,7 +1,10 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { testFolder, toolEnv } from "@repo/test-support";
-import { installTurborepoSkill } from "./support/doctor-home.ts";
+import { testFolder } from "@repo/test-support";
+import {
+  installTurborepoSkill,
+  sessionFreeEnv,
+} from "./support/doctor-home.ts";
 import { runSkills } from "./support/skills-process.ts";
 import { turboFixture } from "./support/turbo-fixture.ts";
 
@@ -27,7 +30,7 @@ function withSetup(
 }
 
 function setup(root: string, home: string) {
-  return runSkills(["setup", "--root", root, "--home", home], toolEnv());
+  return runSkills(["setup", "--root", root, "--home", home], sessionFreeEnv());
 }
 
 test("setup prints Ready. when the doctor's checks pass and the build and test tasks pass", () => {
@@ -72,5 +75,18 @@ test("setup stops at the tasks step naming the failed task and a repair", () => 
       repair: true,
       cause: true,
     });
+  });
+});
+
+test("setup inside an agent session without AGENT=1 still prints Ready. and adds the agent-env warning", () => {
+  withSetup("echo passing", true, (root, home) => {
+    expect(
+      runSkills(
+        ["setup", "--root", root, "--home", home],
+        sessionFreeEnv({ CLAUDECODE: "1" }),
+      ).stdout,
+    ).toStartWith(
+      "Ready. Warning [agent-env]: this agent session (CLAUDECODE) is missing AGENT=1 and NO_COLOR=1. Repair: export AGENT=1 NO_COLOR=1 in this agent's environment.\n",
+    );
   });
 });

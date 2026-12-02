@@ -24,13 +24,18 @@ import {
 const completed = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 const identity = "skills.stop-gate";
 const gateTasks = ["build", "test", "--affected"] as const;
-const fixRepair = `fix each failed task (its log file is named above), then stop again. After ${String(blockedAttemptLimit)} blocked stops in a row the gate steps aside once.`;
+const fixRepair = `fix each failed task (its log file is named above), run bun run tasks build test --affected until it passes, then stop again. After ${String(blockedAttemptLimit)} blocked stops in a row the gate steps aside once.`;
 const unresolvedRepair =
-  "Repair: run skills pending to see the checkout and operation id, then check the stop-gate attempt count by hand. The stop gate for that checkout stays blocked until a qualified close exists.";
+  "Repair: run bun run start -- pending to see the checkout and operation id, then check the stop-gate attempt count by hand. The stop gate for that checkout stays blocked until a qualified close exists.";
 
 type GateLook =
   | { readonly passed: true; readonly words: string }
-  | { readonly passed: false; readonly words: string; readonly output: string };
+  | {
+      readonly passed: false;
+      readonly words: string;
+      readonly output: string;
+      readonly repair: string;
+    };
 
 async function lookAtTasks(
   programs: ProgramsCapability,
@@ -43,13 +48,15 @@ async function lookAtTasks(
   if (ran.kind === "missing")
     return {
       passed: false,
-      words: `turbo cannot run (${ran.detail}; run bun install --frozen-lockfile)`,
+      words: `turbo cannot run (${ran.detail})`,
       output: "",
+      repair: `run bun install --frozen-lockfile, then stop again. After ${String(blockedAttemptLimit)} blocked stops in a row the gate steps aside once.`,
     };
   return {
     passed: false,
     words: failureWords(ran.failed, ran.note),
     output: ran.output,
+    repair: fixRepair,
   };
 }
 
@@ -122,7 +129,7 @@ const stopGateStations = [
     trigger: "Another stop gate for this checkout is writing its count.",
     guidance: handoff("Another stop gate for this checkout is running."),
     repairAction:
-      "Repair: wait for the other stop gate to end, then stop again.",
+      "Repair: run bun run start -- pending to see the other stop gate, wait for it to end, then stop again.",
     independentObservable: "The state add-on refused with held-lock.",
   }),
   station(repositoryCauses, {
@@ -154,7 +161,7 @@ function refusalCause(kind: string) {
 
 function refusalRepair(kind: string): string {
   if (kind === "held-lock")
-    return "Repair: wait for the other stop gate to end, then stop again.";
+    return "Repair: run bun run start -- pending to see the other stop gate, wait for it to end, then stop again.";
   if (kind === "unresolved-case") return unresolvedRepair;
   return "Repair: check the state folder (SKILLS_STATE_HOME) is a writable folder, then stop again.";
 }
@@ -266,7 +273,7 @@ export function stopGateCommand(
           message: boundedMessage(
             `Stop blocked (attempt ${String(after)} of ${String(blockedAttemptLimit)}), failed: ${looked.words}`,
             looked.output,
-            fixRepair,
+            looked.repair,
           ),
           data: null,
           transaction: outcome.proof,

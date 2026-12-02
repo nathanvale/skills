@@ -1,34 +1,18 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testFolder, toolEnv } from "@repo/test-support";
-import { installTurborepoSkill, recordInstall } from "./support/doctor-home.ts";
+import { testFolder } from "@repo/test-support";
+import {
+  installTurborepoSkill,
+  recordInstall,
+  sessionFreeEnv,
+} from "./support/doctor-home.ts";
 import { envelopeOf, runSkills } from "./support/skills-process.ts";
 
 setDefaultTimeout(30_000);
 
 const claudeInstallCommand =
   "claude plugin marketplace add nathanvale/skills-vendored && claude plugin install nathanvale-skills-vendored@nathanvale-vendored";
-
-const agentMarkers = [
-  "CLAUDECODE",
-  "AI_AGENT",
-  "CODEX_SANDBOX",
-  "CODEX_THREAD_ID",
-  "GEMINI_CLI",
-  "CURSOR_AGENT",
-  "COPILOT_CLI",
-  "AGENT",
-  "NO_COLOR",
-];
-
-function sessionFreeEnv(
-  extra: Readonly<Record<string, string>> = {},
-): Record<string, string> {
-  const env = toolEnv();
-  for (const name of agentMarkers) delete env[name];
-  return { ...env, ...extra };
-}
 
 function runDoctor(home: string, extra: Readonly<Record<string, string>> = {}) {
   const ran = runSkills(
@@ -158,6 +142,17 @@ test.each([
       body: {
         message: "The turborepo skill is installed for claude-code.",
         result: { data: { warnings: [] } },
+      },
+    });
+  });
+});
+
+test("a doctor refusal inside an agent session also carries the agent-env warning", () => {
+  withHome((home) => {
+    expect(runDoctor(home, { CLAUDECODE: "1" })).toMatchObject({
+      exitCode: 3,
+      body: {
+        message: `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand} Warning [agent-env]: this agent session (CLAUDECODE) is missing AGENT=1 and NO_COLOR=1. Repair: export AGENT=1 NO_COLOR=1 in this agent's environment.`,
       },
     });
   });

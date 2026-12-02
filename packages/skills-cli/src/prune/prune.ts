@@ -28,7 +28,7 @@ const completed = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 const identity = "skills.prune";
 const pruneMilliseconds = 10 * 60 * 1_000;
 const unresolvedRepair =
-  "Repair: run skills pending to see the out-dir and operation id, then check that out-dir by hand and prune into a new out-dir. That out-dir stays blocked until a qualified close exists.";
+  "Repair: run bun run start -- pending to see the out-dir and operation id, then check that out-dir by hand and prune into a new out-dir. That out-dir stays blocked until a qualified close exists.";
 
 function entriesOf(value: unknown): [string, unknown][] {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -163,7 +163,8 @@ const pruneStations = [
       "Another prune into this out-dir is running.",
       "Wait for that prune to end, then prune again.",
     ),
-    repairAction: "Repair: wait for the other prune to end, then prune again.",
+    repairAction:
+      "Repair: run bun run start -- pending to see the other prune, wait for it to end, then run bun run prune again.",
     independentObservable: "The state add-on refused with held-lock.",
   }),
   station(repositoryCauses, {
@@ -235,7 +236,8 @@ function refusalOf(kind: string) {
   if (kind === "held-lock")
     return {
       cause: "DOMAIN_PRUNE_HELD",
-      repair: "Repair: wait for the other prune to end, then prune again.",
+      repair:
+        "Repair: run bun run start -- pending to see the other prune, wait for it to end, then run bun run prune again.",
     } as const;
   if (kind === "unresolved-case")
     return {

@@ -16,7 +16,7 @@ import { agentsPlan, brokenFacts, brokenRepair } from "./package-facts.ts";
 const completed = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 const identity = "skills.agents.sync";
 const unresolvedRepair =
-  "Repair: run skills pending to see the AGENTS.md files and operation id, then check those files by hand. They stay blocked until a qualified close exists.";
+  "Repair: run bun run start -- pending to see the AGENTS.md files and operation id, then check those files by hand. They stay blocked until a qualified close exists.";
 const unavailableRepair =
   "Repair: check the state folder (SKILLS_STATE_HOME) is a writable folder, then run agents sync again.";
 
@@ -72,7 +72,7 @@ const syncStations = [
     trigger: "Another agents sync is rewriting the same files.",
     guidance: handoff("Another agents sync is running."),
     repairAction:
-      "Repair: wait for the other agents sync to end, then run it again.",
+      "Repair: run bun run start -- pending to see the other agents sync, wait for it to end, then run bun run agents:sync again.",
     independentObservable: "The state add-on refused with held-lock.",
   }),
   station(repositoryCauses, {
@@ -103,7 +103,7 @@ function refusalCause(kind: string) {
 
 function refusalRepair(kind: string): string {
   if (kind === "held-lock")
-    return "Repair: wait for the other agents sync to end, then run it again.";
+    return "Repair: run bun run start -- pending to see the other agents sync, wait for it to end, then run bun run agents:sync again.";
   if (kind === "unresolved-case") return unresolvedRepair;
   return unavailableRepair;
 }
