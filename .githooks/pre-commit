@@ -99,8 +99,13 @@ staged_commit=$(git commit-tree $parents -m "pre-commit fallow audit" "$(git wri
 git ls-files -z -- package.json '*/package.json' | AUDIT_TREE="$audit_tree" xargs -0 sh -c '
   for manifest do
     folder=$(dirname "$manifest")
-    if [ -d "$folder/node_modules" ] && [ -d "$AUDIT_TREE/$folder" ]; then
-      ln -s "$PWD/$folder/node_modules" "$AUDIT_TREE/$folder/node_modules"
+    if [ ! -d "$folder/node_modules" ] || [ ! -d "$AUDIT_TREE/$folder" ]; then
+      continue
+    fi
+    if [ "$folder" = . ]; then
+      ln -s "$PWD/node_modules" "$AUDIT_TREE/node_modules"
+    else
+      cp -RP "$folder/node_modules" "$AUDIT_TREE/$folder/node_modules"
     fi
   done
 ' sh
