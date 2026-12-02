@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/hooks.json",
+        "$TURBO_ROOT$/hooks/claude/hooks.json",
+        "$TURBO_ROOT$/.claude-plugin/plugin.json"
+      ]
+    }
+  }
+}

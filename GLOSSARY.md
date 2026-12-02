@@ -4,6 +4,10 @@ The `nathanvale/skills` plugin ships agent skills and Claude Code and Antigravit
 
 ## Language
 
+**Workspace package**:
+A private Bun workspace package named `@repo/<folder>`. A skill or hook that ships code is one, in its own folder beside its `SKILL.md` (source, tests and committed bundle together); internal code that ships only inside them, such as `@repo/bundler` and `@repo/test-support`, lives in `packages/`. Prose-only skills stay plain folders.
+_Avoid_: Mirror rule, top-level src
+
 **Coordinator reground**:
 The short note the plugin puts back into a registered coordinator session's context after compaction. It tells the coordinator what to reread and confirm before any gated act. See the README's [Hooks](./README.md#hooks) section.
 _Avoid_: Compaction reminder, context restore

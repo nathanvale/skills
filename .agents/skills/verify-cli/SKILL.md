@@ -11,19 +11,19 @@ Read the full skill in node_modules before you verify anything:
 
 Run each command below from the repository root through the helper:
 `bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts <command>`.
-This repository's CLI, the target, is `src/cli.ts`.
+This repository's CLI, the target, is `packages/skills-cli/src/cli.ts`.
 
 | Task                                       | Command                              |
 | ------------------------------------------ | ------------------------------------ |
-| Check the CLI is ready before driving it   | `ready src/cli.ts`                   |
-| Run every check its discovery implies      | `sweep src/cli.ts`                   |
-| List each failed check of the sweep        | `findings src/cli.ts`                |
-| Make a run folder bound to the CLI         | `launch <run folder> src/cli.ts`     |
+| Check the CLI is ready before driving it   | `ready packages/skills-cli/src/cli.ts`                   |
+| Run every check its discovery implies      | `sweep packages/skills-cli/src/cli.ts`                   |
+| List each failed check of the sweep        | `findings packages/skills-cli/src/cli.ts`                |
+| Make a run folder bound to the CLI         | `launch <run folder> packages/skills-cli/src/cli.ts`     |
 | Drive one scenario and keep its evidence   | `drive <run folder> <scenario file>` |
 | Report each station's state                | `report <run folder>`                |
 | Remove the run's scratch, keeping evidence | `cleanup <run folder>`               |
 
-`tests/pointer-skills.test.ts` fails when the pinned commit below is not the
+`packages/repository-checks/tests/pointer-skills.test.ts` fails when the pinned commit below is not the
 one `package.json` pins, or when the installed kernel does not hold the full
 skill.
 

@@ -1,0 +1,18 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/plugin.json",
+        "$TURBO_ROOT$/.claude-plugin/**",
+        "$TURBO_ROOT$/skills/*/README.md",
+        "$TURBO_ROOT$/skills/**/SKILL.md",
+        "$TURBO_ROOT$/skills/*/*/agents/**",
+        "$TURBO_ROOT$/skills/*/*/dist/**"
+      ]
+    }
+  }
+}

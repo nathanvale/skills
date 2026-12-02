@@ -1,21 +1,24 @@
 # Repository commands
 
-Use the existing repository CLI at `src/cli.ts`. Add commands through `src/commands.ts`.
+Use the existing repository CLI at `packages/skills-cli/src/cli.ts`. Add commands through `packages/skills-cli/src/commands.ts`.
 Keep domain implementation in separate files and preserve one public application CLI.
 
 Check command: `bun run check`
+Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`)
 Build portable skill CLIs and bundles: `bun run build:bundles`
+Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
 Smoke: `bun run start -- --help`
+Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
 Source packet: `https://github.com/nathanvale/skills`
 
 ## Kernel skills (authoring, debugging, observability, and CLI proof)
 
 `agent-cli-kernel` ships two full skills inside `node_modules/agent-cli-kernel/skills/`, pointed to from `.agents/skills/` (verified by `tests/pointer-skills.test.ts`):
 
-- **Authoring commands & stations:** read [`.agents/skills/agent-cli-kernel/SKILL.md`](.agents/skills/agent-cli-kernel/SKILL.md) -> `node_modules/agent-cli-kernel/skills/agent-cli-kernel/SKILL.md` before changing `src/cli.ts`, `src/commands.ts`, or `src/skill-clis/*.ts`.
+- **Authoring commands & stations:** read [`.agents/skills/agent-cli-kernel/SKILL.md`](.agents/skills/agent-cli-kernel/SKILL.md) -> `node_modules/agent-cli-kernel/skills/agent-cli-kernel/SKILL.md` before changing `packages/skills-cli/src/` or a skill package's `src/`.
 - **Debugging, diagnosing, observability, and end-to-end CLI proof:** read [`.agents/skills/verify-cli/SKILL.md`](.agents/skills/verify-cli/SKILL.md) -> `node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md` before claiming any CLI change works or when troubleshooting a failing run. Run the external verifier against both the front-door CLI and any portable skill bundle:
-  - `bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts ready src/cli.ts`
-  - `bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts sweep src/cli.ts`
+  - `bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts ready packages/skills-cli/src/cli.ts`
+  - `bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts sweep packages/skills-cli/src/cli.ts`
   - `bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts ready skills/engineering/hello-world/dist/cli.mjs`
   - `bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts sweep skills/engineering/hello-world/dist/cli.mjs`
 
@@ -36,10 +39,10 @@ Repository-local verifier: read [`.agents/skills/verify-delivery-slice/SKILL.md`
 
 ## Portable kernel skill CLIs
 
-Skills that ship an executable `agent-cli-kernel` CLI follow one of two layouts, both covered by `kernelLint`, `tsc`, `bun test`, `fallow`, and `bun run build:bundles` (outputting a zero-dependency bundle to `skills/<bucket>/<skill>/dist/cli.mjs`):
+A skill or hook that ships code is a private workspace package beside its `SKILL.md`: `src/`, `tests/`, a committed `dist/` bundle and a `package.json` named `@repo/<skill folder>` (hooks: `@repo/<bucket folder>-<hook folder>`). Its `build` script is `bundle src/main.ts dist/<name>.mjs` (`@repo/bundler`), its `test` script is `test-run tests` (`@repo/test-support`), and both stay devDependencies. Internal code lives in `packages/`. `bun scripts/check-bundles.ts` proves every committed bundle matches a fresh build. Add each new entry to `.fallowrc.json` `"entry"` and each new `src/` folder to `kernelLint` in `eslint.config.mjs`.
 
-- **Single-file stateless skill CLI:** keeps its contract in `src/skill-clis/<skill>.ts`, registers on the stateless front-door CLI in `src/commands.ts`, and adds an entry file `src/skill-clis/<skill>-main.ts` listed in `package.json` `bundles` and `.fallowrc.json` `"entry"`.
-- **Multi-module or stateful standalone skill CLI (uses `state` or `programs` add-ons):** keeps its modules under `src/<skill>/` (placing pure domain rules in `src/<skill>/<area>/rules.ts`), exports a `{ contract, setup }` runtime factory from `src/<skill>/cli.ts`, adds an entry file `src/<skill>/main.ts` listed in `package.json` `bundles` and `.fallowrc.json` `"entry"`, and stays off the stateless front-door `src/commands.ts`. Verify standalone bundles directly with `verify-cli` (`ready`, `sweep`, and `drive`).
+- **Single-file stateless skill CLI:** keeps its contract in its package's `src/<skill>.ts`, exports it through the package's `"."` entry, and registers it on the front-door CLI in `packages/skills-cli/src/commands.ts`.
+- **Multi-module or stateful standalone skill CLI (uses `state` or `programs` add-ons):** keeps its modules under its package's `src/` (pure domain rules in `src/<area>/rules.ts`), exports a `{ contract, setup }` runtime factory from `src/cli.ts`, and stays off the front-door CLI. Verify standalone bundles directly with `verify-cli` (`ready`, `sweep`, and `drive`).
 
 ## Comments
 

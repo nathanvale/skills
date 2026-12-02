@@ -1,0 +1,4 @@
+#!/usr/bin/env bun
+import { runBundleCli } from "../src/bundle.ts";
+
+await runBundleCli();

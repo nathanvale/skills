@@ -1,0 +1,19 @@
+{
+  "name": "@repo/skills-cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "skills": "./bin/skills"
+  },
+  "scripts": {
+    "test": "test-run tests"
+  },
+  "dependencies": {
+    "agent-cli-kernel": "catalog:",
+    "@repo/hello-world": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/test-support": "workspace:*"
+  }
+}

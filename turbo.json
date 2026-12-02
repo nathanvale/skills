@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "ui": "stream",
+  "cacheMaxAge": "14d",
+  "cacheMaxSize": "5GB",
+  "globalDependencies": [
+    "bunfig.toml",
+    "bun.lock",
+    "tsconfig.json",
+    "tsconfig.base.json"
+  ],
+  "globalEnv": ["CI", "NODE_ENV"],
+  "globalPassThroughEnv": [
+    "HOME",
+    "PATH",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "STATE_TEST_DIR",
+    "TEST_RUN_FOLDER",
+    "TEST_RUN_PID"
+  ],
+  "futureFlags": {
+    "affectedUsingTaskInputs": true,
+    "githubActionsRemoteBaseRefFallback": true
+  },
+  "tasks": {
+    "build": {
+      "description": "Bundle this package's entry into its committed dist/ file with @repo/bundler. Packages without a build script still hash here, so a change to an internal package's source invalidates every package that depends on it.",
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/**"],
+      "outputs": ["dist/**"]
+    },
+    "test": {
+      "description": "Run this package's tests through test-run (from @repo/test-support), which gives every run a private temp folder and refuses leftovers. Depends on build, because tests run the package's own bundle.",
+      "dependsOn": ["build", "^build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    }
+  }
+}

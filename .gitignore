@@ -13,3 +13,5 @@ coverage/
 !.env.example
 
 .worktrees/
+.turbo/
+.eslintcache

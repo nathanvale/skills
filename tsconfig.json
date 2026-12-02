@@ -1,5 +1,13 @@
 {
   "extends": "./tsconfig.base.json",
-  "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"],
-  "exclude": ["node_modules"]
+  "include": [
+    "scripts/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "packages/*/tests/**/*.ts",
+    "skills/*/*/src/**/*.ts",
+    "skills/*/*/tests/**/*.ts",
+    "hooks/*/*/src/**/*.ts",
+    "hooks/*/*/tests/**/*.ts"
+  ],
+  "exclude": ["node_modules", "**/node_modules"]
 }

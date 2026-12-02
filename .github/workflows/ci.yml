@@ -4,14 +4,24 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "30 16 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  CACHE_PATHS: |
+    .turbo/cache
+    .eslintcache
+    ~/.bun/install/cache
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,20 +29,36 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      - name: Restore the Turborepo task cache, the ESLint cache and the Bun install cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CACHE_PATHS }}
+          key: hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
+            hosted-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Install Poppler for PDF text and metadata tests
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
-      - run: bun run check
+      - name: Repository-wide checks (bundles, lint, format, types, boundaries, Fallow)
+        run: bun run check:static
+      - name: Build and test what this pull request can affect
+        if: github.event_name == 'pull_request'
+        run: bun run tasks build test --affected
+      - name: Build and test everything, uncached (main and nightly)
+        if: github.event_name != 'pull_request'
+        run: bun run tasks build test --force
       - name: Changesets
         if: github.event_name == 'pull_request'
         run: bun run check:changesets
       - name: Check Fallow recorded hits did not grow
+        if: github.event_name != 'schedule'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           if [ -z "${BASE:-}" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            if [ "${EVENT_NAME:-}" = "push" ]; then
+            if [ "${EVENT_NAME:-}" = "push" ] || [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
               echo "::notice::Skipping Fallow recorded-hits growth check: no earlier commit to compare (${BASE:-empty})."
               exit 0
             fi
@@ -41,3 +67,9 @@ jobs:
           fi
           bun run --silent quality:fallow -- --fail-on-baseline-growth --baseline-base "$BASE"
           bun scripts/check-recorded-health-sizes.ts --base "$BASE"
+      - name: Save the caches from main only
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CACHE_PATHS }}
+          key: hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}

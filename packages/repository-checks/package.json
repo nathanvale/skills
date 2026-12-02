@@ -1,0 +1,13 @@
+{
+  "name": "@repo/repository-checks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "test-run tests"
+  },
+  "devDependencies": {
+    "@repo/test-support": "workspace:*",
+    "@changesets/read": "1.0.1"
+  }
+}

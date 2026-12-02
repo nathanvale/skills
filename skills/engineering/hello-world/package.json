@@ -1,0 +1,20 @@
+{
+  "name": "@repo/hello-world",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/hello-world.ts"
+  },
+  "scripts": {
+    "build": "bundle src/main.ts dist/cli.mjs",
+    "test": "test-run tests"
+  },
+  "dependencies": {
+    "agent-cli-kernel": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/bundler": "workspace:*",
+    "@repo/test-support": "workspace:*"
+  }
+}
