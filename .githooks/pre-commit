@@ -11,12 +11,27 @@ staged() {
   git diff --cached --name-only --diff-filter=ACMR -z -- "$@"
 }
 
+check_staged_blobs() {
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  unformatted=""
+  set -f
+  IFS='
+'
+  for file in $(git diff --cached --name-only --diff-filter=ACMR); do
+    git show ":$file" > "$scratch/staged"
+    "$bin/biome" format --stdin-file-path="$file" < "$scratch/staged" > "$scratch/formatted" 2>/dev/null || true
+    cmp -s "$scratch/staged" "$scratch/formatted" || unformatted="$unformatted $file"
+  done
+  if [ -n "$unformatted" ]; then
+    echo "pre-commit: the staged copy of these files is not Biome-formatted:$unformatted. Some staged files also have unstaged edits, so the hook will not rewrite them. Repair: run bun run format, stage the rewritten files, and commit again. Done when bun run format:check passes." >&2
+    exit 1
+  fi
+}
+
 if [ -n "$(staged | tr -d '\0')" ]; then
   if ! staged | xargs -0 git diff --quiet --; then
-    staged | xargs -0 "$bin/biome" format --no-errors-on-unmatched --files-ignore-unknown=true || {
-      echo "pre-commit: Biome formatting differs in the files above, and some staged files also have unstaged edits, so the hook will not rewrite them. Repair: run bun run format:changed or bun run format, stage the rewritten files, and commit again. Done when bun run format:check passes." >&2
-      exit 1
-    }
+    check_staged_blobs
   else
     "$bin/biome" format --staged --write --no-errors-on-unmatched --files-ignore-unknown=true --reporter=concise --colors=off
     staged | xargs -0 git add --

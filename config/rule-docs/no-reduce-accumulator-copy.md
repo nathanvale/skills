@@ -9,13 +9,15 @@ Each step copies everything gathered so far, so the work grows with the square o
 ## Bad
 
 ```ts
-const total = items.reduce((acc, item) => acc.concat([item]), []);
+const items = ["a", "b"];
+const total = items.reduce<string[]>((acc, item) => acc.concat([item]), []);
 ```
 
 ## Good
 
 ```ts
-const total = items.reduce((acc, item) => {
+const items = ["a", "b"];
+const total = items.reduce<string[]>((acc, item) => {
   acc.push(item);
   return acc;
 }, []);
