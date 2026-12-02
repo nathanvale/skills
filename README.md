@@ -159,7 +159,7 @@ Copy `skills/engineering/hello-world/` as your template. It is the smallest skil
 3. List `@repo/bundler` and `@repo/test-support` under `devDependencies`, and `agent-cli-kernel` under `dependencies` as `catalog:`.
 4. Add a `bunfig.toml` that preloads `@repo/test-support/preload`.
 5. Run `bun install`, without `--frozen-lockfile`, so Bun links the `bundle` and `test-run` commands and updates `bun.lock`.
-6. Put the command and its contract in `src/`, with `src/main.ts` as the entry. Add `src/main.ts` to `"entry"` in `.fallowrc.json`.
+6. Put the command and its contract in `src/`, with `src/main.ts` as the entry. Add `src/main.ts` to `"entry"` in `.fallowrc.json`. Export only what another file imports, and drop the `"exports"` field you copied from `hello-world` unless you register the command on the repository CLI. When Fallow refuses an export, `bun run --silent quality:fallow` names the file and the export.
 7. Put at least one test in `tests/`. `test-run` only finds files named `*.test.ts`.
 8. Run `bun run tasks build test --filter=@repo/<skill>`.
 9. Add `SKILL.md`. If its front matter sets `disable-model-invocation: true`, also add `agents/openai.yaml` as `hello-world` does.
