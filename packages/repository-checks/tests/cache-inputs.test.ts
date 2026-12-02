@@ -198,9 +198,9 @@ const packageInputs: readonly InputRow[] = [
     invalidates: [repositoryChecksTest],
   },
   {
-    input: "$TURBO_ROOT$ scripts/turbo-run.ts",
-    change: { file: "scripts/turbo-run.ts" },
-    invalidates: [repositoryChecksTest],
+    input: "$TURBO_ROOT$ scripts/stop-gate.sh, which a stop-gate test runs",
+    change: { file: "scripts/stop-gate.sh" },
+    invalidates: [repositoryChecksTest, skillsCliTest],
   },
   {
     input: "repository-checks tests",

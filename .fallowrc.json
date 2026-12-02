@@ -19,9 +19,7 @@
     "skills/engineering/test-design/evals/smoke-definitions.ts",
     "packages/bundler/src/bundle.ts",
     "packages/test-support/src/test-run.ts",
-    "packages/test-support/src/preload.ts",
-    "scripts/turbo-run.ts",
-    "scripts/prune.ts"
+    "packages/test-support/src/preload.ts"
   ],
   "typeAware": {
     "enabled": true,

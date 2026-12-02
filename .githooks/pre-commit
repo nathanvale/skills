@@ -1,0 +1,10 @@
+#!/bin/sh
+if git diff --cached --name-only | grep -Eq '(^|/)(package|turbo)\.json$'; then
+  synced=$(bun packages/skills-cli/src/cli.ts agents sync --json) || {
+    bun packages/skills-cli/src/cli.ts agents sync
+    exit 1
+  }
+  printf '%s' "$synced" | bun -e 'for (const path of JSON.parse(await Bun.stdin.text()).result.data.rewritten) console.log(path)' | while IFS= read -r path; do
+    git add -- "$path" || exit 1
+  done || exit 1
+fi

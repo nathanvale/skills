@@ -42,6 +42,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Repository-wide checks (bundles, lint, format, types, boundaries, Fallow)
         run: bun run check:static
+      - name: Package AGENTS.md facts are current
+        run: bun run agents:check
       - name: Build and test what this pull request can affect
         if: github.event_name == 'pull_request'
         run: bun run tasks build test --affected
