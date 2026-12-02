@@ -58,6 +58,22 @@ test("a task inapplicable before shows as after only", () => {
   expect(formatComparison(before, after)).toContain("after only 1/1");
 });
 
+test("the totals count only tasks scored on both sides and name the rest", () => {
+  const before = runOf({ commit: beforeSha }, [
+    attemptRow({ attempt: 1, costUsd: 2, agentSeconds: 60 }),
+    attemptRow({ name: "turbo-only", status: "notApplicable", passed: false }),
+  ]);
+  const after = runOf({}, [
+    attemptRow({ attempt: 1, costUsd: 1, agentSeconds: 30 }),
+    attemptRow({ name: "turbo-only", costUsd: 50, agentSeconds: 900 }),
+  ]);
+  const text = formatComparison(before, after);
+  expect(text).toContain(
+    "shared tasks (1): passed 1/1 → 1/1   cost $2.00 → $1.00 (-$1.00)   agent time 1m00s → 30s (-30s)",
+  );
+  expect(text).toContain("not in totals (one side only): turbo-only");
+});
+
 test("runs with different models or different max turns for a task are refused", () => {
   const before = runOf({ model: "claude-opus-5-5" }, [
     attemptRow({ maxTurns: 10 }),

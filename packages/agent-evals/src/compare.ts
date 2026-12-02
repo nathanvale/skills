@@ -48,7 +48,7 @@ function oneDecimal(value: number): string {
 
 function attemptLine(row: AttemptResult): string {
   if (row.status === "notApplicable") return `#${row.attempt} n/a`;
-  return `#${row.attempt} ${row.passed ? "pass" : "fail"} ${row.turns}t ${tokens(row.totalTokens)} ${dollars(row.costUsd)} ${duration(row.wallSeconds)}`;
+  return `#${row.attempt} ${row.passed ? "pass" : "fail"} ${row.turns}t ${tokens(row.totalTokens)} ${dollars(row.costUsd)} ${duration(row.agentSeconds)}`;
 }
 
 function taskNames(before: RunResult, after: RunResult): string[] {
@@ -92,7 +92,7 @@ function taskRow(name: string, before: Side, after: Side): string[] {
   const turns = (side: Side) => mean(side.applicable, (row) => row.turns);
   const total = (side: Side) => mean(side.applicable, (row) => row.totalTokens);
   const cost = (side: Side) => mean(side.applicable, (row) => row.costUsd);
-  const time = (side: Side) => mean(side.applicable, (row) => row.wallSeconds);
+  const time = (side: Side) => mean(side.applicable, (row) => row.agentSeconds);
   const pass = afterOnly
     ? `after only ${passCount(after)}`
     : beforeOnly
@@ -112,6 +112,45 @@ function attemptLines(name: string, before: Side, after: Side): string[] {
   return [
     `  ${name} before: ${before.rows.map(attemptLine).join("; ") || "none"}`,
     `  ${name} after:  ${after.rows.map(attemptLine).join("; ") || "none"}`,
+  ];
+}
+
+type SharedTotals = {
+  readonly passed: number;
+  readonly attempts: number;
+  readonly costUsd: number;
+  readonly agentSeconds: number;
+};
+
+function sharedTotals(sides: readonly Side[]): SharedTotals {
+  const rows = sides.flatMap((side) => side.applicable);
+  return {
+    passed: rows.filter((row) => row.passed).length,
+    attempts: rows.length,
+    costUsd: rows.reduce((sum, row) => sum + row.costUsd, 0),
+    agentSeconds: rows.reduce((sum, row) => sum + row.agentSeconds, 0),
+  };
+}
+
+function totalsLine(
+  sides: readonly (readonly [string, Side, Side])[],
+): string[] {
+  const shared = sides.filter(
+    ([, was, now]) => was.applicable.length > 0 && now.applicable.length > 0,
+  );
+  const unshared = sides
+    .filter(
+      ([, was, now]) =>
+        was.applicable.length === 0 || now.applicable.length === 0,
+    )
+    .map(([name]) => name);
+  const was = sharedTotals(shared.map(([, side]) => side));
+  const now = sharedTotals(shared.map(([, , side]) => side));
+  return [
+    `shared tasks (${shared.length}): passed ${was.passed}/${was.attempts} → ${now.passed}/${now.attempts}   cost ${movement(was.costUsd, now.costUsd, dollars)}   agent time ${movement(was.agentSeconds, now.agentSeconds, duration)}`,
+    ...(unshared.length > 0
+      ? [`not in totals (one side only): ${unshared.join(", ")}`]
+      : []),
   ];
 }
 
@@ -141,11 +180,18 @@ export function formatComparison(before: RunResult, after: RunResult): string {
     `model ${after.model}   max turns: ${maxTurns}`,
     "",
     grid([
-      ["task", "passed", "mean turns", "mean tokens", "mean cost", "mean time"],
+      [
+        "task",
+        "passed",
+        "mean turns",
+        "mean tokens",
+        "mean cost",
+        "mean agent time",
+      ],
       ...sides.map(([name, was, now]) => taskRow(name, was, now)),
     ]),
     "",
-    `totals: passed ${before.totals.passed} → ${after.totals.passed}   cost ${movement(before.totals.costUsd, after.totals.costUsd, dollars)}   time ${movement(before.totals.wallSeconds, after.totals.wallSeconds, duration)}`,
+    ...totalsLine(sides),
     "",
     "attempts:",
     ...sides.flatMap(([name, was, now]) => attemptLines(name, was, now)),

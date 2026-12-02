@@ -8,7 +8,8 @@ const header = [
   "turns",
   "tokens",
   "cost",
-  "time",
+  "agent",
+  "wall",
   "budget",
 ];
 
@@ -28,6 +29,7 @@ function attemptRow(row: AttemptResult): string[] {
       "-",
       "-",
       "-",
+      "-",
     ];
   return [
     row.name,
@@ -36,6 +38,7 @@ function attemptRow(row: AttemptResult): string[] {
     `${row.turns}/${row.maxTurns}`,
     tokens(row.totalTokens),
     dollars(row.costUsd),
+    duration(row.agentSeconds),
     duration(row.wallSeconds),
     row.withinBudget ? "ok" : `over ${tokens(row.tokenBudget)}`,
   ];
@@ -55,7 +58,7 @@ export function formatTable(run: RunResult): string {
       (run.totals.notApplicable > 0
         ? ` (${run.totals.notApplicable} n/a)`
         : "") +
-      `   tokens ${tokens(run.totals.totalTokens)}   cost ${dollars(run.totals.costUsd)}   time ${duration(run.totals.wallSeconds)}`,
+      `   tokens ${tokens(run.totals.totalTokens)}   cost ${dollars(run.totals.costUsd)}   wall ${duration(run.totals.wallSeconds)}`,
     ...(causes.length > 0 ? ["", "failures:", ...causes] : []),
     "",
   ].join("\n");

@@ -39,4 +39,4 @@ The comparison refuses two runs made with different models or different turn lim
 
 ## Cost
 
-A full run of five tasks at two attempts each costs about $COST and takes about TIME on the Mini (see the first baseline in `results/`).
+A full run of five tasks at two attempts each cost $1.47 and took 13m20s on the Mini at `ad9d3df` (2 December 2026). The before snapshot (three applicable tasks, two attempts each) cost $1.10 and took 26m07s, most of it in its slower `bun run check`. Results are in `results/`.
