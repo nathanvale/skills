@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "test": {
-      "env": ["CV_TAILOR_*"]
+      "env": ["CV_TAILOR_*", "PATH"]
     }
   }
 }

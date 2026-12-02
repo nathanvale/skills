@@ -220,7 +220,6 @@ const passThroughVariables: readonly string[] = [
   "TEST_RUN_FOLDER",
   "TEST_RUN_PID",
   "HOME",
-  "PATH",
 ];
 
 function withChange<T>(root: string, change: InputChange, run: () => T): T {
@@ -314,10 +313,7 @@ describe("task hashes for generated environment values", () => {
     const before = dryRun(copyOf().root, everyTask);
     const problems = passThroughVariables.flatMap((name) =>
       [1, 2, 3].flatMap((sample) => {
-        const value =
-          name === "PATH"
-            ? `${process.env.PATH ?? ""}:/pass-through-${sample}-${crypto.randomUUID()}`
-            : `/pass-through-${sample}-${crypto.randomUUID()}`;
+        const value = `/pass-through-${sample}-${crypto.randomUUID()}`;
         return invalidationProblems(
           `pass-through ${name}=${value}`,
           [],
@@ -327,6 +323,18 @@ describe("task hashes for generated environment values", () => {
       }),
     );
     expect(problems).toEqual([]);
+  });
+
+  test("PATH is hashed only for the tests that resolve external tools from it", () => {
+    const value = `${process.env.PATH ?? ""}:/tool-folder-${crypto.randomUUID()}`;
+    expect(
+      invalidationProblems(
+        `PATH=${value}`,
+        [cvTailor.test, googleContacts.test],
+        dryRun(copyOf().root, everyTask),
+        dryRun(copyOf().root, everyTask, { PATH: value }),
+      ),
+    ).toEqual([]);
   });
 
   test("generated values of a hashed variable give cv-tailor's test a distinct hash each", () => {
