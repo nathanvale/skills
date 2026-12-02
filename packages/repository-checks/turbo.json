@@ -21,6 +21,8 @@
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/AGENTS.md",
         "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/config/**",
         "$TURBO_ROOT$/skills/*/*/bunfig.toml",
         "$TURBO_ROOT$/hooks/*/*/bunfig.toml",
         "$TURBO_ROOT$/packages/*/bunfig.toml"

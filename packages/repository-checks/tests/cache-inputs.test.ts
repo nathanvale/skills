@@ -203,6 +203,12 @@ const packageInputs: readonly InputRow[] = [
     invalidates: [repositoryChecksTest, skillsCliTest],
   },
   {
+    input:
+      "$TURBO_ROOT$ eslint.config.mjs, whose scripts-are-glue rule a check lints with",
+    change: { file: "eslint.config.mjs" },
+    invalidates: [repositoryChecksTest],
+  },
+  {
     input: "repository-checks tests",
     change: { file: "packages/repository-checks/tests/git-fixture.test.ts" },
     invalidates: [repositoryChecksTest],

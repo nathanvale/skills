@@ -53,6 +53,7 @@ A skill or hook that ships code is a private workspace package beside its `SKILL
 ## Comments
 
 Lint refuses a comment in code, so say it in a name, a type or a test title.
+Anything run by name is a `skills` command in `packages/skills-cli`; `scripts/` holds only glue of at most 20 lines that calls one, and lint refuses an exit code, a throw or logic there ([`scripts-are-glue`](docs/lint/scripts-are-glue.md)).
 A comment that opens with `Platform:` or `Interface:` makes a claim that a reviewer checks. It is not a way to keep a comment.
 
 The lint rule files in `config/` are the template's. Change a lint rule in the template, not here.
