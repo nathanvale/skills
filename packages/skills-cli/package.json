@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "agent-cli-kernel": "catalog:",
-    "@repo/hello-world": "workspace:*"
+    "@repo/hello-world": "workspace:*",
+    "@repo/known-flaky": "workspace:*"
   },
   "devDependencies": {
     "@repo/test-support": "workspace:*"

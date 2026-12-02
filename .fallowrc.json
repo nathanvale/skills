@@ -6,9 +6,7 @@
     "config/anti-slop-type-rules.mjs",
     "config/payload-rules.mjs",
     "config/platform-rules.mjs",
-    "config/template-rules.mjs",
-    "scripts/check-recorded-health-sizes.ts",
-    "scripts/fallow-health-at-base-settings.ts"
+    "config/template-rules.mjs"
   ],
   "entry": [
     "packages/skills-cli/src/cli.ts",
@@ -19,10 +17,7 @@
     "skills/engineering/test-design/evals/smoke-definitions.ts",
     "packages/bundler/src/bundle.ts",
     "packages/test-support/src/test-run.ts",
-    "packages/test-support/src/preload.ts",
-    "scripts/check-bundles.ts",
-    "scripts/turbo-run.ts",
-    "scripts/prune.ts"
+    "packages/test-support/src/preload.ts"
   ],
   "typeAware": {
     "enabled": true,
@@ -132,7 +127,7 @@
     "rules": [
       {
         "from": "internal",
-        "allow": ["internal/test-support", "skill"]
+        "allow": ["internal/test-support", "internal/known-flaky", "skill"]
       },
       {
         "from": "skill",

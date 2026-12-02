@@ -137,9 +137,11 @@ Each skill or hook that ships code is a private Bun workspace package named `@re
 | Rebuild the committed bundles | `bun run build:bundles` |
 | Check that every committed bundle matches a fresh build | `bun run check:bundles` |
 | Copy one package with its runtime dependencies only | `bun run prune @repo/<package> --out-dir=<folder>` |
+| Get a fresh worktree ready | `bun install --frozen-lockfile && bun run setup` |
+| Rewrite or check the package-facts block in package `AGENTS.md` files | `bun run agents:sync` / `bun run agents:check` |
 | Run the repository CLI | `bun run start -- <command>` |
 
-`bun run tasks` shows only the output of failed tasks. After a failure, it prints the package, the task and the path of the log that holds the error.
+`bun run tasks` runs `skills tasks run`. It shows only the turbo totals on success. After a failure, its one-line refusal names each failed package and task, the path of the log that holds the error, and the end of the errors-only output (`--json` carries the full list).
 
 The repository CLI has these commands. Add `--json` for one machine-readable result:
 
@@ -149,6 +151,15 @@ The repository CLI has these commands. Add `--json` for one machine-readable res
 - `floating-skill list`: return the full floating-skill report and exit 0.
 - `doctor`: check that each supported agent has the vendored `turborepo` skill.
 - `greet <name>`: run the `hello-world` reference command.
+- `bundles check`: exit 3 when a committed bundle differs from a fresh `@repo/bundler` build, or is missing (run by `bun run check:bundles`). `--root <path>` checks another workspace.
+- `changesets gate`: exit 3 when the branch changes a `package.json` or a package's `src/` and adds no changeset (run by `bun run check:changesets`). `--base <ref>` sets the ref to compare with (default `origin/main`).
+- `setup`: run the doctor's checks, then `turbo run build test`, and print `Ready.`; a failure names the step and its repair (run by `bun run setup`).
+- `tasks run <task> [task] [task]`: run Turborepo tasks quietly through the cache every worktree shares (run by `bun run tasks`). `--filter <value>` (repeatable), `--affected` and `--force` pass through to turbo.
+- `prune <package> --out-dir <dir>`: write one workspace package and its runtime dependencies to a new or empty out-dir (run by `bun run prune`).
+- `stop-gate`: the Claude Code Stop hook (`scripts/stop-gate.sh`, registered in `.claude/settings.json`). It runs `turbo run build test --affected`, exits 2 through the hook while tasks fail, and steps aside after three blocked stops in a row.
+- `agents check` and `agents sync`: check or rewrite the generated package-facts block in each workspace package `AGENTS.md` (run by `bun run agents:check` and `bun run agents:sync`, and by the pre-commit hook in `.githooks/`, which runs `agents sync --stage` when a commit stages a `package.json` or `turbo.json`; `--stage` stages exactly the files it rewrote). Sync never creates a file and refuses a broken block.
+- `pending`: list changes from `prune`, `stop-gate` or `agents sync` that started and never finished. State lives in `$SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills/skills-cli`.
+- `recorded-size check --base <revision>`: exit 3 when a function, file or eslint suppression count recorded in `recorded-hits/fallow-health.json` or `eslint-suppressions.json` grows from base to head (default `HEAD`) without a new `approved` reason (run by `bun run check:recorded-health-sizes` and CI). Fallow measures both revisions under the base revision's settings. `--root <path>` and `--fallow <path>` check another checkout.
 
 ### Add a skill with a portable kernel CLI
 

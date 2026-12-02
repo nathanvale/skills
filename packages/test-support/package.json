@@ -9,5 +9,8 @@
   },
   "bin": {
     "test-run": "./bin/test-run"
+  },
+  "dependencies": {
+    "@repo/known-flaky": "workspace:*"
   }
 }
