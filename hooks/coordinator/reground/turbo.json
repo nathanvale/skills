@@ -1,11 +1,6 @@
 {
   "$schema": "../../../node_modules/turbo/schema.json",
   "extends": ["//"],
-  "boundaries": {
-    "dependents": {
-      "deny": ["skill"]
-    }
-  },
   "tasks": {
     "test": {
       "inputs": [
