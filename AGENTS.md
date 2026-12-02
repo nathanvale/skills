@@ -4,7 +4,9 @@ Use the existing repository CLI at `packages/skills-cli/src/cli.ts`. Add command
 Keep domain implementation in separate files and preserve one public application CLI.
 
 Check command: `bun run check`
-Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`)
+The whole gate: `bun run check`. Types only: `bun check` (Bun's own type checker, agent-friendly output).
+Fresh worktree: `bun install --frozen-lockfile && bun run setup`
+Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`; failures name each task and its log file)
 Ask what a change would rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
 List packages, their paths and tasks: `bunx turbo ls --output=json`
 Did my change add code problems? `bunx fallow audit --format json --quiet --explain` (changed files, new findings only; the commit hook runs it on the staged tree, and `bun run check` and CI keep the full root-wide run)
@@ -13,7 +15,10 @@ Package-level view of a change: `bunx fallow --changed-workspaces origin/main --
 Opening a pull request: run `bunx fallow decision-surface --base origin/main --format json --quiet` and write its questions under a "Decisions in this change" section of the body
 Fallow recorded hits live in `recorded-hits/`; `bun run check` fails when a fixed finding keeps its entry (repair: `bunx fallow baselines prune`), and CI fails a pull request that adds an entry
 Build portable skill CLIs and bundles: `bun run build:bundles`
-Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
+Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (the out-dir must be new or empty; it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
+Package `AGENTS.md` facts: `bun run agents:sync` rewrites the generated package-facts block from `package.json` and `turbo.json`; `bun run agents:check` refuses a stale one. Hand-write at most five gotcha lines outside the block.
+Stop gate: the Claude Code Stop hook in `.claude/settings.json` runs `skills stop-gate` (`turbo run build test --affected`); it blocks a stop while tasks fail and steps aside after three blocked stops in a row.
+Unfinished changes from `prune`, `stop-gate` or `agents sync`: `bun run start -- pending`
 Smoke: `bun run start -- --help`
 Why a package is installed: `bun why <package> --top`.
 Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
@@ -64,7 +69,7 @@ Repository-local verifier: read [`.agents/skills/verify-delivery-slice/SKILL.md`
 
 ## Portable kernel skill CLIs
 
-A skill or hook that ships code is a private workspace package beside its `SKILL.md`: `src/`, `tests/`, a committed `dist/` bundle and a `package.json` named `@repo/<skill folder>` (hooks: `@repo/<bucket folder>-<hook folder>`). Its `build` script is `bundle src/main.ts dist/<name>.mjs` (`@repo/bundler`), its `test` script is `test-run tests` (`@repo/test-support`), and both stay devDependencies. Internal code lives in `packages/`. `bun scripts/check-bundles.ts` proves every committed bundle matches a fresh build. Add each new entry to `.fallowrc.json` `"entry"` and each new `src/` folder to `kernelLint` in `eslint.config.mjs`.
+A skill or hook that ships code is a private workspace package beside its `SKILL.md`: `src/`, `tests/`, a committed `dist/` bundle and a `package.json` named `@repo/<skill folder>` (hooks: `@repo/<bucket folder>-<hook folder>`). Its `build` script is `bundle src/main.ts dist/<name>.mjs` (`@repo/bundler`), its `test` script is `test-run tests` (`@repo/test-support`), and both stay devDependencies. Internal code lives in `packages/`. `bun run check:bundles` (`skills bundles check`) proves every committed bundle matches a fresh build. Add each new entry to `.fallowrc.json` `"entry"` and each new `src/` folder to `kernelLint` in `eslint.config.mjs`.
 
 - **Single-file stateless skill CLI:** keeps its contract in its package's `src/<skill>.ts`, exports it through the package's `"."` entry, and registers it on the front-door CLI in `packages/skills-cli/src/commands.ts`.
 - **Multi-module or stateful standalone skill CLI (uses `state` or `programs` add-ons):** keeps its modules under its package's `src/` (pure domain rules in `src/<area>/rules.ts`), exports a `{ contract, setup }` runtime factory from `src/cli.ts`, and stays off the front-door CLI. Verify standalone bundles directly with `verify-cli` (`ready`, `sweep`, and `drive`).
@@ -72,6 +77,7 @@ A skill or hook that ships code is a private workspace package beside its `SKILL
 ## Comments
 
 Lint refuses a comment in code, so say it in a name, a type or a test title.
+Anything run by name is a `skills` command in `packages/skills-cli`; `scripts/` holds only glue of at most 20 lines that calls one, and lint refuses an exit code, a throw or logic there ([`scripts-are-glue`](config/rule-docs/scripts-are-glue.md)).
 A comment that opens with `Platform:` or `Interface:` makes a claim that a reviewer checks. It is not a way to keep a comment.
 
 The lint rule files in `config/` are the template's. Change a lint rule in the template, not here.

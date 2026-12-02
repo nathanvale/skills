@@ -2,7 +2,61 @@ import { accessSync, constants, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const DOCTOR_AGENTS = ["claude-code"] as const;
+const DOCTOR_AGENTS = ["claude-code"] as const;
+
+export const doctorInput = {
+  arguments: [],
+  constraints: [],
+  deadlineSupported: false,
+  additionalArguments: false,
+  additionalOptions: false,
+  options: [
+    {
+      name: "--home",
+      aliases: [],
+      summary:
+        "Home directory whose agent installs to check (defaults to the current user's home directory).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 4096,
+        choices: null,
+        pattern: null,
+      },
+    },
+    {
+      name: "--agent",
+      aliases: [],
+      summary: "Check one agent only (default: every supported agent).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 64,
+        choices: DOCTOR_AGENTS,
+        pattern: null,
+      },
+    },
+    {
+      name: "--root",
+      aliases: [],
+      summary:
+        "Repository whose .fallow cache size to check (defaults to this repository).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 4096,
+        choices: null,
+        pattern: null,
+      },
+    },
+  ],
+} as const;
 
 type DoctorAgent = (typeof DOCTOR_AGENTS)[number];
 
@@ -91,4 +145,44 @@ export function inspectTurborepoSkill(
         installCommand: entry.installCommand,
       })),
   };
+}
+
+const agentSessionMarkers = [
+  "CLAUDECODE",
+  "AI_AGENT",
+  "CODEX_SANDBOX",
+  "CODEX_THREAD_ID",
+  "GEMINI_CLI",
+  "CURSOR_AGENT",
+  "COPILOT_CLI",
+] as const;
+
+const agentEnvRepair = "export AGENT=1 NO_COLOR=1 in this agent's environment";
+
+type AgentEnvWarning = {
+  readonly check: "agent-env";
+  readonly agentMarkers: readonly string[];
+  readonly missing: readonly string[];
+  readonly repair: string;
+};
+
+export function agentEnvWarning(
+  environment: Readonly<Record<string, string | undefined>>,
+): AgentEnvWarning | null {
+  const agentMarkers = agentSessionMarkers.filter((name) => {
+    const value = environment[name];
+    return value !== undefined && value !== "";
+  });
+  if (agentMarkers.length === 0) return null;
+  const missing = (["AGENT", "NO_COLOR"] as const).filter(
+    (name) => environment[name] !== "1",
+  );
+  return missing.length === 0
+    ? null
+    : { check: "agent-env", agentMarkers, missing, repair: agentEnvRepair };
+}
+
+export function agentEnvWords(warning: AgentEnvWarning | null): string {
+  if (warning === null) return "";
+  return ` Warning [agent-env]: this agent session (${warning.agentMarkers.join(", ")}) is missing ${warning.missing.map((name) => `${name}=1`).join(" and ")}. Repair: ${warning.repair}.`;
 }

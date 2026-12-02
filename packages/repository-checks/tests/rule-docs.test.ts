@@ -22,6 +22,7 @@ const expectedCustomRules = [
   "no-unknown-type-aliases",
   "no-widen-then-assert",
   "require-to-throw-message",
+  "scripts-are-glue",
   "tests-no-sleep",
   "tests-use-test-folder",
 ];

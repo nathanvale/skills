@@ -1,10 +1,6 @@
 import type { CauseTable, commonCauses } from "agent-cli-kernel";
-import {
-  command,
-  commonCauses as sharedCauses,
-  contractFor,
-  station,
-} from "agent-cli-kernel";
+import { command, contractFor, station } from "agent-cli-kernel";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { helloWorldCauses, helloWorldCommand } from "@repo/hello-world";
 import {
   discoverSkills,
@@ -15,12 +11,33 @@ import {
   FLOATING_SKILL_REPAIR,
   inspectUserSkillFolders,
 } from "./floating-skill/floating-skill.ts";
-import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
+import {
+  agentEnvWarning,
+  agentEnvWords,
+  doctorInput,
+  inspectTurborepoSkill,
+} from "./doctor/doctor.ts";
 import { inspectFallowCache } from "./doctor/fallow-cache.ts";
 import { bunRunner, inspectDependencyAdvisories } from "./doctor/bun-audit.ts";
+import { bundlesCheckCommand } from "./bundles/check.ts";
+import { changesetsGateCommand } from "./changesets/gate.ts";
+import { recordedSizeCheckCommand } from "./recorded-size/check.ts";
+import type { PathParser } from "./shared/programs.ts";
+import { lateBoundPathParser } from "./shared/programs.ts";
+import { repositoryCauses } from "./shared/repository-causes.ts";
+import { skillsState, skillsStateHome } from "./shared/state.ts";
+import { tasksRunCommand } from "./tasks/run.ts";
+import { pendingCommand } from "./pending/pending.ts";
+import { pruneCommand } from "./prune/prune.ts";
+import { stopGateCommand } from "./stop-gate/stop-gate.ts";
+import { agentsCheckCommand } from "./agents/check.ts";
+import { agentsSyncCommand } from "./agents/sync.ts";
+import { setupCommand } from "./setup/setup.ts";
+import { flakyTestsCommand } from "./flaky-tests/flaky.ts";
+import { flakyTestsRecordCommand } from "./flaky-tests/record.ts";
 
 const causes = {
-  ...sharedCauses,
+  ...repositoryCauses,
   ...helloWorldCauses,
   DOMAIN_SKILLS_INVALID: {
     outcome: "refused",
@@ -319,162 +336,142 @@ const floatingSkillList = command({
   },
 });
 
-const doctorInput = {
-  ...noInput,
-  options: [
-    {
-      name: "--home",
-      aliases: [],
-      summary:
-        "Home directory whose agent installs to check (defaults to the current user's home directory).",
-      required: false,
-      repeatable: false,
-      value: {
-        kind: "string",
-        minLength: 1,
-        maxLength: 4096,
-        choices: null,
-        pattern: null,
-      },
-    },
-    {
-      name: "--agent",
-      aliases: [],
-      summary: "Check one agent only (default: every supported agent).",
-      required: false,
-      repeatable: false,
-      value: {
-        kind: "string",
-        minLength: 1,
-        maxLength: 64,
-        choices: DOCTOR_AGENTS,
-        pattern: null,
-      },
-    },
-    {
-      name: "--root",
-      aliases: [],
-      summary:
-        "Repository whose .fallow cache size to check (defaults to this repository).",
-      required: false,
-      repeatable: false,
-      value: {
-        kind: "string",
-        minLength: 1,
-        maxLength: 4096,
-        choices: null,
-        pattern: null,
-      },
-    },
-  ],
-} as const;
-
 const slowLintRoute =
   "Lint is slow? Run TIMING=1 bunx eslint . (or --stats -f json) and time rules one at a time: the first type-aware rule always looks slowest.";
 
 const turborepoSkillRepair =
   "run the commands the message names for that agent, then run bun run doctor again.";
 
-const doctor = command({
-  identity: "skills.doctor",
-  route: ["doctor"],
-  summary:
-    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), warn about high or critical dependency advisories, and warn when the .fallow cache is large.",
-  input: doctorInput,
-  capabilities: { programs: true },
-  stations: [
-    station(causes, {
-      ...stationWords,
-      commandIdentity: "skills.doctor",
-      causeCode: succeeded,
-      trigger:
-        "Every checked agent has a readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
-      guidance: { next: { kind: "done" } },
-      repairAction: null,
-      independentObservable:
-        "Each checked agent's install record names a folder holding skills/turborepo/SKILL.md.",
-    }),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: "skills.doctor",
-      causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
-      trigger:
-        "A checked agent has no readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
-      guidance: {
-        next: {
-          kind: "instruction",
-          text: "Add the nathanvale-vendored marketplace and install the vendored plugin with the commands in the message, then run bun run doctor again.",
+type Environment = Readonly<Record<string, string | undefined>>;
+
+const doctor = (environment: Environment, parsePath: PathParser) =>
+  command({
+    identity: "skills.doctor",
+    route: ["doctor"],
+    summary:
+      "Check that each supported agent has the vendored turborepo skill installed (Claude Code first), warn about high or critical dependency advisories, and warn when the .fallow cache is large.",
+    input: doctorInput,
+    capabilities: { programs: true },
+    stations: [
+      station(causes, {
+        ...stationWords,
+        commandIdentity: "skills.doctor",
+        causeCode: succeeded,
+        trigger:
+          "Every checked agent has a readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
+        guidance: { next: { kind: "done" } },
+        repairAction: null,
+        independentObservable:
+          "Each checked agent's install record names a folder holding skills/turborepo/SKILL.md.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: "skills.doctor",
+        causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
+        trigger:
+          "A checked agent has no readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Add the nathanvale-vendored marketplace and install the vendored plugin with the commands in the message, then run bun run doctor again.",
+          },
         },
-      },
-      repairAction: `Add the nathanvale-vendored marketplace (nathanvale/skills-vendored) and install nathanvale-skills-vendored for each named agent: ${turborepoSkillRepair}`,
-      independentObservable:
-        "At least one checked agent's install record names no readable skills/turborepo/SKILL.md.",
-    }),
-  ],
-  run: async (input, context) => {
-    const report = inspectTurborepoSkill(input["--home"], input["--agent"]);
-    const dependencyAdvisories = await inspectDependencyAdvisories(
-      bunRunner(
-        context.programs,
-        skillsContract.boundary.path(process.execPath),
-      ),
-      repositoryRoot(),
-    );
-    const fallowCache = inspectFallowCache(input["--root"]);
-    const withWarnings = (message: string) =>
-      [
-        message,
-        ...dependencyAdvisories.findings.map((finding) => finding.message),
-        ...(fallowCache.warning === null ? [] : [fallowCache.warning]),
-      ].join("; ");
-    const missing = report.findings.filter(
-      (finding) => finding.skillFile === null,
-    );
-    if (missing.length > 0)
+        repairAction: `Add the nathanvale-vendored marketplace (nathanvale/skills-vendored) and install nathanvale-skills-vendored for each named agent: ${turborepoSkillRepair}`,
+        independentObservable:
+          "At least one checked agent's install record names no readable skills/turborepo/SKILL.md.",
+      }),
+    ],
+    run: async (input, context) => {
+      const report = inspectTurborepoSkill(input["--home"], input["--agent"]);
+      const warning = agentEnvWarning(environment);
+      const dependencyAdvisories = await inspectDependencyAdvisories(
+        bunRunner(context.programs, parsePath(process.execPath)),
+        repositoryRoot(),
+      );
+      const fallowCache = inspectFallowCache(input["--root"]);
+      const withAdvisories = (message: string) =>
+        [
+          message,
+          ...dependencyAdvisories.findings.map((finding) => finding.message),
+          ...(fallowCache.warning === null ? [] : [fallowCache.warning]),
+        ].join("; ");
+      const missing = report.findings.filter(
+        (finding) => finding.skillFile === null,
+      );
+      if (missing.length > 0)
+        return context.result(
+          {
+            commandIdentity: "skills.doctor",
+            causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
+          },
+          {
+            message: `${withAdvisories(
+              missing
+                .map(
+                  (finding) =>
+                    `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
+                )
+                .join("; "),
+            )}${agentEnvWords(warning)}`,
+            data: null,
+            effects: noEffects,
+          },
+        );
       return context.result(
+        { commandIdentity: "skills.doctor", causeCode: succeeded },
         {
-          commandIdentity: "skills.doctor",
-          causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
-        },
-        {
-          message: withWarnings(
-            missing
-              .map(
-                (finding) =>
-                  `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
-              )
-              .join("; "),
-          ),
-          data: null,
+          message: `${withAdvisories(
+            `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}. ${slowLintRoute}`,
+          )}${agentEnvWords(warning)}`,
+          data: {
+            ...report,
+            dependencyAdvisories,
+            fallowCache,
+            warnings: warning === null ? [] : [warning],
+          },
           effects: noEffects,
         },
       );
-    return context.result(
-      { commandIdentity: "skills.doctor", causeCode: succeeded },
-      {
-        message: withWarnings(
-          `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}. ${slowLintRoute}`,
-        ),
-        data: { ...report, dependencyAdvisories, fallowCache },
-        effects: noEffects,
-      },
-    );
-  },
-});
+    },
+  });
 
-export const commands = [
-  status,
-  list,
-  validate,
-  floatingSkillCheck,
-  floatingSkillList,
-  doctor,
-  helloWorldCommand,
-] as const;
-
-export const skillsContract = contractFor({
-  cli: "skills",
-  causes,
-  commands,
-  installedAddons: ["programs"],
-});
+export function skillsContract(environment: Environment = process.env) {
+  const pathBoundary = lateBoundPathParser();
+  const home = skillsStateHome(environment);
+  const state = skillsState(home);
+  const contract = contractFor({
+    cli: "skills",
+    causes,
+    commands: [
+      status,
+      list,
+      validate,
+      floatingSkillCheck,
+      floatingSkillList,
+      doctor(environment, pathBoundary.parse),
+      setupCommand(pathBoundary.parse, environment),
+      helloWorldCommand,
+      bundlesCheckCommand(pathBoundary.parse),
+      changesetsGateCommand(pathBoundary.parse),
+      recordedSizeCheckCommand(pathBoundary.parse),
+      tasksRunCommand(pathBoundary.parse),
+      pruneCommand(state, pathBoundary.parse),
+      stopGateCommand(state, home, pathBoundary.parse),
+      agentsCheckCommand,
+      agentsSyncCommand(state, pathBoundary.parse),
+      flakyTestsCommand(pathBoundary.parse),
+      flakyTestsRecordCommand(state, pathBoundary.parse),
+      pendingCommand(state, home),
+    ],
+    state: state.descriptor,
+    installedAddons: ["programs", "state"],
+  });
+  pathBoundary.bind(contract.boundary.path);
+  return {
+    contract,
+    setup: {
+      addons: { programs: programsAddon() },
+      emergencyRecord: state.emergencyRecord,
+    },
+  };
+}

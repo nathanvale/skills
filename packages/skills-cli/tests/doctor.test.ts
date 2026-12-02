@@ -2,51 +2,28 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
+import {
+  installTurborepoSkill,
+  recordInstall,
+  sessionFreeEnv,
+} from "./support/doctor-home.ts";
+import { envelopeOf, runSkills } from "./support/skills-process.ts";
 
 setDefaultTimeout(30_000);
 
-const cli = join(import.meta.dir, "../src/cli.ts");
 const claudeInstallCommand =
   "claude plugin marketplace add nathanvale/skills-vendored && claude plugin install nathanvale-skills-vendored@nathanvale-vendored";
 
-function runDoctor(home: string, root: string = home) {
-  const ran = Bun.spawnSync(
-    [
-      process.execPath,
-      "run",
-      cli,
-      "doctor",
-      "--home",
-      home,
-      "--root",
-      root,
-      "--json",
-    ],
-    {
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 20_000,
-      env: { ...process.env, BUN_CONFIG_REGISTRY: "http://127.0.0.1:9" },
-    },
+function runDoctor(
+  home: string,
+  extra: Readonly<Record<string, string>> = {},
+  root: string = home,
+) {
+  const ran = runSkills(
+    ["doctor", "--home", home, "--root", root, "--json"],
+    sessionFreeEnv({ BUN_CONFIG_REGISTRY: "http://127.0.0.1:9", ...extra }),
   );
-  const body: unknown = JSON.parse(ran.stdout.toString());
-  return { exitCode: ran.exitCode, body };
-}
-
-function recordInstall(home: string, installPath: string): void {
-  const plugins = join(home, ".claude", "plugins");
-  mkdirSync(plugins, { recursive: true });
-  writeFileSync(
-    join(plugins, "installed_plugins.json"),
-    JSON.stringify({
-      version: 2,
-      plugins: {
-        "nathanvale-skills-vendored@nathanvale-vendored": [
-          { scope: "user", installPath, version: "synthetic" },
-        ],
-      },
-    }),
-  );
+  return { exitCode: ran.exitCode, body: envelopeOf(ran) };
 }
 
 function withHome(run: (home: string) => void): void {
@@ -108,15 +85,92 @@ test("doctor refuses when the install record names a folder without the turborep
   });
 });
 
-function installTurborepoSkill(home: string): void {
-  const installPath = join(home, "plugin-cache", "vendored");
-  mkdirSync(join(installPath, "skills", "turborepo"), { recursive: true });
-  writeFileSync(
-    join(installPath, "skills", "turborepo", "SKILL.md"),
-    "---\nname: turborepo\n---\n",
-  );
-  recordInstall(home, installPath);
-}
+test.each([
+  [
+    "CLAUDECODE=1 without AGENT or NO_COLOR",
+    { CLAUDECODE: "1" },
+    ["AGENT", "NO_COLOR"],
+  ],
+  [
+    "CODEX_THREAD_ID with AGENT=1 only",
+    { CODEX_THREAD_ID: "t", AGENT: "1" },
+    ["NO_COLOR"],
+  ],
+  [
+    "GEMINI_CLI with NO_COLOR=1 only",
+    { GEMINI_CLI: "1", NO_COLOR: "1" },
+    ["AGENT"],
+  ],
+  [
+    "COPILOT_CLI with AGENT=0",
+    { COPILOT_CLI: "1", AGENT: "0", NO_COLOR: "1" },
+    ["AGENT"],
+  ],
+] as const)(
+  "inside an agent session (%s) the doctor still succeeds and warns, in message and data, with the agent-env repair",
+  (_name, session, missing) => {
+    withHome((home) => {
+      installTurborepoSkill(home);
+      const ran = runDoctor(home, session);
+      expect(ran).toMatchObject({
+        exitCode: 0,
+        body: {
+          result: {
+            causeCode: "SUCCESS_UNCHANGED",
+            data: {
+              warnings: [
+                {
+                  check: "agent-env",
+                  missing,
+                  repair:
+                    "export AGENT=1 NO_COLOR=1 in this agent's environment",
+                },
+              ],
+            },
+          },
+        },
+      });
+      expect(Reflect.get(Object(ran.body), "message")).toContain(
+        "Warning [agent-env]",
+      );
+    });
+  },
+);
+
+test.each([
+  [
+    "inside an agent session with AGENT=1 NO_COLOR=1",
+    { AI_AGENT: "x", AGENT: "1", NO_COLOR: "1" },
+  ],
+  ["outside any agent session", {}],
+] as const)("the doctor is silent about agent-env %s", (_name, session) => {
+  withHome((home) => {
+    installTurborepoSkill(home);
+    const ran = runDoctor(home, session);
+    expect(ran).toMatchObject({
+      exitCode: 0,
+      body: { result: { data: { warnings: [] } } },
+    });
+    expect(Reflect.get(Object(ran.body), "message")).toStartWith(
+      "The turborepo skill is installed for claude-code.",
+    );
+    expect(Reflect.get(Object(ran.body), "message")).not.toContain("agent-env");
+  });
+});
+
+test("a doctor refusal inside an agent session also carries the agent-env warning", () => {
+  withHome((home) => {
+    const ran = runDoctor(home, { CLAUDECODE: "1" });
+    const message = String(Reflect.get(Object(ran.body), "message"));
+    expect(ran.exitCode).toBe(3);
+    expect(message).toStartWith(
+      `[turborepo-skill] claude-code has no turborepo skill under ${home}. Repair: ${claudeInstallCommand}`,
+    );
+    expect(message).toEndWith(
+      " Warning [agent-env]: this agent session (CLAUDECODE) is missing AGENT=1 and NO_COLOR=1. Repair: export AGENT=1 NO_COLOR=1 in this agent's environment.",
+    );
+  });
+});
 
 function messageOf(body: unknown): string {
   if (typeof body !== "object" || body === null) return "";
@@ -160,7 +214,7 @@ test("doctor names a quoted --root in the prune command when the inspected root 
     plantFallowCache(root, 600 * 1024 * 1024);
     const quotedRoot = `'${home}/other repo'\\''s root'`;
     const warning = `[fallow-cache] ${root}/.fallow holds 600 MB, above 512 MB. Repair: bunx fallow audit-cache prune --root ${quotedRoot}`;
-    const ran = runDoctor(home, root);
+    const ran = runDoctor(home, {}, root);
     expect(ran).toMatchObject({
       exitCode: 0,
       body: { result: { data: { fallowCache: { warning } } } },

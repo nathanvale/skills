@@ -10,7 +10,6 @@
       "devDependencies": {
         "@biomejs/biome": "2.6.7",
         "@changesets/cli": "3.0.3",
-        "@changesets/read": "1.0.1",
         "@eslint/js": "10.0.1",
         "@types/bun": "1.4.4",
         "@typescript/native": "npm:typescript@7.1.0-beta",
@@ -35,6 +34,13 @@
         "@repo/test-support": "workspace:*",
       },
     },
+    "packages/agent-evals": {
+      "name": "@repo/agent-evals",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@repo/test-support": "workspace:*",
+      },
+    },
     "packages/bundler": {
       "name": "@repo/bundler",
       "version": "0.0.0",
@@ -42,11 +48,16 @@
         "bundle": "./bin/bundle",
       },
     },
+    "packages/known-flaky": {
+      "name": "@repo/known-flaky",
+      "version": "0.0.0",
+    },
     "packages/repository-checks": {
       "name": "@repo/repository-checks",
       "version": "0.0.0",
       "devDependencies": {
         "@changesets/read": "1.0.1",
+        "@repo/known-flaky": "workspace:*",
         "@repo/test-support": "workspace:*",
         "eslint": "10.15.0",
       },
@@ -59,6 +70,7 @@
       },
       "dependencies": {
         "@repo/hello-world": "workspace:*",
+        "@repo/known-flaky": "workspace:*",
         "agent-cli-kernel": "catalog:",
       },
       "devDependencies": {
@@ -70,6 +82,9 @@
       "version": "0.0.0",
       "bin": {
         "test-run": "./bin/test-run",
+      },
+      "dependencies": {
+        "@repo/known-flaky": "workspace:*",
       },
     },
     "skills/engineering/hello-world": {
@@ -244,6 +259,8 @@
 
     "@pnpm/deps.graph-sequencer": ["@pnpm/deps.graph-sequencer@1100.0.1", "", {}, "sha512-pOr5+q1fLYKwFN3LAJuGZEnfXDcQ73zqgDHMtGy+K+uIoUqyY+6MeDCWFwfu+4EFuq76I5EPFofoNAI+Bmmq4A=="],
 
+    "@repo/agent-evals": ["@repo/agent-evals@workspace:packages/agent-evals"],
+
     "@repo/bundler": ["@repo/bundler@workspace:packages/bundler"],
 
     "@repo/coordinator-reground": ["@repo/coordinator-reground@workspace:hooks/coordinator/reground"],
@@ -253,6 +270,8 @@
     "@repo/google-contacts": ["@repo/google-contacts@workspace:skills/in-progress/google-contacts"],
 
     "@repo/hello-world": ["@repo/hello-world@workspace:skills/engineering/hello-world"],
+
+    "@repo/known-flaky": ["@repo/known-flaky@workspace:packages/known-flaky"],
 
     "@repo/repository-checks": ["@repo/repository-checks@workspace:packages/repository-checks"],
 

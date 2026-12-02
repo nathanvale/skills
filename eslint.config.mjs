@@ -82,7 +82,10 @@ export default tseslint.config(
   {
     files: [
       "scripts/**/*.ts",
+      "packages/agent-evals/src/**/*.ts",
+      "packages/agent-evals/tests/**/*.ts",
       "packages/bundler/src/**/*.ts",
+      "packages/known-flaky/src/**/*.ts",
       "packages/test-support/src/**/*.ts",
       "packages/test-support/tests/**/*.ts",
     ],
@@ -122,6 +125,11 @@ export default tseslint.config(
   {
     files: ["hooks/coordinator/reground/src/main.ts"],
     rules: { "repository/no-domain-output": "off" },
+  },
+  {
+    files: ["scripts/**/*.{ts,mts,cts,js,mjs,cjs}"],
+    plugins: { repository },
+    rules: { "repository/scripts-are-glue": "error" },
   },
   {
     files: ["packages/skills-cli/src/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"],

@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+if git diff --cached --name-only | grep -Eq '(^|/)(package|turbo)\.json$'; then
+  bun packages/skills-cli/src/cli.ts agents sync --stage
+fi
+
 bin=node_modules/.bin
 for tool in biome eslint fallow; do
   if [ ! -x "$bin/$tool" ]; then
