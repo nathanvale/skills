@@ -45,7 +45,7 @@ Rule `floating-skill`. A `SKILL.md` file (or symlink to one) sitting in a user-l
 _Avoid_: Loose skill, unmanaged skill
 
 **Dependency advisory**:
-Doctor finding `dependency-advisory`. A high or critical advisory that `bun audit --json` reports for an installed package, named with the direct dependency that brings it in: the first package, walking up `bun why <package>`, that the root package or a workspace package declares. The finding is advisory: it never changes the doctor's exit code or cause. Moderate and low advisories are ignored.
+Doctor finding `dependency-advisory`. A high or critical advisory that `bun audit --json` reports for an installed package, named with every direct dependency that brings it in: each package, walking up `bun why <package>` past peer edges, that the root package or a workspace package declares. The finding is advisory: it never changes the doctor's exit code or cause. Moderate and low advisories are ignored.
 _Avoid_: Vulnerability warning, audit failure
 
 **taxonomy-design**:
