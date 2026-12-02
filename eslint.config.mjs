@@ -17,14 +17,18 @@ const noLooseSourceWithSubjects = {
     schema: [],
     messages: {
       looseSource:
-        "Source file {{name}} sits loose in src/ alongside subject folders. Repair: move it into a subject folder (src/<subject>/) or src/shared/; only src/cli.ts and src/commands.ts stay at src/ root once subject folders exist.",
+        "Source file {{name}} sits loose in packages/skills-cli/src/ alongside subject folders. Repair: move it into a subject folder (src/<subject>/) or src/shared/; only cli.ts and commands.ts stay at the src/ root once subject folders exist.",
     },
   },
   create(context) {
     const file = context.filename;
     if (file === "<input>" || file === "<text>") return {};
     const folder = dirname(file);
-    if (resolve(folder) !== resolve(import.meta.dirname, "src")) return {};
+    if (
+      resolve(folder) !==
+      resolve(import.meta.dirname, "packages/skills-cli/src")
+    )
+      return {};
     const name = basename(file);
     if (entrySourceFiles.has(name)) return {};
     const hasSubjectFolder = readdirSync(folder, { withFileTypes: true }).some(
@@ -68,8 +72,8 @@ export default tseslint.config(
   { linterOptions: { noInlineConfig: true } },
   ...kernelLint({
     rootDir: import.meta.dirname,
-    srcDir: "src",
-    testDirs: ["tests"],
+    srcDir: "packages/skills-cli/src",
+    testDirs: ["packages/skills-cli/tests", "packages/repository-checks/tests"],
     addons: [],
     plugin: repository,
   }),
@@ -80,11 +84,33 @@ export default tseslint.config(
     addons: [],
     plugin: repository,
   }),
+  ...kernelLint({
+    rootDir: import.meta.dirname,
+    srcDir: "skills/in-progress/google-contacts/src",
+    testDirs: ["skills/in-progress/google-contacts/tests"],
+    addons: [],
+    plugin: repository,
+  }),
+  ...kernelLint({
+    rootDir: import.meta.dirname,
+    srcDir: "skills/productivity/cv-tailor/src",
+    testDirs: ["skills/productivity/cv-tailor/tests"],
+    addons: [],
+    plugin: repository,
+  }),
+  ...kernelLint({
+    rootDir: import.meta.dirname,
+    srcDir: "hooks/coordinator/reground/src",
+    testDirs: ["hooks/coordinator/reground/tests"],
+    addons: [],
+    plugin: repository,
+  }),
   {
     files: [
       "scripts/**/*.ts",
-      "packages/*/src/**/*.ts",
-      "packages/*/tests/**/*.ts",
+      "packages/bundler/src/**/*.ts",
+      "packages/test-support/src/**/*.ts",
+      "packages/test-support/tests/**/*.ts",
     ],
     extends: [
       js.configs.recommended,
@@ -120,18 +146,18 @@ export default tseslint.config(
     rules: { "repository/no-comments": "error" },
   },
   {
-    files: ["src/compaction-reground/compaction-reground.ts"],
+    files: ["hooks/coordinator/reground/src/main.ts"],
     rules: { "repository/no-domain-output": "off" },
   },
   {
-    files: ["src/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"],
+    files: ["packages/skills-cli/src/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"],
     plugins: { repository },
     rules: {
       "repository/no-loose-source-with-subjects": "error",
     },
   },
   {
-    files: ["tests/**/*.{ts,mts,cts}", "**/*.test.{ts,mts,cts}"],
+    files: ["**/tests/**/*.{ts,mts,cts}", "**/*.test.{ts,mts,cts}"],
     plugins: { repository },
     rules: {
       "repository/no-locale-compare": "error",

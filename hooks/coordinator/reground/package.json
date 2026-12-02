@@ -1,0 +1,17 @@
+{
+  "name": "@repo/coordinator-reground",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bundle src/main.ts dist/reground.mjs",
+    "test": "test-run tests"
+  },
+  "dependencies": {
+    "agent-cli-kernel": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/bundler": "workspace:*",
+    "@repo/test-support": "workspace:*"
+  }
+}

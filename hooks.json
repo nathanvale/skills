@@ -3,7 +3,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "/bin/sh ./hooks/coordinator/compaction-reground.sh --antigravity",
+        "command": "/bin/sh ./hooks/coordinator/reground/reground.sh --antigravity",
         "timeout": 5
       }
     ]

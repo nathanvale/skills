@@ -5,16 +5,14 @@
     "": {
       "name": "kernel-trial",
       "dependencies": {
-        "@repo/hello-world": "workspace:*",
         "agent-cli-kernel": "catalog:",
-        "libphonenumber-js": "catalog:",
       },
       "devDependencies": {
         "@biomejs/biome": "2.6.7",
         "@changesets/cli": "3.0.3",
         "@changesets/read": "1.0.1",
         "@eslint/js": "10.0.1",
-        "@repo/bundler": "workspace:*",
+        "@repo/skills-cli": "workspace:*",
         "@repo/test-support": "workspace:*",
         "@types/bun": "1.4.4",
         "@typescript/native": "npm:typescript@7.1.0-beta",
@@ -26,11 +24,44 @@
         "typescript-eslint": "8.73.0",
       },
     },
+    "hooks/coordinator/reground": {
+      "name": "@repo/coordinator-reground",
+      "version": "0.0.0",
+      "dependencies": {
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
     "packages/bundler": {
       "name": "@repo/bundler",
       "version": "0.0.0",
       "bin": {
         "bundle": "./bin/bundle",
+      },
+    },
+    "packages/repository-checks": {
+      "name": "@repo/repository-checks",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@changesets/read": "1.0.1",
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "packages/skills-cli": {
+      "name": "@repo/skills-cli",
+      "version": "0.0.0",
+      "bin": {
+        "skills": "./bin/skills",
+      },
+      "dependencies": {
+        "@repo/hello-world": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/test-support": "workspace:*",
       },
     },
     "packages/test-support": {
@@ -42,6 +73,36 @@
     },
     "skills/engineering/hello-world": {
       "name": "@repo/hello-world",
+      "version": "0.0.0",
+      "dependencies": {
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "skills/engineering/test-design": {
+      "name": "@repo/test-design",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "skills/in-progress/google-contacts": {
+      "name": "@repo/google-contacts",
+      "version": "0.0.0",
+      "dependencies": {
+        "agent-cli-kernel": "catalog:",
+        "libphonenumber-js": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "skills/productivity/cv-tailor": {
+      "name": "@repo/cv-tailor",
       "version": "0.0.0",
       "dependencies": {
         "agent-cli-kernel": "catalog:",
@@ -184,7 +245,19 @@
 
     "@repo/bundler": ["@repo/bundler@workspace:packages/bundler"],
 
+    "@repo/coordinator-reground": ["@repo/coordinator-reground@workspace:hooks/coordinator/reground"],
+
+    "@repo/cv-tailor": ["@repo/cv-tailor@workspace:skills/productivity/cv-tailor"],
+
+    "@repo/google-contacts": ["@repo/google-contacts@workspace:skills/in-progress/google-contacts"],
+
     "@repo/hello-world": ["@repo/hello-world@workspace:skills/engineering/hello-world"],
+
+    "@repo/repository-checks": ["@repo/repository-checks@workspace:packages/repository-checks"],
+
+    "@repo/skills-cli": ["@repo/skills-cli@workspace:packages/skills-cli"],
+
+    "@repo/test-design": ["@repo/test-design@workspace:skills/engineering/test-design"],
 
     "@repo/test-support": ["@repo/test-support@workspace:packages/test-support"],
 
