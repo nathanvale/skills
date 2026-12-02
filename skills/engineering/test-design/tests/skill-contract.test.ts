@@ -53,12 +53,12 @@ function parseSkill(path: string): {
   );
   if (!match?.groups) throw new Error(`SKILL.md frontmatter missing: ${path}`);
   return {
-    frontmatterSource: match.groups.frontmatter,
-    frontmatter: Bun.YAML.parse(match.groups.frontmatter) as Record<
+    frontmatterSource: match.groups.frontmatter ?? "",
+    frontmatter: Bun.YAML.parse(match.groups.frontmatter ?? "") as Record<
       string,
       unknown
     >,
-    body: match.groups.body,
+    body: match.groups.body ?? "",
   };
 }
 
@@ -114,9 +114,9 @@ function assertFactorPairs(scenarios: TestDesignScenario[]): void {
     ["operation", operations],
     ["seam", seams],
   ];
-  for (let left = 0; left < factors.length; left += 1) {
-    for (let right = left + 1; right < factors.length; right += 1) {
-      assertFactorPair(scenarios, factors[left], factors[right]);
+  for (const [leftIndex, leftFactor] of factors.entries()) {
+    for (const rightFactor of factors.slice(leftIndex + 1)) {
+      assertFactorPair(scenarios, leftFactor, rightFactor);
     }
   }
 }
@@ -246,7 +246,7 @@ describe("agent-native testing skill contract", () => {
     expect(library).toContain("(influences.md)");
     const sourceLinks = [
       ...influences.matchAll(/\]\((https:\/\/[^)]+)\)/gu),
-    ].map((match) => match[1]);
+    ].map((match) => match[1] ?? "");
     expect(sourceLinks.length).toBeGreaterThanOrEqual(20);
     for (const sourceLink of sourceLinks) {
       expect(() => new URL(sourceLink)).not.toThrow();
