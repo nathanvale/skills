@@ -48,6 +48,7 @@
       "devDependencies": {
         "@changesets/read": "1.0.1",
         "@repo/test-support": "workspace:*",
+        "eslint": "10.15.0",
       },
     },
     "packages/skills-cli": {

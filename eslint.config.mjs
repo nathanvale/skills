@@ -8,6 +8,19 @@ import platformRules from "./config/platform-rules.mjs";
 import repositoryRules from "./config/repository-rules.mjs";
 import templateRules from "./config/template-rules.mjs";
 
+const bunBuiltInReaders = [
+  "yaml",
+  "js-yaml",
+  "smol-toml",
+  "@iarna/toml",
+  "toml",
+  "jsonc-parser",
+  "json5",
+  "strip-json-comments",
+];
+const bunBuiltInReaderMessage =
+  "Use Bun's built-in reader: Bun.YAML, Bun.TOML or Bun.JSONC.";
+
 const repository = {
   rules: {
     ...templateRules.rules,
@@ -146,6 +159,27 @@ export default tseslint.config(
       "anti-slop/no-unknown-type-aliases": "error",
       "anti-slop/no-module-mocking": "error",
       "anti-slop/no-reduce-accumulator-copy": "error",
+    },
+  },
+  {
+    files: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"],
+    plugins: { "@typescript-eslint": tseslint.plugin },
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: bunBuiltInReaders.map((name) => ({
+            name,
+            message: bunBuiltInReaderMessage,
+          })),
+          patterns: [
+            {
+              group: bunBuiltInReaders.map((name) => `${name}/*`),
+              message: bunBuiltInReaderMessage,
+            },
+          ],
+        },
+      ],
     },
   },
   {

@@ -17,6 +17,7 @@ Lint output: `bun run lint` prints one line per finding (`path:line rule message
 Apply safe lint fixes: `bunx eslint . --fix --fix-type layout,suggestion` (never `problem` fixes); preview with `--fix-dry-run -f json`
 Lint is slow: `TIMING=1 bunx eslint .` (or `--stats -f json`); the first type-aware rule always looks slowest, so time rules one at a time; never part of a normal run
 Lint suppressions live only in `recorded-hits/eslint-suppressions.json` (inline config is off): add with `--suppress-rule <id>` when a new rule lands, shrink with `--prune-suppressions`; CI refuses a raised count
+Read YAML, TOML and JSONC with `Bun.YAML`, `Bun.TOML` or `Bun.JSONC`; lint refuses `yaml`, `js-yaml`, `smol-toml`, `@iarna/toml`, `toml`, `jsonc-parser`, `json5` and `strip-json-comments`
 No ESLint cache: type-aware rules read other files, so a cached pass can be stale; Turborepo's hash is the only skip
 Markdown: `bun run lint:md`; fix with `bun run lint:md:fix` (rumdl replaces an em or en dash with a hyphen; a code fence with no language stays yours to name)
 Format: `bun run format:check` is the gate; `bun run format:changed` formats what differs from `main` in an agent loop; the commit hook formats staged files
