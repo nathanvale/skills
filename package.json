@@ -43,8 +43,8 @@
     "themes": []
   },
   "scripts": {
-    "start": "skills",
-    "doctor": "skills doctor",
+    "start": "bun packages/skills-cli/src/cli.ts",
+    "doctor": "bun packages/skills-cli/src/cli.ts doctor",
     "regenerate": "turbo run build",
     "check": "bun run check:static && bun run tasks build test",
     "check:static": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow",
@@ -75,9 +75,7 @@
     "@eslint/js": "10.0.1",
     "typescript-eslint": "8.73.0",
     "fallow-type-aware": "3.43.2",
-    "turbo": "2.11.13",
-    "@repo/test-support": "workspace:*",
-    "@repo/skills-cli": "workspace:*"
+    "turbo": "2.11.13"
   },
   "overrides": {
     "@typescript/old@npm:typescript@^6": "npm:typescript@6.0.2"

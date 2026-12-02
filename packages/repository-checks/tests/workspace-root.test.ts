@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repositoryRoot } from "@repo/test-support";
 
@@ -90,4 +90,36 @@ test("a turbo.json task with a missing or empty description is refused", () => {
       },
     }),
   ).toEqual(["lint", "test"]);
+});
+
+test("the bundled Turborepo docs, the pinned binary and the AGENTS.md pointer are all reachable offline", () => {
+  const docsHelp = Bun.spawnSync(
+    [join(root, "node_modules", ".bin", "turbo"), "docs", "--help"],
+    { cwd: root, stdout: "pipe", stderr: "pipe", timeout: 20_000 },
+  );
+  const turboVersion = Bun.spawnSync(
+    [join(root, "node_modules", ".bin", "turbo"), "--version"],
+    { cwd: root, stdout: "pipe", stderr: "pipe", timeout: 20_000 },
+  );
+  const pointers = readFileSync(join(root, "AGENTS.md"), "utf8")
+    .split("\n")
+    .filter(
+      (line) =>
+        line.includes("turborepo") &&
+        line.includes("node_modules/turbo/docs/README.md") &&
+        line.includes("turbo docs"),
+    );
+  expect({
+    bundledDocs: existsSync(
+      join(root, "node_modules", "turbo", "docs", "README.md"),
+    ),
+    docsHelpExit: docsHelp.exitCode,
+    installedTurbo: turboVersion.stdout.toString().trim(),
+    agentsPointers: pointers.length,
+  }).toEqual({
+    bundledDocs: true,
+    docsHelpExit: 0,
+    installedTurbo: pinnedTurbo,
+    agentsPointers: 1,
+  });
 });

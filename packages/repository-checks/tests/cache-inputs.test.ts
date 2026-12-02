@@ -14,6 +14,7 @@ import {
   cvTailor,
   everyCommandTask,
   googleContacts,
+  helloWorld,
   reground,
   repositoryChecksTest,
   skillsCliTest,
@@ -43,25 +44,67 @@ const globalInputs: readonly InputRow[] = [
   { input: "globalEnv NODE_ENV", change: { env: { NODE_ENV: "production" } } },
 ].map((row) => ({ ...row, invalidates: everyCommandTask }));
 
-const rootDependencyInputs: readonly InputRow[] = [
-  "packages/bundler/src/bundle.ts",
-  "packages/test-support/src/repository-root.ts",
-  "packages/test-support/tests/support/test-folder.ts",
-  "packages/skills-cli/src/cli.ts",
-  "packages/skills-cli/tests/cli.test.ts",
-  "skills/engineering/hello-world/src/main.ts",
-  "skills/engineering/hello-world/tests/hello-world.test.ts",
-].map((file) => ({
-  input: `${file} (in a package the root workspace depends on)`,
-  change: { file },
-  invalidates: everyCommandTask,
-}));
+const bundledPackageTasks: readonly string[] = [
+  reground.build,
+  reground.test,
+  cvTailor.build,
+  cvTailor.test,
+  googleContacts.build,
+  googleContacts.test,
+  helloWorld.build,
+  helloWorld.test,
+];
+
+const sharedPackageInputs: readonly InputRow[] = [
+  {
+    input: "@repo/bundler source",
+    change: { file: "packages/bundler/src/bundle.ts" },
+    invalidates: [...bundledPackageTasks, repositoryChecksTest, skillsCliTest],
+  },
+  {
+    input: "@repo/test-support source",
+    change: { file: "packages/test-support/src/repository-root.ts" },
+    invalidates: everyCommandTask,
+  },
+  {
+    input: "@repo/test-support test-folder helper",
+    change: { file: "packages/test-support/tests/support/test-folder.ts" },
+    invalidates: everyCommandTask,
+  },
+  {
+    input: "@repo/skills-cli source",
+    change: { file: "packages/skills-cli/src/cli.ts" },
+    invalidates: [skillsCliTest],
+  },
+  {
+    input: "@repo/skills-cli tests",
+    change: { file: "packages/skills-cli/tests/cli.test.ts" },
+    invalidates: [skillsCliTest],
+  },
+  {
+    input: "@repo/hello-world source",
+    change: { file: "skills/engineering/hello-world/src/main.ts" },
+    invalidates: [
+      helloWorld.build,
+      helloWorld.test,
+      repositoryChecksTest,
+      skillsCliTest,
+    ],
+  },
+  {
+    input: "@repo/hello-world tests",
+    change: {
+      file: "skills/engineering/hello-world/tests/hello-world.test.ts",
+    },
+    invalidates: [helloWorld.test],
+  },
+];
 
 const packageInputs: readonly InputRow[] = [
   {
     input: "cv-tailor source",
     change: { file: cvTailorSource },
-    invalidates: [cvTailor.build, cvTailor.test, skillsCliTest],
+    invalidates: [cvTailor.build, cvTailor.test],
   },
   {
     input: "cv-tailor tests",
@@ -83,7 +126,7 @@ const packageInputs: readonly InputRow[] = [
   {
     input: "google-contacts source",
     change: { file: "skills/in-progress/google-contacts/src/main.ts" },
-    invalidates: [googleContacts.build, googleContacts.test, skillsCliTest],
+    invalidates: [googleContacts.build, googleContacts.test],
   },
   {
     input: "$TURBO_ROOT$ verify scenarios",
@@ -93,7 +136,7 @@ const packageInputs: readonly InputRow[] = [
   {
     input: "coordinator-reground source",
     change: { file: "hooks/coordinator/reground/src/main.ts" },
-    invalidates: [reground.build, reground.test, skillsCliTest],
+    invalidates: [reground.build, reground.test],
   },
   {
     input: "$TURBO_ROOT$ hooks.json",
@@ -118,11 +161,6 @@ const packageInputs: readonly InputRow[] = [
   {
     input: "$TURBO_ROOT$ plugin.json",
     change: { file: "plugin.json" },
-    invalidates: [skillsCliTest],
-  },
-  {
-    input: "$TURBO_ROOT$ scripts/check-bundles.ts",
-    change: { file: "scripts/check-bundles.ts" },
     invalidates: [skillsCliTest],
   },
   {
@@ -232,8 +270,8 @@ describe("task hashes against the test's own input table", () => {
     },
   );
 
-  test.each(rootDependencyInputs.map((row) => [row.input, row] as const))(
-    "%s changes every task hash",
+  test.each(sharedPackageInputs.map((row) => [row.input, row] as const))(
+    "shared package input %s changes that package's tasks and its dependents' and no other",
     (_input, row) => {
       expect(rowProblems(copyOf().root, row, everyTask)).toEqual([]);
     },

@@ -3,5 +3,5 @@ auto = "disable"
 linker = "isolated"
 
 [test]
-preload = ["@repo/test-support/preload"]
+preload = ["./packages/test-support/src/preload.ts"]
 pathIgnorePatterns = ["skills/experimental/test-runner/dist/fixtures/**"]

@@ -29,10 +29,10 @@ const affectedScenarios: readonly AffectedScenario[] = [
     selects: [cvTailor.test],
   },
   {
-    change: "a cv-tailor source change, which skills-cli's bundle check reads",
+    change: "a cv-tailor source change",
     file: "skills/productivity/cv-tailor/src/main.ts",
     filter: [],
-    selects: [cvTailor.test, skillsCliTest],
+    selects: [cvTailor.test],
   },
   {
     change: "a prose-only SKILL.md change",

@@ -11,9 +11,9 @@ const quietFlags = ["--output-logs=errors-only", "--summarize"];
 const summaryLine = /^Summary:\s+(\S+\.json)\s*$/m;
 
 function own(value: unknown, key: string): unknown {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return undefined;
-  return Object.getOwnPropertyDescriptor(value, key)?.value;
+  return typeof value === "object" && value !== null
+    ? new Map(Object.entries(value)).get(key)
+    : undefined;
 }
 
 function failedTasks(root: string, summaryFile: string): FailedTask[] {
