@@ -2,10 +2,12 @@
 set -eu
 
 bin=node_modules/.bin
-if [ ! -x "$bin/biome" ]; then
-  echo "pre-commit: node_modules/.bin/biome is missing. Repair: run bun install --frozen-lockfile, then commit again." >&2
-  exit 1
-fi
+for tool in biome eslint fallow; do
+  if [ ! -x "$bin/$tool" ]; then
+    echo "pre-commit: node_modules/.bin/$tool is missing. Repair: run bun install --frozen-lockfile, then commit again." >&2
+    exit 1
+  fi
+done
 
 staged() {
   git diff --cached --name-only --diff-filter=ACMR -z -- "$@"
@@ -26,6 +28,8 @@ check_staged_blobs() {
     "$bin/biome" format --stdin-file-path="$file" < "$scratch/staged" > "$scratch/formatted" 2>/dev/null || true
     cmp -s "$scratch/staged" "$scratch/formatted" || unformatted="$unformatted $file"
   done
+  unset IFS
+  set +f
   if [ -n "$unformatted" ]; then
     echo "pre-commit: the staged copy of these files is not Biome-formatted:$unformatted. Some staged files also have unstaged edits, so the hook will not rewrite them. Repair: run bun run format, stage the rewritten files, and commit again. Done when bun run format:check passes." >&2
     exit 1
@@ -40,3 +44,16 @@ if [ -n "$(staged | tr -d '\0')" ]; then
     staged | xargs -0 git add --
   fi
 fi
+
+source_edits=$(staged '*.ts' '*.mts' '*.cts' '*.mjs' | tr -d '\0')
+if [ -n "$source_edits" ]; then
+  staged '*.ts' '*.mts' '*.cts' '*.mjs' | xargs -0 "$bin/eslint" --config eslint.config.mjs --max-warnings 0 --no-warn-ignored --suppressions-location recorded-hits/eslint-suppressions.json -f ./config/agent-formatter.mjs -- || {
+    echo "pre-commit: lint errors above. Repair: correct each one in code, stage the change, and commit again. Done when bun run lint passes." >&2
+    exit 1
+  }
+fi
+
+"$bin/fallow" audit --staged --quiet || {
+  echo "pre-commit: fallow found new problems in the staged changes (above). Repair: correct each one in code, stage the change, and commit again. Done when node_modules/.bin/fallow audit --staged passes." >&2
+  exit 1
+}

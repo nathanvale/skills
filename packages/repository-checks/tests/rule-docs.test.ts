@@ -38,31 +38,41 @@ function ownValue(value: unknown, key: string): unknown {
   return found;
 }
 
-function ownKeys(value: unknown): readonly string[] {
-  return typeof value === "object" && value !== null ? Object.keys(value) : [];
-}
-
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-async function customRules(): Promise<readonly CustomRule[]> {
+const readRuleMeta = `
+const [folder, ...files] = process.argv.slice(1);
+const rows = [];
+for (const file of files) {
+  const loaded = await import(folder + "/" + file);
+  for (const [name, rule] of Object.entries(loaded.default?.rules ?? {}))
+    rows.push({ file: "config/" + file, name, url: rule?.meta?.docs?.url });
+}
+process.stdout.write(JSON.stringify(rows));
+`;
+
+function customRules(): readonly CustomRule[] {
   const files = readdirSync(configFolder)
     .filter((name) => name.endsWith(".mjs"))
     .toSorted(byCodeUnit);
-  const found: CustomRule[] = [];
-  for (const file of files) {
-    const loaded: unknown = await import(join(configFolder, file));
-    const rules = ownValue(ownValue(loaded, "default"), "rules");
-    for (const name of ownKeys(rules))
-      found.push({
-        file: `config/${file}`,
-        name,
-        url: ownValue(
-          ownValue(ownValue(ownValue(rules, name), "meta"), "docs"),
-          "url",
-        ),
-      });
-  }
-  return found;
+  const ran = Bun.spawnSync(
+    [process.execPath, "-e", readRuleMeta, configFolder, ...files],
+    { stdout: "pipe", stderr: "pipe", timeout: 20_000 },
+  );
+  if (ran.exitCode !== 0)
+    throw new Error(
+      `Loading config/*.mjs failed: ${ran.stderr.toString().trim()}. Repair: make each config/*.mjs import cleanly with bun, then run this test again.`,
+    );
+  const rows: unknown = JSON.parse(ran.stdout.toString());
+  if (!Array.isArray(rows))
+    throw new Error(
+      "Loading config/*.mjs printed no rule list. Repair: check readRuleMeta in this test.",
+    );
+  return rows.map((row: unknown) => ({
+    file: String(ownValue(row, "file")),
+    name: String(ownValue(row, "name")),
+    url: ownValue(row, "url"),
+  }));
 }
 
 function docsRefusal(rule: CustomRule): string | undefined {
@@ -82,15 +92,15 @@ function docsRefusal(rule: CustomRule): string | undefined {
     : `${page} has no ${missing.join(", ")} section. Repair: add ${missing.join(", ")} to ${page}.`;
 }
 
-test("the custom rule list is the one this test expects, so no rule escapes the docs check", async () => {
-  const names = (await customRules())
+test("the custom rule list is the one this test expects, so no rule escapes the docs check", () => {
+  const names = customRules()
     .map((rule) => rule.name)
     .toSorted(byCodeUnit);
   expect(names).toEqual(expectedCustomRules);
 });
 
-test("every custom ESLint rule has meta.docs.url pointing to its page with Why, Bad and Good sections", async () => {
-  const refusals = (await customRules()).flatMap((rule) => {
+test("every custom ESLint rule has meta.docs.url pointing to its page with Why, Bad and Good sections", () => {
+  const refusals = customRules().flatMap((rule) => {
     const refusal = docsRefusal(rule);
     return refusal === undefined ? [] : [refusal];
   });
