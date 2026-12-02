@@ -17,6 +17,7 @@
     "skills/in-progress/google-contacts/src/main.ts",
     "skills/engineering/hello-world/src/main.ts",
     "skills/engineering/test-design/evals/smoke-definitions.ts",
+    "packages/agent-evals/src/main.ts",
     "packages/bundler/src/bundle.ts",
     "packages/test-support/src/test-run.ts",
     "packages/test-support/src/preload.ts",

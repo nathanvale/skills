@@ -1,0 +1,17 @@
+{
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 1,
+  "total_cost_usd": 0.07177120000000001,
+  "duration_ms": 827,
+  "result": "ok",
+  "session_id": "765e34e3-fd45-463a-bebc-aee2a4d6f254",
+  "stop_reason": "end_turn",
+  "usage": {
+    "input_tokens": 2,
+    "output_tokens": 4,
+    "cache_creation_input_tokens": 17618,
+    "cache_read_input_tokens": 12552
+  }
+}

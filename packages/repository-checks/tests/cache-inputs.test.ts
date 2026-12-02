@@ -11,6 +11,7 @@ import {
   type TaskRows,
 } from "./support/repository-copy.ts";
 import {
+  agentEvalsTest,
   bundledPackageTasks,
   cvTailor,
   everyCommandTask,
@@ -67,6 +68,11 @@ const sharedPackageInputs: readonly InputRow[] = [
     input: "@repo/test-support test-folder helper",
     change: { file: "packages/test-support/tests/support/test-folder.ts" },
     invalidates: everyCommandTask,
+  },
+  {
+    input: "@repo/agent-evals source",
+    change: { file: "packages/agent-evals/src/main.ts" },
+    invalidates: [agentEvalsTest],
   },
   {
     input: "@repo/skills-cli source",
