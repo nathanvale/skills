@@ -1,0 +1,21 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/plugin.json",
+        "$TURBO_ROOT$/.claude-plugin/**",
+        "$TURBO_ROOT$/scripts/check-bundles.ts",
+        "$TURBO_ROOT$/skills/**",
+        "!$TURBO_ROOT$/skills/*/*/tests/**",
+        "$TURBO_ROOT$/hooks/*/*/package.json",
+        "$TURBO_ROOT$/hooks/*/*/src/**",
+        "$TURBO_ROOT$/hooks/*/*/dist/**",
+        "$TURBO_ROOT$/packages/bundler/**"
+      ]
+    }
+  }
+}

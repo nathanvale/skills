@@ -1,0 +1,417 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  copyForSuite,
+  dryRun,
+  jsonObject,
+  repositoryCopy,
+  rewriteJson,
+  summarizedRun,
+  type TaskRows,
+} from "./support/repository-copy.ts";
+import {
+  cvTailor,
+  everyCommandTask,
+  googleContacts,
+  reground,
+  repositoryChecksTest,
+  skillsCliTest,
+  testDesignTest,
+} from "./support/task-ids.ts";
+
+type InputChange =
+  | { readonly file: string }
+  | { readonly env: Readonly<Record<string, string>> };
+
+type InputRow = {
+  readonly input: string;
+  readonly change: InputChange;
+  readonly invalidates: readonly string[];
+};
+
+const everyTask: readonly string[] = ["build", "test"];
+const cvTailorSource = "skills/productivity/cv-tailor/src/main.ts";
+const cvTailorStateVariable = "CV_TAILOR_STATE_DIR";
+
+const globalInputs: readonly InputRow[] = [
+  { input: "bunfig.toml", change: { file: "bunfig.toml" } },
+  { input: "bun.lock", change: { file: "bun.lock" } },
+  { input: "tsconfig.json", change: { file: "tsconfig.json" } },
+  { input: "tsconfig.base.json", change: { file: "tsconfig.base.json" } },
+  { input: "globalEnv CI", change: { env: { CI: "true" } } },
+  { input: "globalEnv NODE_ENV", change: { env: { NODE_ENV: "production" } } },
+].map((row) => ({ ...row, invalidates: everyCommandTask }));
+
+const rootDependencyInputs: readonly InputRow[] = [
+  "packages/bundler/src/bundle.ts",
+  "packages/test-support/src/repository-root.ts",
+  "packages/test-support/tests/support/test-folder.ts",
+  "packages/skills-cli/src/cli.ts",
+  "packages/skills-cli/tests/cli.test.ts",
+  "skills/engineering/hello-world/src/main.ts",
+  "skills/engineering/hello-world/tests/hello-world.test.ts",
+].map((file) => ({
+  input: `${file} (in a package the root workspace depends on)`,
+  change: { file },
+  invalidates: everyCommandTask,
+}));
+
+const packageInputs: readonly InputRow[] = [
+  {
+    input: "cv-tailor source",
+    change: { file: cvTailorSource },
+    invalidates: [cvTailor.build, cvTailor.test, skillsCliTest],
+  },
+  {
+    input: "cv-tailor tests",
+    change: {
+      file: "skills/productivity/cv-tailor/tests/cv-tailor-text.test.ts",
+    },
+    invalidates: [cvTailor.test],
+  },
+  {
+    input: "cv-tailor fixtures",
+    change: { file: "skills/productivity/cv-tailor/tests/fixtures/cv.md" },
+    invalidates: [cvTailor.test],
+  },
+  {
+    input: `cv-tailor hashed env ${cvTailorStateVariable}`,
+    change: { env: { [cvTailorStateVariable]: "/cv-tailor-state" } },
+    invalidates: [cvTailor.test],
+  },
+  {
+    input: "google-contacts source",
+    change: { file: "skills/in-progress/google-contacts/src/main.ts" },
+    invalidates: [googleContacts.build, googleContacts.test, skillsCliTest],
+  },
+  {
+    input: "$TURBO_ROOT$ verify scenarios",
+    change: { file: "verify/scenarios/cv-tailor.json" },
+    invalidates: [googleContacts.test],
+  },
+  {
+    input: "coordinator-reground source",
+    change: { file: "hooks/coordinator/reground/src/main.ts" },
+    invalidates: [reground.build, reground.test, skillsCliTest],
+  },
+  {
+    input: "$TURBO_ROOT$ hooks.json",
+    change: { file: "hooks.json" },
+    invalidates: [reground.test],
+  },
+  {
+    input: "$TURBO_ROOT$ hooks/claude/hooks.json",
+    change: { file: "hooks/claude/hooks.json" },
+    invalidates: [reground.test],
+  },
+  {
+    input: "$TURBO_ROOT$ .claude-plugin/plugin.json",
+    change: { file: ".claude-plugin/plugin.json" },
+    invalidates: [reground.test, repositoryChecksTest, skillsCliTest],
+  },
+  {
+    input: "$TURBO_ROOT$ README.md",
+    change: { file: "README.md" },
+    invalidates: [skillsCliTest],
+  },
+  {
+    input: "$TURBO_ROOT$ plugin.json",
+    change: { file: "plugin.json" },
+    invalidates: [skillsCliTest],
+  },
+  {
+    input: "$TURBO_ROOT$ scripts/check-bundles.ts",
+    change: { file: "scripts/check-bundles.ts" },
+    invalidates: [skillsCliTest],
+  },
+  {
+    input: "$TURBO_ROOT$ prose-only skill SKILL.md",
+    change: { file: "skills/engineering/xdg/SKILL.md" },
+    invalidates: [repositoryChecksTest, skillsCliTest],
+  },
+  {
+    input: "test-design SKILL.md",
+    change: { file: "skills/engineering/test-design/SKILL.md" },
+    invalidates: [testDesignTest, repositoryChecksTest, skillsCliTest],
+  },
+  {
+    input: "$TURBO_ROOT$ .changeset",
+    change: { file: ".changeset/README.md" },
+    invalidates: [repositoryChecksTest],
+  },
+  {
+    input: "$TURBO_ROOT$ .agents",
+    change: { file: ".agents/skills/verify-cli/SKILL.md" },
+    invalidates: [repositoryChecksTest],
+  },
+  {
+    input: "repository-checks tests",
+    change: { file: "packages/repository-checks/tests/git-fixture.test.ts" },
+    invalidates: [repositoryChecksTest],
+  },
+];
+
+const passThroughVariables: readonly string[] = [
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "STATE_TEST_DIR",
+  "TEST_RUN_FOLDER",
+  "TEST_RUN_PID",
+  "HOME",
+  "PATH",
+];
+
+function withChange<T>(root: string, change: InputChange, run: () => T): T {
+  if (!("file" in change)) return run();
+  const file = join(root, change.file);
+  const before = readFileSync(file, "utf8");
+  appendFileSync(file, "\n");
+  try {
+    return run();
+  } finally {
+    writeFileSync(file, before);
+  }
+}
+
+function changeEnvironment(change: InputChange): Record<string, string> {
+  return "env" in change ? { ...change.env } : {};
+}
+
+function invalidationProblems(
+  input: string,
+  invalidates: readonly string[],
+  before: TaskRows,
+  after: TaskRows,
+): string[] {
+  return [...before.values()]
+    .filter((task) => !task.noOp)
+    .flatMap((task) => {
+      const changed = after.get(task.taskId)?.hash !== task.hash;
+      const expected = invalidates.includes(task.taskId);
+      if (expected && !changed)
+        return [
+          `${input}: ${task.taskId} kept hash ${task.hash}${after.get(task.taskId)?.cacheStatus === "HIT" ? " and replays a stale cached result" : ""}`,
+        ];
+      if (!expected && changed)
+        return [`${input}: ${task.taskId} changed hash but does not read it`];
+      return [];
+    });
+}
+
+function rowProblems(
+  root: string,
+  row: InputRow,
+  args: readonly string[],
+): string[] {
+  const before = dryRun(root, args);
+  const after = withChange(root, row.change, () =>
+    dryRun(root, args, changeEnvironment(row.change)),
+  );
+  return invalidationProblems(row.input, row.invalidates, before, after);
+}
+
+describe("task hashes against the test's own input table", () => {
+  const copyOf = copyForSuite("cache-inputs-");
+
+  test("the copy's task graph has exactly the tasks the table names", () => {
+    const tasks = dryRun(copyOf().root, everyTask);
+    expect(
+      [...tasks.values()]
+        .filter((task) => !task.noOp)
+        .map((task) => task.taskId)
+        .toSorted(),
+    ).toEqual([...everyCommandTask].toSorted());
+  });
+
+  test.each(globalInputs.map((row) => [row.input, row] as const))(
+    "global input %s changes every task hash",
+    (_input, row) => {
+      expect(rowProblems(copyOf().root, row, everyTask)).toEqual([]);
+    },
+  );
+
+  test.each(rootDependencyInputs.map((row) => [row.input, row] as const))(
+    "%s changes every task hash",
+    (_input, row) => {
+      expect(rowProblems(copyOf().root, row, everyTask)).toEqual([]);
+    },
+  );
+
+  test.each(packageInputs.map((row) => [row.input, row] as const))(
+    "package input %s changes its readers and dependents and no other task",
+    (_input, row) => {
+      expect(rowProblems(copyOf().root, row, everyTask)).toEqual([]);
+    },
+  );
+});
+
+describe("task hashes for generated environment values", () => {
+  const copyOf = copyForSuite("cache-env-");
+
+  test("generated values of every pass-through variable change no task hash", () => {
+    const before = dryRun(copyOf().root, everyTask);
+    const problems = passThroughVariables.flatMap((name) =>
+      [1, 2, 3].flatMap((sample) => {
+        const value =
+          name === "PATH"
+            ? `${process.env.PATH ?? ""}:/pass-through-${sample}-${crypto.randomUUID()}`
+            : `/pass-through-${sample}-${crypto.randomUUID()}`;
+        return invalidationProblems(
+          `pass-through ${name}=${value}`,
+          [],
+          before,
+          dryRun(copyOf().root, everyTask, { [name]: value }),
+        );
+      }),
+    );
+    expect(problems).toEqual([]);
+  });
+
+  test("generated values of a hashed variable give cv-tailor's test a distinct hash each", () => {
+    const values = [1, 2, 3, 4].map(
+      (sample) => `/cv-tailor-${sample}-${crypto.randomUUID()}`,
+    );
+    const hashes = values.map(
+      (value) =>
+        dryRun(copyOf().root, everyTask, {
+          [cvTailorStateVariable]: value,
+        }).get(cvTailor.test)?.hash,
+    );
+    expect(new Set(hashes).size).toBe(values.length);
+  });
+});
+
+type FaultyConfig = {
+  readonly name: string;
+  readonly configFile: string;
+  readonly removeInput: (
+    config: Record<string, unknown>,
+  ) => Record<string, unknown>;
+  readonly stubbedScript: {
+    readonly manifest: string;
+    readonly script: string;
+  };
+  readonly task: string;
+  readonly row: InputRow;
+};
+
+function taskConfig(
+  config: Record<string, unknown>,
+  task: string,
+  replace: (definition: Record<string, unknown>) => Record<string, unknown>,
+): Record<string, unknown> {
+  const tasks = jsonObject(config.tasks);
+  return {
+    ...config,
+    tasks: {
+      ...tasks,
+      [task]: replace(jsonObject(tasks[task])),
+    },
+  };
+}
+
+const faultyConfigs: readonly FaultyConfig[] = [
+  {
+    name: "package source",
+    configFile: "turbo.json",
+    removeInput: (config) =>
+      taskConfig(config, "build", (build) => ({
+        ...build,
+        inputs: ["$TURBO_DEFAULT$", "!tests/**", "!src/**"],
+      })),
+    stubbedScript: {
+      manifest: "skills/productivity/cv-tailor/package.json",
+      script: "build",
+    },
+    task: cvTailor.build,
+    row: {
+      input: "cv-tailor source",
+      change: { file: cvTailorSource },
+      invalidates: [cvTailor.build],
+    },
+  },
+  {
+    name: "$TURBO_ROOT$ file",
+    configFile: "hooks/coordinator/reground/turbo.json",
+    removeInput: (config) =>
+      taskConfig(config, "test", (definition) => ({
+        ...definition,
+        inputs: [
+          "$TURBO_EXTENDS$",
+          "$TURBO_ROOT$/hooks/claude/hooks.json",
+          "$TURBO_ROOT$/.claude-plugin/plugin.json",
+        ],
+      })),
+    stubbedScript: {
+      manifest: "hooks/coordinator/reground/package.json",
+      script: "test",
+    },
+    task: reground.test,
+    row: {
+      input: "$TURBO_ROOT$ hooks.json",
+      change: { file: "hooks.json" },
+      invalidates: [reground.test],
+    },
+  },
+  {
+    name: "hashed env variable",
+    configFile: "skills/productivity/cv-tailor/turbo.json",
+    removeInput: (config) =>
+      taskConfig(config, "test", (definition) =>
+        Object.fromEntries(
+          Object.entries(definition).filter(([key]) => key !== "env"),
+        ),
+      ),
+    stubbedScript: {
+      manifest: "skills/productivity/cv-tailor/package.json",
+      script: "test",
+    },
+    task: cvTailor.test,
+    row: {
+      input: `cv-tailor hashed env ${cvTailorStateVariable}`,
+      change: { env: { [cvTailorStateVariable]: "/cv-tailor-state" } },
+      invalidates: [cvTailor.test],
+    },
+  },
+];
+
+function stubScript(root: string, manifest: string, script: string): void {
+  rewriteJson(root, manifest, (value) => ({
+    ...value,
+    scripts: {
+      ...jsonObject(value.scripts),
+      [script]: "true",
+    },
+  }));
+}
+
+describe("a turbo.json with one input removed fails the input table", () => {
+  const copies: string[] = [];
+  afterAll(() => {
+    for (const folder of copies)
+      rmSync(folder, { recursive: true, force: true });
+  });
+
+  test.each(faultyConfigs.map((fault) => [fault.name, fault] as const))(
+    "removing the %s input, warming the cache and changing that input is refused",
+    (_name, fault) => {
+      const copy = repositoryCopy("faulty-inputs-");
+      copies.push(copy.folder);
+      rewriteJson(copy.root, fault.configFile, fault.removeInput);
+      stubScript(
+        copy.root,
+        fault.stubbedScript.manifest,
+        fault.stubbedScript.script,
+      );
+      const [packageName = "", taskName = ""] = fault.task.split("#");
+      const args = [taskName, `--filter=${packageName}`, "--only"];
+      const warm = summarizedRun(copy.root, args);
+      expect(warm.tasks.get(fault.task)?.cacheStatus).toBe("MISS");
+      expect(rowProblems(copy.root, fault.row, args)).toEqual([
+        `${fault.row.input}: ${fault.task} kept hash ${warm.tasks.get(fault.task)?.hash} and replays a stale cached result`,
+      ]);
+    },
+  );
+});

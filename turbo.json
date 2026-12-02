@@ -3,6 +3,12 @@
   "ui": "stream",
   "cacheMaxAge": "14d",
   "cacheMaxSize": "5GB",
+  "globalDependencies": [
+    "bunfig.toml",
+    "bun.lock",
+    "tsconfig.json",
+    "tsconfig.base.json"
+  ],
   "globalEnv": ["CI", "NODE_ENV"],
   "globalPassThroughEnv": [
     "HOME",
@@ -29,7 +35,6 @@
       "description": "Run this package's tests through test-run (from @repo/test-support), which gives every run a private temp folder and refuses leftovers. Depends on build, because tests run the package's own bundle.",
       "dependsOn": ["build", "^build"],
       "inputs": ["$TURBO_DEFAULT$"],
-      "env": ["CV_TAILOR_*"],
       "outputs": []
     }
   }

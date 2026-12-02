@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/.agents/**",
+        "$TURBO_ROOT$/.changeset/**",
+        "$TURBO_ROOT$/.claude-plugin/**",
+        "$TURBO_ROOT$/skills/**/SKILL.md",
+        "$TURBO_ROOT$/skills/*/*/package.json",
+        "$TURBO_ROOT$/skills/*/*/turbo.json",
+        "$TURBO_ROOT$/hooks/*/*/package.json",
+        "$TURBO_ROOT$/hooks/*/*/turbo.json",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/packages/*/turbo.json",
+        "$TURBO_ROOT$/packages/bundler/**",
+        "$TURBO_ROOT$/skills/engineering/hello-world/src/**",
+        "$TURBO_ROOT$/skills/engineering/hello-world/dist/**"
+      ]
+    }
+  }
+}
