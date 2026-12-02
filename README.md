@@ -16,10 +16,6 @@ bun run start -- validate
 bun run start -- floating-skill check
 bun run start -- floating-skill list
 bun run start -- greet World
-bun run start -- bundles check
-bun run start -- changesets gate
-bun run start -- prune @repo/hello-world --out-dir=/tmp/pruned
-bun run start -- prune pending
 bun run check
 ```
 

@@ -51,7 +51,7 @@ for (const shipped of shippedPackages)
         ],
         {
           cwd: repositoryRoot(),
-          env: { ...toolEnv(), SKILLS_STATE_DIR: join(folder, "state") },
+          env: toolEnv(),
           stdout: "pipe",
           stderr: "pipe",
           ...toolTimeout,

@@ -8,15 +8,11 @@ export type CliRun = {
   readonly message: string;
 };
 
-export function runCli(
-  args: readonly string[],
-  environment: Readonly<Record<string, string>> = {},
-): CliRun {
-  const ran = Bun.spawnSync([process.execPath, "run", cli, "--json", ...args], {
+export function runCli(args: readonly string[]): CliRun {
+  const ran = Bun.spawnSync([process.execPath, "run", cli, ...args, "--json"], {
     stdout: "pipe",
     stderr: "pipe",
     timeout: 120_000,
-    env: { ...process.env, ...environment },
   });
   const stdout = ran.stdout.toString();
   if (stdout === "")

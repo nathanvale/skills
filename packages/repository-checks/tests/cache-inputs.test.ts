@@ -79,9 +79,9 @@ const sharedPackageInputs: readonly InputRow[] = [
     invalidates: everyCommandTask,
   },
   {
-    input: "@repo/skills-cli source, whose prune command workspace-prune runs",
+    input: "@repo/skills-cli source",
     change: { file: "packages/skills-cli/src/cli.ts" },
-    invalidates: [skillsCliTest, repositoryChecksTest],
+    invalidates: [skillsCliTest],
   },
   {
     input: "@repo/skills-cli tests",
