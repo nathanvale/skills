@@ -1,7 +1,7 @@
 # Handoff contract verification
 
 The minimal small-Markdown handoff approach is accepted. Its planning owner is
-the canonical Linear index, section “Small Markdown handoff contracts (accepted)”,
+the canonical Linear index, section "Small Markdown handoff contracts (accepted)",
 read on 14 November 2026.
 The current skills remain the behavior owners. This reference owns evaluator
 checks, not a second authoritative contract store. No parser, JSON schema,

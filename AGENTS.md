@@ -24,6 +24,23 @@ Why a package is installed: `bun why <package> --top`.
 Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
 Source packet: `https://github.com/nathanvale/skills`
 
+## Lint, Markdown and format
+
+Lint output: `bun run lint` prints one line per finding (`path:line rule message (docs url)`) and nothing on a pass; each custom rule's page is in `config/rule-docs/`; `bunx eslint . -f stylish` gives the long view
+Apply safe lint fixes: `bunx eslint . --fix --fix-type layout,suggestion` (never `problem` fixes); preview with `--fix-dry-run -f json`
+Lint is slow: `TIMING=1 bunx eslint .` (or `--stats -f json`); the first type-aware rule always looks slowest, so time rules one at a time; never part of a normal run
+Lint suppressions live only in `recorded-hits/eslint-suppressions.json` (inline config is off): add with `--suppress-rule <id>` when a new rule lands, shrink with `--prune-suppressions`; CI refuses a raised count
+Read YAML, TOML and JSONC with `Bun.YAML`, `Bun.TOML` or `Bun.JSONC`; lint refuses `yaml`, `js-yaml`, `smol-toml`, `@iarna/toml`, `toml`, `jsonc-parser`, `json5` and `strip-json-comments`
+No ESLint cache: type-aware rules read other files, so a cached pass can be stale; Turborepo's hash is the only skip
+Markdown: `bun run lint:md`; fix with `bun run lint:md:fix` (rumdl replaces an em or en dash with a hyphen; a code fence with no language stays yours to name)
+Format: `bun run format:check` is the gate; `bun run format:changed` formats what differs from `main` in an agent loop; the commit hook formats staged files
+
+## Naming
+
+While designing, run `domain-modeling`: it finds the terms and records them in `GLOSSARY.md`.
+To structure or audit the glossary (one preferred term per concept, synonyms on _Avoid_), run `taxonomy-design`.
+Name files, folders and symbols with glossary terms.
+
 ## Kernel skills (authoring, debugging, observability, and CLI proof)
 
 `agent-cli-kernel` ships two full skills inside `node_modules/agent-cli-kernel/skills/`, pointed to from `.agents/skills/` (verified by `tests/pointer-skills.test.ts`):
@@ -60,7 +77,7 @@ A skill or hook that ships code is a private workspace package beside its `SKILL
 ## Comments
 
 Lint refuses a comment in code, so say it in a name, a type or a test title.
-Anything run by name is a `skills` command in `packages/skills-cli`; `scripts/` holds only glue of at most 20 lines that calls one, and lint refuses an exit code, a throw or logic there ([`scripts-are-glue`](docs/lint/scripts-are-glue.md)).
+Anything run by name is a `skills` command in `packages/skills-cli`; `scripts/` holds only glue of at most 20 lines that calls one, and lint refuses an exit code, a throw or logic there ([`scripts-are-glue`](config/rule-docs/scripts-are-glue.md)).
 A comment that opens with `Platform:` or `Interface:` makes a claim that a reviewer checks. It is not a way to keep a comment.
 
 The lint rule files in `config/` are the template's. Change a lint rule in the template, not here.

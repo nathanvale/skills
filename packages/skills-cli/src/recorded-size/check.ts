@@ -174,7 +174,7 @@ export function recordedSizeCheckCommand(parsePath: PathParser) {
         },
         repairAction: approvedRepair,
         independentObservable:
-          "fallow health or eslint-suppressions.json shows a larger value at head than at base for a recorded entry.",
+          "fallow health or recorded-hits/eslint-suppressions.json shows a larger value at head than at base for a recorded entry.",
       }),
       station(repositoryCauses, {
         ...readOnlyStation,

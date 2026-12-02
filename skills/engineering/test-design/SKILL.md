@@ -113,6 +113,7 @@ Do not accept a brief whose expected result restates the implementation. Do not 
 - `ci-reproduce`: use only when mismatch repair changes a repository-test artifact; return to its repair owner.
 - `cli-design`: brief after contract and seam selection; return before test implementation.
 - `test-runner`: use only when repair changes a repository-test artifact; return to repair mode.
+
 ## Done
 
 - `no-new-brief` returned without emitting a brief only when no test artifact

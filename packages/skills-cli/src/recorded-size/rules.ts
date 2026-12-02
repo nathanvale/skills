@@ -1,5 +1,5 @@
 export const healthFile = "recorded-hits/fallow-health.json";
-export const eslintFile = "eslint-suppressions.json";
+export const eslintFile = "recorded-hits/eslint-suppressions.json";
 
 type RecordedSizeCause =
   | "DOMAIN_RECORDED_SIZE_GIT_FAILED"

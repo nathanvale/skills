@@ -385,6 +385,9 @@ export default {
     "no-comments": {
       meta: {
         type: "problem",
+        docs: {
+          url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-comments.md",
+        },
         schema: [],
         messages: {
           comment:
@@ -419,6 +422,9 @@ export default {
     "no-locale-compare": {
       meta: {
         type: "problem",
+        docs: {
+          url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-locale-compare.md",
+        },
         schema: [],
         messages: {
           locale:
@@ -451,6 +457,9 @@ export default {
     "require-to-throw-message": {
       meta: {
         type: "problem",
+        docs: {
+          url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/require-to-throw-message.md",
+        },
         schema: [],
         messages: {
           bare: 'A bare {{name}}() passes whatever is thrown. Repair: pass the message or the cause that the test\'s name gives, as in .toThrow("Duplicate command identity.").',
@@ -485,6 +494,9 @@ export default {
     "tests-use-test-folder": {
       meta: {
         type: "problem",
+        docs: {
+          url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/tests-use-test-folder.md",
+        },
         schema: [],
         messages: {
           folder:
@@ -511,6 +523,9 @@ export default {
     "tests-no-sleep": {
       meta: {
         type: "problem",
+        docs: {
+          url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/tests-no-sleep.md",
+        },
         schema: [],
         messages: {
           sleep:

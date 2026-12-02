@@ -36,12 +36,12 @@ npx skills@latest add nathanvale/skills
 
 ### Engineering
 
-**User-invoked**
+#### User-invoked
 
 - **[hello-world](./skills/engineering/hello-world/SKILL.md)**: Portable reference skill backed by a bundled `agent-cli-kernel` CLI (`dist/cli.mjs`) that runs with zero `node_modules`.
 - **[weekly-hardening](./skills/engineering/weekly-hardening/SKILL.md)**: Weekly 7-day determinism pass turning recent mistakes, CI flakes, suppressions, and loop friction into verified structural gates.
 
-**Model-invoked**
+#### Model-invoked
 
 - **[ci-reproduce](./skills/engineering/ci-reproduce/SKILL.md)**: Diagnose failing CI builds, tests or deployments when local checks pass, build inputs differ, or remote logs are unavailable. Reproduce the failing stage and verify the correction in CI.
 - **[frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md)**: Design, extend or audit front matter for Markdown notes in a wiki, vault or docs site.
@@ -51,7 +51,7 @@ npx skills@latest add nathanvale/skills
 
 ### Productivity
 
-**Model-invoked**
+#### Model-invoked
 
 - **[cv-tailor](./skills/productivity/cv-tailor/SKILL.md)**: Tailor a candidate's CV to one job ad from confirmed evidence and prove it with parse, recruiter-search, and blind reader tests through the bundled `cv-tailor` CLI.
 - **[imessage-reader](./skills/productivity/imessage-reader/SKILL.md)**: Read, search, watch, or explicitly send Apple Messages on macOS through imsg when the user names iMessage, SMS, Messages.app, or Mac message history.
@@ -61,7 +61,7 @@ npx skills@latest add nathanvale/skills
 
 Experimental skills that load with the plugin but are not yet stable.
 
-**Model-invoked**
+#### Model-invoked
 
 - **[delivery-slice](./skills/experimental/delivery-slice/SKILL.md)**: Turn an accepted Wayfinder branch outcome into a reviewable spec draft and dependency-linked vertical-slice ticket drafts using to-spec and to-tickets. Use after a bounded outcome is agreed; unresolved planning belongs with Wayfinder.
 - **[test-runner](./skills/experimental/test-runner/SKILL.md)**: Run Bun tests: pass/fail gates, coverage, repair of failures in files you are editing, and triage of broader suite failures. Also proves and benchmarks the runner itself.
@@ -159,7 +159,7 @@ The repository CLI has these commands. Add `--json` for one machine-readable res
 - `stop-gate`: the Claude Code Stop hook (`scripts/stop-gate.sh`, registered in `.claude/settings.json`). It runs `turbo run build test --affected`, exits 2 through the hook while tasks fail, and steps aside after three blocked stops in a row.
 - `agents check` and `agents sync`: check or rewrite the generated package-facts block in each workspace package `AGENTS.md` (run by `bun run agents:check` and `bun run agents:sync`, and by the pre-commit hook in `.githooks/`, which runs `agents sync --stage` when a commit stages a `package.json` or `turbo.json`; `--stage` stages exactly the files it rewrote). Sync never creates a file and refuses a broken block.
 - `pending`: list changes from `prune`, `stop-gate` or `agents sync` that started and never finished. State lives in `$SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills/skills-cli`.
-- `recorded-size check --base <revision>`: exit 3 when a function, file or eslint suppression count recorded in `recorded-hits/fallow-health.json` or `eslint-suppressions.json` grows from base to head (default `HEAD`) without a new `approved` reason (run by `bun run check:recorded-health-sizes` and CI). Fallow measures both revisions under the base revision's settings. `--root <path>` and `--fallow <path>` check another checkout.
+- `recorded-size check --base <revision>`: exit 3 when a function, file or eslint suppression count recorded in `recorded-hits/fallow-health.json` or `recorded-hits/eslint-suppressions.json` grows from base to head (default `HEAD`) without a new `approved` reason (run by `bun run check:recorded-health-sizes` and CI). Fallow measures both revisions under the base revision's settings. `--root <path>` and `--fallow <path>` check another checkout.
 
 ### Add a skill with a portable kernel CLI
 
