@@ -10,6 +10,14 @@ const domainRefusal = {
   guidance: "next",
 } as const;
 
+const handoffRefusal = { ...domainRefusal, guidance: "handoff" } as const;
+
+const completedFailure = {
+  ...handoffRefusal,
+  outcome: "failed",
+  transactionState: "completed",
+} as const;
+
 export const repositoryCauses = {
   ...commonCauses,
   DOMAIN_BUNDLES_STALE: domainRefusal,
@@ -17,6 +25,42 @@ export const repositoryCauses = {
   DOMAIN_CHANGESET_MISSING: domainRefusal,
   DOMAIN_CHANGESETS_GIT_FAILED: domainRefusal,
   DOMAIN_PROGRAM_MISSING: domainRefusal,
+  DOMAIN_TASKS_FAILED: { ...domainRefusal, carriesData: true },
+  DOMAIN_SETUP_DOCTOR_STEP_FAILED: domainRefusal,
+  DOMAIN_SETUP_TASKS_STEP_FAILED: domainRefusal,
+  DOMAIN_PRUNE_PACKAGE_UNKNOWN: domainRefusal,
+  DOMAIN_PRUNE_OUT_DIR_NOT_EMPTY: domainRefusal,
+  DOMAIN_PRUNE_HELD: handoffRefusal,
+  DOMAIN_PRUNE_UNRESOLVED: handoffRefusal,
+  DOMAIN_PRUNE_UNAVAILABLE: handoffRefusal,
+  DOMAIN_PRUNE_FAILED: completedFailure,
+  DOMAIN_PRUNE_UNCONFIRMED: {
+    ...handoffRefusal,
+    outcome: "failed",
+    transactionState: "unknown",
+  },
+  SUCCESS_STOP_GATE_STEPPED_ASIDE: {
+    ...commonCauses.SUCCESS_COMPLETED,
+  },
+  DOMAIN_STOP_GATE_BLOCKED: completedFailure,
+  DOMAIN_STOP_GATE_HELD: handoffRefusal,
+  DOMAIN_STOP_GATE_UNRESOLVED: handoffRefusal,
+  DOMAIN_STOP_GATE_UNAVAILABLE: handoffRefusal,
+  DOMAIN_STOP_GATE_UNCONFIRMED: {
+    ...handoffRefusal,
+    outcome: "failed",
+    transactionState: "unknown",
+  },
+  DOMAIN_AGENTS_BLOCK_STALE: domainRefusal,
+  DOMAIN_AGENTS_BLOCK_BROKEN: domainRefusal,
+  DOMAIN_AGENTS_HELD: handoffRefusal,
+  DOMAIN_AGENTS_UNRESOLVED: handoffRefusal,
+  DOMAIN_AGENTS_UNAVAILABLE: handoffRefusal,
+  DOMAIN_AGENTS_UNCONFIRMED: {
+    ...handoffRefusal,
+    outcome: "failed",
+    transactionState: "unknown",
+  },
 } as const satisfies CauseTable;
 
 export const readOnlyStation = {

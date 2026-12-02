@@ -92,3 +92,38 @@ export function inspectTurborepoSkill(
       })),
   };
 }
+
+const agentSessionMarkers = [
+  "CLAUDECODE",
+  "AI_AGENT",
+  "CODEX_SANDBOX",
+  "CODEX_THREAD_ID",
+  "GEMINI_CLI",
+  "CURSOR_AGENT",
+  "COPILOT_CLI",
+] as const;
+
+const agentEnvRepair = "export AGENT=1 NO_COLOR=1 in this agent's environment";
+
+export type AgentEnvWarning = {
+  readonly check: "agent-env";
+  readonly agentMarkers: readonly string[];
+  readonly missing: readonly string[];
+  readonly repair: string;
+};
+
+export function agentEnvWarning(
+  environment: Readonly<Record<string, string | undefined>>,
+): AgentEnvWarning | null {
+  const agentMarkers = agentSessionMarkers.filter((name) => {
+    const value = environment[name];
+    return value !== undefined && value !== "";
+  });
+  if (agentMarkers.length === 0) return null;
+  const missing = (["AGENT", "NO_COLOR"] as const).filter(
+    (name) => environment[name] !== "1",
+  );
+  return missing.length === 0
+    ? null
+    : { check: "agent-env", agentMarkers, missing, repair: agentEnvRepair };
+}

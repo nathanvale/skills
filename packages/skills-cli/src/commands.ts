@@ -10,11 +10,23 @@ import {
   FLOATING_SKILL_REPAIR,
   inspectUserSkillFolders,
 } from "./floating-skill/floating-skill.ts";
-import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
+import {
+  agentEnvWarning,
+  DOCTOR_AGENTS,
+  inspectTurborepoSkill,
+} from "./doctor/doctor.ts";
 import { bundlesCheckCommand } from "./bundles/check.ts";
 import { changesetsGateCommand } from "./changesets/gate.ts";
 import { lateBoundPathParser } from "./shared/programs.ts";
 import { repositoryCauses } from "./shared/repository-causes.ts";
+import { skillsState, skillsStateHome } from "./shared/state.ts";
+import { tasksRunCommand } from "./tasks/run.ts";
+import { pendingCommand } from "./pending/pending.ts";
+import { pruneCommand } from "./prune/prune.ts";
+import { stopGateCommand } from "./stop-gate/stop-gate.ts";
+import { agentsCheckCommand } from "./agents/check.ts";
+import { agentsSyncCommand } from "./agents/sync.ts";
+import { setupCommand } from "./setup/setup.ts";
 
 const causes = {
   ...repositoryCauses,
@@ -354,96 +366,113 @@ const doctorInput = {
 const turborepoSkillRepair =
   "run the commands the message names for that agent, then run bun run doctor again.";
 
-const doctor = command({
-  identity: "skills.doctor",
-  route: ["doctor"],
-  summary:
-    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first).",
-  input: doctorInput,
-  capabilities: {},
-  stations: [
-    station(causes, {
-      ...stationWords,
-      commandIdentity: "skills.doctor",
-      causeCode: succeeded,
-      trigger:
-        "Every checked agent has a readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
-      guidance: { next: { kind: "done" } },
-      repairAction: null,
-      independentObservable:
-        "Each checked agent's install record names a folder holding skills/turborepo/SKILL.md.",
-    }),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: "skills.doctor",
-      causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
-      trigger:
-        "A checked agent has no readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
-      guidance: {
-        next: {
-          kind: "instruction",
-          text: "Add the nathanvale-vendored marketplace and install the vendored plugin with the commands in the message, then run bun run doctor again.",
+type Environment = Readonly<Record<string, string | undefined>>;
+
+const doctor = (environment: Environment) =>
+  command({
+    identity: "skills.doctor",
+    route: ["doctor"],
+    summary:
+      "Check that each supported agent has the vendored turborepo skill installed (Claude Code first).",
+    input: doctorInput,
+    capabilities: {},
+    stations: [
+      station(causes, {
+        ...stationWords,
+        commandIdentity: "skills.doctor",
+        causeCode: succeeded,
+        trigger:
+          "Every checked agent has a readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
+        guidance: { next: { kind: "done" } },
+        repairAction: null,
+        independentObservable:
+          "Each checked agent's install record names a folder holding skills/turborepo/SKILL.md.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: "skills.doctor",
+        causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
+        trigger:
+          "A checked agent has no readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Add the nathanvale-vendored marketplace and install the vendored plugin with the commands in the message, then run bun run doctor again.",
+          },
         },
-      },
-      repairAction: `Add the nathanvale-vendored marketplace (nathanvale/skills-vendored) and install nathanvale-skills-vendored for each named agent: ${turborepoSkillRepair}`,
-      independentObservable:
-        "At least one checked agent's install record names no readable skills/turborepo/SKILL.md.",
-    }),
-  ],
-  run: (input, context) => {
-    const report = inspectTurborepoSkill(input["--home"], input["--agent"]);
-    const missing = report.findings.filter(
-      (finding) => finding.skillFile === null,
-    );
-    if (missing.length > 0)
+        repairAction: `Add the nathanvale-vendored marketplace (nathanvale/skills-vendored) and install nathanvale-skills-vendored for each named agent: ${turborepoSkillRepair}`,
+        independentObservable:
+          "At least one checked agent's install record names no readable skills/turborepo/SKILL.md.",
+      }),
+    ],
+    run: (input, context) => {
+      const report = inspectTurborepoSkill(input["--home"], input["--agent"]);
+      const warning = agentEnvWarning(environment);
+      const missing = report.findings.filter(
+        (finding) => finding.skillFile === null,
+      );
+      if (missing.length > 0)
+        return context.result(
+          {
+            commandIdentity: "skills.doctor",
+            causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
+          },
+          {
+            message: missing
+              .map(
+                (finding) =>
+                  `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
+              )
+              .join("; "),
+            data: null,
+            effects: noEffects,
+          },
+        );
       return context.result(
+        { commandIdentity: "skills.doctor", causeCode: succeeded },
         {
-          commandIdentity: "skills.doctor",
-          causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
-        },
-        {
-          message: missing
-            .map(
-              (finding) =>
-                `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
-            )
-            .join("; "),
-          data: null,
+          message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.${warning === null ? "" : ` Warning [agent-env]: this agent session (${warning.agentMarkers.join(", ")}) is missing ${warning.missing.map((name) => `${name}=1`).join(" and ")}. Repair: ${warning.repair}.`}`,
+          data: { ...report, warnings: warning === null ? [] : [warning] },
           effects: noEffects,
         },
       );
-    return context.result(
-      { commandIdentity: "skills.doctor", causeCode: succeeded },
-      {
-        message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
-        data: report,
-        effects: noEffects,
-      },
-    );
-  },
-});
+    },
+  });
 
-const pathBoundary = lateBoundPathParser();
-
-export const commands = [
-  status,
-  list,
-  validate,
-  floatingSkillCheck,
-  floatingSkillList,
-  doctor,
-  helloWorldCommand,
-  bundlesCheckCommand(pathBoundary.parse),
-  changesetsGateCommand(pathBoundary.parse),
-] as const;
-
-export function skillsContract() {
+export function skillsContract(environment: Environment = process.env) {
+  const pathBoundary = lateBoundPathParser();
+  const home = skillsStateHome(environment);
+  const state = skillsState(home);
   const contract = contractFor({
     cli: "skills",
     causes,
-    commands,
-    installedAddons: ["programs"],
+    commands: [
+      status,
+      list,
+      validate,
+      floatingSkillCheck,
+      floatingSkillList,
+      doctor(environment),
+      setupCommand(pathBoundary.parse),
+      helloWorldCommand,
+      bundlesCheckCommand(pathBoundary.parse),
+      changesetsGateCommand(pathBoundary.parse),
+      tasksRunCommand(pathBoundary.parse),
+      pruneCommand(state, pathBoundary.parse),
+      stopGateCommand(state, home, pathBoundary.parse),
+      agentsCheckCommand,
+      agentsSyncCommand(state),
+      pendingCommand(state, home),
+    ],
+    state: state.descriptor,
+    installedAddons: ["programs", "state"],
   });
   pathBoundary.bind(contract.boundary.path);
-  return { contract, setup: { addons: { programs: programsAddon() } } };
+  return {
+    contract,
+    setup: {
+      addons: { programs: programsAddon() },
+      emergencyRecord: state.emergencyRecord,
+    },
+  };
 }
