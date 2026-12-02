@@ -149,6 +149,8 @@ The repository CLI has these commands. Add `--json` for one machine-readable res
 - `floating-skill list`: return the full floating-skill report and exit 0.
 - `doctor`: check that each supported agent has the vendored `turborepo` skill.
 - `greet <name>`: run the `hello-world` reference command.
+- `bundles check`: exit 3 when a committed bundle differs from a fresh `@repo/bundler` build, or is missing (run by `bun run check:bundles`). `--root <path>` checks another workspace.
+- `changesets gate`: exit 3 when the branch changes a `package.json` or a package's `src/` and adds no changeset (run by `bun run check:changesets`). `--base <ref>` sets the ref to compare with (default `origin/main`).
 
 ### Add a skill with a portable kernel CLI
 
