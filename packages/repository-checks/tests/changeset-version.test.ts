@@ -10,8 +10,8 @@ import {
 import { join } from "node:path";
 import { repositoryRoot, testFolder } from "@repo/test-support";
 import { rootBin, toolEnv } from "./support/tool-env.ts";
+import { workspaceManifests } from "./support/workspace-layout.ts";
 
-const cvTailor = join("skills", "productivity", "cv-tailor");
 const toolTimeout = { timeout: 60_000, killSignal: "SIGKILL" } as const;
 
 function versionOf(folder: string): unknown {
@@ -24,34 +24,28 @@ function versionOf(folder: string): unknown {
 function run(cwd: string, command: readonly string[]) {
   return Bun.spawnSync([...command], {
     cwd,
-    env: toolEnv(),
+    env: { ...toolEnv(), GITHUB_TOKEN: "" },
     stdout: "pipe",
     stderr: "pipe",
     ...toolTimeout,
   });
 }
 
-test("changeset version bumps only the root plugin version and its changelog, never a private @repo package", () => {
+test("changeset version writes the root CHANGELOG.md without a GitHub token and bumps only the root plugin version, never a private @repo package", () => {
   const copy = testFolder("changeset-version-");
   try {
     const root = repositoryRoot();
+    const packages = workspaceManifests(root);
     mkdirSync(join(copy, ".changeset"));
-    mkdirSync(join(copy, cvTailor), { recursive: true });
+    for (const { folder } of packages)
+      mkdirSync(join(copy, folder), { recursive: true });
     for (const file of [
       "package.json",
       "bun.lock",
       join(".changeset", "config.json"),
-      join(cvTailor, "package.json"),
+      ...packages.map(({ folder }) => join(folder, "package.json")),
     ])
       cpSync(join(root, file), join(copy, file));
-    writeFileSync(
-      join(copy, ".changeset", "root-change.md"),
-      '---\n"skills": minor\n---\n\nA plugin change.\n',
-    );
-    writeFileSync(
-      join(copy, ".changeset", "package-change.md"),
-      '---\n"@repo/cv-tailor": minor\n---\n\nA package change.\n',
-    );
     const rootBefore = versionOf(copy);
     expect(run(copy, ["git", "init", "--quiet"]).exitCode).toBe(0);
     expect(
@@ -63,6 +57,8 @@ test("changeset version bumps only the root plugin version and its changelog, ne
         "bun.lock",
         ".changeset",
         "skills",
+        "hooks",
+        "packages",
       ]).exitCode,
     ).toBe(0);
     expect(
@@ -78,6 +74,14 @@ test("changeset version bumps only the root plugin version and its changelog, ne
         "baseline",
       ]).exitCode,
     ).toBe(0);
+    writeFileSync(
+      join(copy, ".changeset", "root-change.md"),
+      '---\n"skills": minor\n---\n\nA plugin change.\n',
+    );
+    writeFileSync(
+      join(copy, ".changeset", "package-change.md"),
+      `---\n${packages.map(({ name }) => `"${String(name)}": minor\n`).join("")}---\n\nA package change.\n`,
+    );
     const versioned = run(copy, [rootBin("changeset"), "version"]);
     expect({
       exitCode: versioned.exitCode,
@@ -86,16 +90,26 @@ test("changeset version bumps only the root plugin version and its changelog, ne
       exitCode: 0,
       stderr: "",
     });
+    const rootVersion = versionOf(copy);
+    const changelog = readFileSync(join(copy, "CHANGELOG.md"), "utf8");
     expect({
-      rootChanged: versionOf(copy) !== rootBefore,
-      rootChangelog: existsSync(join(copy, "CHANGELOG.md")),
-      packageVersion: versionOf(join(copy, cvTailor)),
-      packageChangelog: existsSync(join(copy, cvTailor, "CHANGELOG.md")),
+      rootChanged: rootVersion !== rootBefore,
+      rootHeading: changelog.includes(`## ${String(rootVersion)}\n`),
+      rootEntry: changelog.includes("A plugin change."),
+      packageEntry: changelog.includes("A package change."),
+      packagesBumped: packages
+        .filter(({ folder }) => versionOf(join(copy, folder)) !== "0.0.0")
+        .map(({ name }) => name),
+      packageChangelogs: packages
+        .filter(({ folder }) => existsSync(join(copy, folder, "CHANGELOG.md")))
+        .map(({ name }) => name),
     }).toEqual({
       rootChanged: true,
-      rootChangelog: true,
-      packageVersion: "0.0.0",
-      packageChangelog: false,
+      rootHeading: true,
+      rootEntry: true,
+      packageEntry: false,
+      packagesBumped: [],
+      packageChangelogs: [],
     });
   } finally {
     rmSync(copy, { recursive: true, force: true });
