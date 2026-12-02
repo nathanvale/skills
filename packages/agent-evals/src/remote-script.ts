@@ -71,7 +71,7 @@ function cloneSteps(target: RemoteTarget): string[] {
 }
 
 const bunSteps = [
-  `BUN_VERSION=$(bun -e 'const p = await Bun.file("package.json").json(); process.stdout.write(String(p.devEngines?.packageManager?.version ?? String(p.packageManager ?? "").replace(/^bun@/, "")))')`,
+  `BUN_VERSION=$(cd "$T" && bun -e 'const p = await Bun.file(process.argv[1] + "/package.json").json(); process.stdout.write(String(p.devEngines?.packageManager?.version ?? String(p.packageManager ?? "").replace(/^bun@/, "")))' "$R")`,
   '[ -n "$BUN_VERSION" ] || fatal "package.json names no bun version"',
   'BUN_DIR="$HOME/.local/share/mise/installs/bun/$BUN_VERSION/bin"',
   '[ -x "$BUN_DIR/bun" ] || mise install -q "bun@$BUN_VERSION" > /dev/null 2>&1',

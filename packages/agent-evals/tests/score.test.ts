@@ -129,3 +129,28 @@ test("going over the token budget is reported but does not fail a passing attemp
     withinBudget: false,
   });
 });
+
+test("an agent result marked as an error fails the attempt even when every check passes", () => {
+  const errored = miniClaudeJson
+    .replace('"is_error": false', '"is_error": true')
+    .replace('"subtype": "success"', '"subtype": "error_max_turns"');
+  expect(errored).toContain('"is_error": true');
+  expect(score({ claudeStdout: errored })).toMatchObject({
+    passed: false,
+    status: "failed",
+    failureCause: "agent ended with an error result (error_max_turns)",
+  });
+});
+
+test("an attempt whose clone removal was never confirmed fails, applicable or not", () => {
+  const kept =
+    "harness: the remote script never confirmed it removed the clone; check the Mini's temp folder";
+  expect(score({ removed: null })).toMatchObject({
+    passed: false,
+    status: "failed",
+    failureCause: kept,
+  });
+  expect(
+    score({ removed: null, applies: false, setupExitCode: null }),
+  ).toMatchObject({ passed: false, status: "failed", failureCause: kept });
+});

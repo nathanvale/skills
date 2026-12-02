@@ -140,18 +140,35 @@ function withoutAgent(
   };
 }
 
+const cloneKept =
+  "harness: the remote script never confirmed it removed the clone; check the Mini's temp folder";
+
+function agentCauseOf(
+  parsed: ReturnType<typeof parseClaudeResult>,
+  claudeExitCode: number | null,
+): string | null {
+  if (!parsed.ok)
+    return `agent output unparseable (claude exit ${claudeExitCode ?? "none"}): ${parsed.cause}`;
+  if (parsed.metrics.isError)
+    return `agent ended with an error result (${parsed.metrics.subtype})`;
+  return null;
+}
+
 export function scoreAttempt(attempt: Attempt): AttemptResult {
   const { outcome, task } = attempt;
+  const cleanupCause = outcome.removed === null ? cloneKept : null;
   if (outcome.fatal === null && outcome.applies === false)
-    return withoutAgent(attempt, "notApplicable", null);
+    return cleanupCause === null
+      ? withoutAgent(attempt, "notApplicable", null)
+      : withoutAgent(attempt, "failed", cleanupCause);
   const early = earlyCause(outcome);
   if (early !== null) return withoutAgent(attempt, "failed", early);
   const parsed = parseClaudeResult(outcome.claudeStdout ?? "");
   const checks = checkResults(task, outcome);
-  const agentCause = parsed.ok
-    ? null
-    : `agent output unparseable (claude exit ${outcome.claudeExitCode ?? "none"}): ${parsed.cause}`;
-  const failureCause = agentCause ?? checkCause(checks);
+  const failureCause =
+    agentCauseOf(parsed, outcome.claudeExitCode) ??
+    checkCause(checks) ??
+    cleanupCause;
   return {
     ...base(attempt),
     ...(parsed.ok ? agentFields(parsed.metrics, task) : unparsedFields),

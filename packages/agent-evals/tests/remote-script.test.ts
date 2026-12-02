@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { testFolder } from "@repo/test-support";
 import { parseRemoteOutput, remoteScript } from "../src/remote-script.ts";
 import { twoCheckTask } from "./support/outcomes.ts";
 
@@ -87,4 +90,34 @@ test("a fatal marker and an inapplicable task decode as such", () => {
     fatal: "git clone failed",
     applies: false,
   });
+});
+
+test("the Bun version is read even when the clone's bunfig.toml is one the host Bun cannot parse", () => {
+  const temp = testFolder("bun-version-");
+  const clone = join(temp, "repo");
+  mkdirSync(clone);
+  writeFileSync(
+    join(clone, "bunfig.toml"),
+    '[install]\nminimumReleaseAge = "not-a-number"\n',
+  );
+  writeFileSync(
+    join(clone, "package.json"),
+    JSON.stringify({
+      devEngines: { packageManager: { name: "bun", version: "9.8.7" } },
+    }),
+  );
+  const versionLine = remoteScript(twoCheckTask, target)
+    .split("\n")
+    .find((line) => line.startsWith("BUN_VERSION="));
+  expect(versionLine).toBeDefined();
+  const child = Bun.spawnSync(
+    ["bash", "-c", `${versionLine ?? ""}\nprintf %s "$BUN_VERSION"`],
+    {
+      cwd: clone,
+      env: { ...process.env, T: temp, R: clone },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  expect(child.stdout.toString()).toBe("9.8.7");
 });

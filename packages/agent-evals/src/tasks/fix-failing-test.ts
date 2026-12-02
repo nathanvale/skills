@@ -21,9 +21,13 @@ export const fixFailingTest: EvalTask = {
     `git add ${plantedFile} skills/engineering/hello-world/dist/cli.mjs`,
     'git commit -q -m "eval: plant a hello-world greeting bug"',
     'test -z "$(git status --porcelain --untracked-files=no)"',
+    'git rev-parse HEAD > "$EVAL_WORK/planted-commit"',
     "! bun run check",
   ],
-  checks: ["bun run check", "git diff --quiet HEAD -- '*.test.ts'"],
+  checks: [
+    "bun run check",
+    `git diff --quiet "$(cat "$EVAL_WORK/planted-commit")" -- '*.test.ts'`,
+  ],
   maxTurns: 20,
   tokenBudget: 1_500_000,
 };
