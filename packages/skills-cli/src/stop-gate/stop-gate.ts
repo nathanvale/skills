@@ -200,18 +200,20 @@ export function stopGateCommand(
       const root = realPathOf(resolve(input["--root"] ?? checkoutRoot));
       const looked = await lookAtTasks(context.programs, parsePath, root);
       const file = attemptsFile(home, root);
-      const before = blockedAttemptsSoFar(file);
-      const steppingAside = !looked.passed && before >= blockedAttemptLimit;
-      const after = looked.passed || steppingAside ? 0 : before + 1;
+      let steppingAside = false;
+      let after = 0;
       const outcome = await state.transaction(
         context.state,
         {
           command: identity,
           scope: { resources: [{ resource: "checkout", key: root }] },
-          facts: { root, blockedAttempts: after },
+          facts: { root, passed: looked.passed },
           supersedeUnresolved: true,
         },
         async (transaction) => {
+          const before = blockedAttemptsSoFar(file);
+          steppingAside = !looked.passed && before >= blockedAttemptLimit;
+          after = looked.passed || steppingAside ? 0 : before + 1;
           await transaction.record(
             "stop-gate.attempts",
             () => writeBlockedAttempts(file, root, after),
