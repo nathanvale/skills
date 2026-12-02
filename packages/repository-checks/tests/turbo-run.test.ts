@@ -27,6 +27,7 @@ function fixtureRepository(testScript: string): string {
       devEngines: { packageManager: { name: "bun", version: Bun.version } },
     }),
   );
+  writeFileSync(join(root, ".gitignore"), "node_modules/\n.turbo/\n");
   writeFileSync(
     join(root, "turbo.json"),
     JSON.stringify({
