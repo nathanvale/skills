@@ -44,6 +44,14 @@ _Avoid_: Manifest desync
 Rule `floating-skill`. A `SKILL.md` file (or symlink to one) sitting in a user-level agent skills folder (`.claude/skills`, `.agents/skills`, `.codex/skills`, `.gemini/config/skills`, or `.pi/agent/skills`) outside a plugin or repository, excluding tool-owned app folders. `floating-skill check` fails when any exist; `floating-skill list` returns them as data. See agent-engineering ADR 0003.
 _Avoid_: Loose skill, unmanaged skill
 
+**Stop gate**:
+The Claude Code Stop hook that keeps an agent working while `turbo run build test --affected` fails, and steps aside once after three blocked stops in a row. It is a kind of hook, and it counts blocked stops per checkout in the CLI's state folder, not the coordinators' **State folder**. See the README's repository CLI list.
+_Avoid_: Stop hook (names the Claude Code event, not this gate), edit gate, pre-stop check
+
+**Package facts block**:
+The generated part of a workspace package's `AGENTS.md`, between `<!-- BEGIN:agent-repo-template-package-facts -->` and `<!-- END:agent-repo-template-package-facts -->`: the package's name, path, build and test commands, dependencies and Turborepo task settings, rewritten from `package.json` and `turbo.json`. Everything outside the markers is hand-written. See also **Workspace package**.
+_Avoid_: Generated section, facts header, AGENTS.md template
+
 **taxonomy-design**:
 The [taxonomy-design](./skills/engineering/taxonomy-design/SKILL.md) skill structures glossary vocabulary and audits terms across contexts. domain-modeling owns finding and recording terms during design.
 

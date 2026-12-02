@@ -4,11 +4,15 @@ Use the existing repository CLI at `packages/skills-cli/src/cli.ts`. Add command
 Keep domain implementation in separate files and preserve one public application CLI.
 
 Check command: `bun run check`
-Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`)
+Fresh worktree: `bun install --frozen-lockfile && bun run setup`
+Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`; failures name each task and its log file)
 Ask what a change would rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
 List packages, their paths and tasks: `bunx turbo ls --output=json`
 Build portable skill CLIs and bundles: `bun run build:bundles`
-Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
+Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (the out-dir must be new or empty; it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
+Package `AGENTS.md` facts: `bun run agents:sync` rewrites the generated package-facts block from `package.json` and `turbo.json`; `bun run agents:check` refuses a stale one. Hand-write at most five gotcha lines outside the block.
+Stop gate: the Claude Code Stop hook in `.claude/settings.json` runs `skills stop-gate` (`turbo run build test --affected`); it blocks a stop while tasks fail and steps aside after three blocked stops in a row.
+Unfinished changes from `prune`, `stop-gate` or `agents sync`: `bun run start -- pending`
 Smoke: `bun run start -- --help`
 Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
 Source packet: `https://github.com/nathanvale/skills`
