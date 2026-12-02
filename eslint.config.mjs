@@ -109,6 +109,7 @@ export default tseslint.config(
     files: [
       "scripts/**/*.ts",
       "packages/bundler/src/**/*.ts",
+      "packages/known-flaky/src/**/*.ts",
       "packages/test-support/src/**/*.ts",
       "packages/test-support/tests/**/*.ts",
     ],

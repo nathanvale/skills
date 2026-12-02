@@ -15,6 +15,10 @@ import { bundlesCheckCommand } from "./bundles/check.ts";
 import { changesetsGateCommand } from "./changesets/gate.ts";
 import { lateBoundPathParser } from "./shared/programs.ts";
 import { repositoryCauses } from "./shared/repository-causes.ts";
+import { skillsState, skillsStateHome } from "./shared/state.ts";
+import { pendingCommand } from "./pending/pending.ts";
+import { flakyTestsCommand } from "./flaky-tests/flaky.ts";
+import { flakyTestsRecordCommand } from "./flaky-tests/record.ts";
 
 const causes = {
   ...repositoryCauses,
@@ -435,15 +439,29 @@ export const commands = [
   helloWorldCommand,
   bundlesCheckCommand(pathBoundary.parse),
   changesetsGateCommand(pathBoundary.parse),
+  flakyTestsCommand(pathBoundary.parse),
 ] as const;
 
 export function skillsContract() {
+  const home = skillsStateHome(process.env);
+  const state = skillsState(home);
   const contract = contractFor({
     cli: "skills",
     causes,
-    commands,
-    installedAddons: ["programs"],
+    commands: [
+      ...commands,
+      flakyTestsRecordCommand(state, pathBoundary.parse),
+      pendingCommand(state, home),
+    ],
+    state: state.descriptor,
+    installedAddons: ["programs", "state"],
   });
   pathBoundary.bind(contract.boundary.path);
-  return { contract, setup: { addons: { programs: programsAddon() } } };
+  return {
+    contract,
+    setup: {
+      addons: { programs: programsAddon() },
+      emergencyRecord: state.emergencyRecord,
+    },
+  };
 }

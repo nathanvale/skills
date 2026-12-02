@@ -39,11 +39,16 @@
         "bundle": "./bin/bundle",
       },
     },
+    "packages/known-flaky": {
+      "name": "@repo/known-flaky",
+      "version": "0.0.0",
+    },
     "packages/repository-checks": {
       "name": "@repo/repository-checks",
       "version": "0.0.0",
       "devDependencies": {
         "@changesets/read": "1.0.1",
+        "@repo/known-flaky": "workspace:*",
         "@repo/test-support": "workspace:*",
       },
     },
@@ -55,6 +60,7 @@
       },
       "dependencies": {
         "@repo/hello-world": "workspace:*",
+        "@repo/known-flaky": "workspace:*",
         "agent-cli-kernel": "catalog:",
       },
       "devDependencies": {
@@ -66,6 +72,9 @@
       "version": "0.0.0",
       "bin": {
         "test-run": "./bin/test-run",
+      },
+      "dependencies": {
+        "@repo/known-flaky": "workspace:*",
       },
     },
     "skills/engineering/hello-world": {
@@ -249,6 +258,8 @@
     "@repo/google-contacts": ["@repo/google-contacts@workspace:skills/in-progress/google-contacts"],
 
     "@repo/hello-world": ["@repo/hello-world@workspace:skills/engineering/hello-world"],
+
+    "@repo/known-flaky": ["@repo/known-flaky@workspace:packages/known-flaky"],
 
     "@repo/repository-checks": ["@repo/repository-checks@workspace:packages/repository-checks"],
 
