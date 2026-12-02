@@ -1,9 +1,6 @@
 import type { CauseTable, commonCauses } from "agent-cli-kernel";
-import {
-  command,
-  commonCauses as sharedCauses,
-  station,
-} from "agent-cli-kernel";
+import { command, contractFor, station } from "agent-cli-kernel";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { helloWorldCauses, helloWorldCommand } from "@repo/hello-world";
 import {
   discoverSkills,
@@ -14,9 +11,13 @@ import {
   inspectUserSkillFolders,
 } from "./floating-skill/floating-skill.ts";
 import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
+import { bundlesCheckCommand } from "./bundles/check.ts";
+import { changesetsGateCommand } from "./changesets/gate.ts";
+import { lateBoundPathParser } from "./shared/programs.ts";
+import { repositoryCauses } from "./shared/repository-causes.ts";
 
 const causes = {
-  ...sharedCauses,
+  ...repositoryCauses,
   ...helloWorldCauses,
   DOMAIN_SKILLS_INVALID: {
     outcome: "refused",
@@ -422,7 +423,7 @@ const doctor = command({
   },
 });
 
-export const skillCauses = causes;
+const pathBoundary = lateBoundPathParser();
 
 export const commands = [
   status,
@@ -432,4 +433,17 @@ export const commands = [
   floatingSkillList,
   doctor,
   helloWorldCommand,
+  bundlesCheckCommand(pathBoundary.parse),
+  changesetsGateCommand(pathBoundary.parse),
 ] as const;
+
+export function skillsContract() {
+  const contract = contractFor({
+    cli: "skills",
+    causes,
+    commands,
+    installedAddons: ["programs"],
+  });
+  pathBoundary.bind(contract.boundary.path);
+  return { contract, setup: { addons: { programs: programsAddon() } } };
+}
