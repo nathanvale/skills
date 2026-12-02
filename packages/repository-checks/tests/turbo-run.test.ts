@@ -124,7 +124,11 @@ test("a PATH-hashing task replays from cache when bun run has prepended its node
     const throughBunRun = runWrapper(root, bunRunPath);
     const withToolFolder = runWrapper(root, `${shellPath}:${root}/tools`);
     expect({
-      exitCodes: [first.exitCode, throughBunRun.exitCode, withToolFolder.exitCode],
+      exitCodes: [
+        first.exitCode,
+        throughBunRun.exitCode,
+        withToolFolder.exitCode,
+      ],
       cached: [
         cachedTasks(first.stdout),
         cachedTasks(throughBunRun.stdout),

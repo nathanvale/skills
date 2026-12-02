@@ -30,6 +30,14 @@
     "strictTaskEntrypointSelection": true
   },
   "tasks": {
+    "skills#build": {
+      "description": "The repository root is a workspace package only so Changesets versions it; it has no build script. Its hash covers only the root package.json, turbo.json and bun.lock, so a change inside another package never marks it affected.",
+      "inputs": ["package.json"]
+    },
+    "skills#test": {
+      "description": "The repository root has no test script; repository-wide checks live in @repo/repository-checks. Its hash covers only the root package.json, turbo.json and bun.lock, so turbo query affected stops naming it for every change.",
+      "inputs": ["package.json"]
+    },
     "build": {
       "description": "Bundle this package's entry into its committed dist/ file with @repo/bundler. Packages without a build script still hash here, so a change to an internal package's source invalidates every package that depends on it.",
       "dependsOn": ["^build"],
