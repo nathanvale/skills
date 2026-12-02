@@ -19,7 +19,7 @@ const testRun = join(
 );
 const childTimeout = { timeout: 60_000, killSignal: "SIGKILL" } as const;
 
-const fixtureTests = `import { expect, test } from "bun:test";
+const fixtureTests = `import { afterEach, describe, expect, test } from "bun:test";
 test("passing test that logs", () => {
   console.log(["passing", "test-log-line"].join("-"));
   expect(1).toBe(1);
@@ -58,6 +58,14 @@ test.concurrent(
   },
   50,
 );
+describe("a failing afterEach hook", () => {
+  afterEach(() => {
+    throw new Error("planted afterEach failure");
+  });
+  test("body passes, then its afterEach hook fails", () => {
+    console.log(["after-each", "failure", "log-line"].join("-"));
+  });
+});
 test("failing test that logs", async () => {
   console.log(["failing", "test-log-line"].join("-"));
   await Promise.resolve();
@@ -108,7 +116,8 @@ test("a passing test's console output is held back and a failing test's is print
     'Console output held from test "concurrent test that times out"',
   );
   expect(output).toContain("concurrent-timeout-log-line");
-  expect(output).toMatch(/^ 4 pass\n 4 fail$/m);
+  expect(output).toContain("after-each-failure-log-line");
+  expect(output).toMatch(/^ 4 pass\n 5 fail$/m);
 });
 
 test("test-run writes a JUnit report under CI and none outside it", () => {

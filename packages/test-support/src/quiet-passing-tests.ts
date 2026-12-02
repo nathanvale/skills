@@ -39,6 +39,9 @@ type TestBodyKind = "test" | "each";
 const testApiTargets = new WeakMap<object, object>();
 const heldTests = new AsyncLocalStorage<HeldTest>();
 const testsWithoutFinishHook = new Set<HeldTest>();
+let passedBodyAwaitingAfterEach: HeldTest | undefined;
+const bunAfterEach = bunTest.afterEach;
+const bunTestFunction = bunTest.test;
 
 function replay(calls: readonly HeldConsoleCall[]): void {
   for (const call of calls) realConsole[call.method](...call.args);
@@ -93,9 +96,14 @@ function heldTestBody(
       if (held.finished) return;
       held.finished = true;
       testsWithoutFinishHook.delete(held);
-      if (!passed) replay(held.calls);
+      if (passed) passedBodyAwaitingAfterEach = held;
+      else replay(held.calls);
     };
-    finishOnTimeout(held, () => finish(false));
+    finishOnTimeout(held, () => {
+      finish(false);
+      if (passedBodyAwaitingAfterEach === held)
+        passedBodyAwaitingAfterEach = undefined;
+    });
     if (lastArgumentIsFunction) {
       const done = args.at(-1) as AnyFunction;
       args[args.length - 1] = (error?: unknown) => {
@@ -129,6 +137,38 @@ function heldTestBody(
   }
   Object.defineProperty(heldBody, "length", { value: body.length });
   return heldBody;
+}
+
+function replayPassedBodyAfterHookFailure(): void {
+  const held = passedBodyAwaitingAfterEach;
+  passedBodyAwaitingAfterEach = undefined;
+  if (held !== undefined) replay(held.calls);
+}
+
+function heldAfterEachHook(hook: AnyFunction): AnyFunction {
+  if (hook.length > 0) return hook;
+  return function heldHook(this: unknown): unknown {
+    let returned = false;
+    let result: unknown;
+    try {
+      result = hook.call(this);
+      returned = true;
+    } finally {
+      if (!returned) replayPassedBodyAfterHookFailure();
+    }
+    if (!isThenable(result)) return result;
+    return Promise.resolve(result).then(undefined, (error: unknown) => {
+      replayPassedBodyAfterHookFailure();
+      throw error;
+    });
+  };
+}
+
+function afterEachThatReplaysOnFailure(
+  hook: AnyFunction,
+  options?: Parameters<typeof bunAfterEach>[1],
+): void {
+  bunAfterEach(heldAfterEachHook(hook), options);
 }
 
 function unwrappedReceiver(receiver: unknown): unknown {
@@ -171,6 +211,11 @@ export function holdPassingTestConsoleOutput(): void {
       else held.calls.push({ method, args });
     };
   afterAll(replayTestsThatNeverFinished);
-  const test = heldTestApi(bunTest.test, "test");
-  void mock.module("bun:test", () => ({ ...bunTest, test, it: test }));
+  const test = heldTestApi(bunTestFunction, "test");
+  void mock.module("bun:test", () => ({
+    ...bunTest,
+    test,
+    it: test,
+    afterEach: afterEachThatReplaysOnFailure,
+  }));
 }
