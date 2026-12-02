@@ -83,6 +83,33 @@ describe("an afterEach hook that fails only after a failing body", () => {
     expect(1).toBe(2);
   });
 });
+describe("a callback afterEach hook that fails", () => {
+  afterEach((done) => {
+    done(new Error("planted callback afterEach failure"));
+  });
+  test("body passes, then its callback afterEach fails", () => {
+    console.log(["callback-hook", "failure", "log-line"].join("-"));
+  });
+});
+describe("concurrent bodies whose first afterEach fails", () => {
+  let hookCalls = 0;
+  afterEach(() => {
+    hookCalls += 1;
+    if (hookCalls === 1) throw new Error("planted first afterEach failure");
+  });
+  let markLaterPassed = () => {};
+  const laterPassed = new Promise<void>((resolve) => {
+    markLaterPassed = resolve;
+  });
+  test.concurrent("concurrent body that finishes last", async () => {
+    await laterPassed;
+    console.log(["concurrent-last", "passing", "log-line"].join("-"));
+  });
+  test.concurrent("concurrent body that finishes first", () => {
+    console.log(["concurrent-first", "passing", "log-line"].join("-"));
+    markLaterPassed();
+  });
+});
 test("failing test that logs", async () => {
   console.log(["failing", "test-log-line"].join("-"));
   await Promise.resolve();
@@ -136,7 +163,9 @@ test("a passing test's console output is held back and a failing test's is print
   expect(output).toContain("after-each-failure-log-line");
   expect(output).toContain("failing-body-then-hook-log-line");
   expect(output).not.toContain("earlier-passing-log-line");
-  expect(output).toMatch(/^ 6 pass\n 6 fail$/m);
+  expect(output).toContain("callback-hook-failure-log-line");
+  expect(output).not.toContain("concurrent-last-passing-log-line");
+  expect(output).toMatch(/^ 8 pass\n 7 fail\n 1 error$/m);
 });
 
 test("test-run writes a JUnit report under CI and none outside it", () => {

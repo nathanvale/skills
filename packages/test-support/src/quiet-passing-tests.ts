@@ -63,12 +63,14 @@ function endsWithFunction(body: AnyFunction, args: unknown[]): boolean {
   );
 }
 
-function finishOnTimeout(held: HeldTest, finish: () => void): void {
+function finishOnTimeout(held: HeldTest, finish: () => void): boolean {
   try {
     onTestFinished(finish);
+    return true;
   } catch (error) {
     void error;
     testsWithoutFinishHook.add(held);
+    return false;
   }
 }
 
@@ -93,14 +95,15 @@ function heldTestBody(
       return body.apply(this, args);
     const held: HeldTest = { name, calls: [], finished: false };
     passedBodyAwaitingAfterEach = undefined;
+    let runsAlone = false;
     const finish = (passed: boolean) => {
       if (held.finished) return;
       held.finished = true;
       testsWithoutFinishHook.delete(held);
-      passedBodyAwaitingAfterEach = passed ? held : undefined;
+      passedBodyAwaitingAfterEach = passed && runsAlone ? held : undefined;
       if (!passed) replay(held.calls);
     };
-    finishOnTimeout(held, () => {
+    runsAlone = finishOnTimeout(held, () => {
       finish(false);
       if (passedBodyAwaitingAfterEach === held)
         passedBodyAwaitingAfterEach = undefined;
@@ -146,8 +149,26 @@ function replayPassedBodyAfterHookFailure(): void {
   if (held !== undefined) replay(held.calls);
 }
 
+function heldCallbackHook(hook: AnyFunction): AnyFunction {
+  return function heldCallback(this: unknown, done: unknown): unknown {
+    const finishHook = done as AnyFunction;
+    let returned = false;
+    try {
+      const result = hook.call(this, (error?: unknown) => {
+        if (error !== undefined && error !== null)
+          replayPassedBodyAfterHookFailure();
+        return finishHook(error);
+      });
+      returned = true;
+      return result;
+    } finally {
+      if (!returned) replayPassedBodyAfterHookFailure();
+    }
+  };
+}
+
 function heldAfterEachHook(hook: AnyFunction): AnyFunction {
-  if (hook.length > 0) return hook;
+  if (hook.length > 0) return heldCallbackHook(hook);
   return function heldHook(this: unknown): unknown {
     let returned = false;
     let result: unknown;
