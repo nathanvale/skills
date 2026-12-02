@@ -13,6 +13,7 @@ import {
 import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
 import { bundlesCheckCommand } from "./bundles/check.ts";
 import { changesetsGateCommand } from "./changesets/gate.ts";
+import { recordedSizeCheckCommand } from "./recorded-size/check.ts";
 import { lateBoundPathParser } from "./shared/programs.ts";
 import { repositoryCauses } from "./shared/repository-causes.ts";
 
@@ -435,6 +436,7 @@ export const commands = [
   helloWorldCommand,
   bundlesCheckCommand(pathBoundary.parse),
   changesetsGateCommand(pathBoundary.parse),
+  recordedSizeCheckCommand(pathBoundary.parse),
 ] as const;
 
 export function skillsContract() {
