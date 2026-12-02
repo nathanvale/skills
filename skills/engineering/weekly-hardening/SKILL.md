@@ -39,11 +39,11 @@ Group findings by root failure class. When a class has only one witness inside t
 
 Select the highest **ladder** rung that closes each **active leak** with low upkeep:
 
-1. **Architecture / shared helper** — make the wrong call path uncallable.
-2. **Types / schemas** — make the invalid state unrepresentable.
-3. **Lint rule with an actionable `Repair:` message** — refuse the bad shape statically (load [Lint-shape checklist](references/checklists.md#lint-shape-checklist)).
-4. **Parity test, planted fault, or timing ratchet** — prove the invariant goes **red** when mutated.
-5. **Formal model** — only for concurrency, retry, or state-machine witnesses that pass all four gates in [Formal-verification ROI gate](references/checklists.md#formal-verification-roi-gate).
+1. **Architecture / shared helper** - make the wrong call path uncallable.
+2. **Types / schemas** - make the invalid state unrepresentable.
+3. **Lint rule with an actionable `Repair:` message** - refuse the bad shape statically (load [Lint-shape checklist](references/checklists.md#lint-shape-checklist)).
+4. **Parity test, planted fault, or timing ratchet** - prove the invariant goes **red** when mutated.
+5. **Formal model** - only for concurrency, retry, or state-machine witnesses that pass all four gates in [Formal-verification ROI gate](references/checklists.md#formal-verification-roi-gate).
 
 Apply four filters before opening any worktree:
 
