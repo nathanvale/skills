@@ -1,10 +1,7 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type {
-  ContactRecord,
-  EvidenceItem,
-} from "../src/domain/rules.ts";
+import type { ContactRecord, EvidenceItem } from "../src/domain/rules.ts";
 import { computePlanSeal } from "../src/plan-types/rules.ts";
 import { requirePlanDoc } from "./support/google-contacts-forged.ts";
 import { removeOwnedFolder } from "./support/google-contacts-processes.ts";

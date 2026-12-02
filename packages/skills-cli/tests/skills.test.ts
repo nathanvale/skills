@@ -23,7 +23,7 @@ import {
 import { expectedPromotedSkills } from "./support/promoted-catalog.ts";
 import { testFolder } from "@repo/test-support";
 
-const repoCli = join(repositoryRoot(), "src", "cli.ts");
+const repoCli = join(import.meta.dir, "..", "src", "cli.ts");
 
 test("front-door CLI lists promoted skills, validates manifests, and runs greet", () => {
   const elsewhere = testFolder("skills-frontdoor-");
@@ -98,18 +98,9 @@ test("portable skill CLI bundles match fresh builds and repository catalogs stay
   });
   expect(validateSkillsRepository().valid).toBe(true);
 
-  const manifest: unknown = JSON.parse(
-    readFileSync(join(repositoryRoot(), "package.json"), "utf8"),
+  const bundleOutputs = skills.flatMap((item) =>
+    item.portableCli === null ? [] : [item.portableCli],
   );
-  const bundlesField: unknown =
-    typeof manifest === "object" && manifest !== null
-      ? Reflect.get(manifest, "bundles")
-      : undefined;
-  expect(typeof bundlesField === "object" && bundlesField !== null).toBe(true);
-  const bundleOutputs =
-    typeof bundlesField === "object" && bundlesField !== null
-      ? Object.keys(bundlesField)
-      : [];
   expect(bundleOutputs.length).toBeGreaterThan(0);
   for (const outputFile of bundleOutputs) {
     const fullPath = join(repositoryRoot(), outputFile);

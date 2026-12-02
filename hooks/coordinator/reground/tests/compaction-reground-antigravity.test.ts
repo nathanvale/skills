@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { testFolder } from "@repo/test-support";
+import { repositoryRoot, testFolder } from "@repo/test-support";
 
 interface ProcessOutput {
   exitCode: number;
@@ -26,14 +26,15 @@ interface Fixture {
   transcriptFile: string;
 }
 
-const repoRoot = join(import.meta.dir, "..");
+const repoRoot = repositoryRoot();
 const shellBin = "/bin/sh";
 const bunDir = dirname(process.execPath);
 const wrapperPath = join(
   repoRoot,
   "hooks",
   "coordinator",
-  "compaction-reground.sh",
+  "reground",
+  "reground.sh",
 );
 const CONVERSATION_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const OTHER_ID = "99999999-8888-4777-8666-555555555555";
@@ -169,8 +170,8 @@ function copyPluginReadOnly(): string {
   const dest = freshDir();
   const files = [
     "hooks.json",
-    join("hooks", "coordinator", "compaction-reground.sh"),
-    join("hooks", "coordinator", "dist", "compaction-reground.mjs"),
+    join("hooks", "coordinator", "reground", "reground.sh"),
+    join("hooks", "coordinator", "reground", "dist", "reground.mjs"),
   ];
   for (const rel of files) {
     const target = join(dest, rel);
@@ -197,7 +198,7 @@ describe("Antigravity root hooks.json and 0644 execution", () => {
       {
         type: "command",
         command:
-          "/bin/sh ./hooks/coordinator/compaction-reground.sh --antigravity",
+          "/bin/sh ./hooks/coordinator/reground/reground.sh --antigravity",
         timeout: 5,
       },
     ]);

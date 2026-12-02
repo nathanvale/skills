@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { testFolder } from "@repo/test-support";
+import { repositoryRoot, testFolder } from "@repo/test-support";
 
 interface ProcessOutput {
   exitCode: number;
@@ -24,14 +24,15 @@ interface Fixture {
   transcriptFile: string;
 }
 
-const repoRoot = join(import.meta.dir, "..");
+const repoRoot = repositoryRoot();
 const shellBin = "/bin/sh";
 const bunDir = dirname(process.execPath);
 const wrapperPath = join(
   repoRoot,
   "hooks",
   "coordinator",
-  "compaction-reground.sh",
+  "reground",
+  "reground.sh",
 );
 const CONVERSATION_ID = "cccccccc-dddd-4eee-8fff-111111111111";
 const OTHER_ID = "22222222-3333-4444-8555-666666666666";

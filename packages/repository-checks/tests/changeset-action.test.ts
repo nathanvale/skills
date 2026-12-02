@@ -1,10 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { readChangesets } from "@changesets/read";
-import { testFolder } from "@repo/test-support";
+import { repositoryRoot, testFolder } from "@repo/test-support";
 
-const repoRoot = resolve(import.meta.dir, "..");
+const repoRoot = repositoryRoot();
 const actionLine = /^Action: \S/;
 
 const created: string[] = [];

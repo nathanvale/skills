@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { testFolder } from "@repo/test-support";
+import { repositoryRoot, testFolder } from "@repo/test-support";
 
 interface ProcessOutput {
   exitCode: number;
@@ -31,20 +31,23 @@ interface StoredCursor {
   prefixSha256?: string;
 }
 
-const repoRoot = join(import.meta.dir, "..");
+const repoRoot = repositoryRoot();
 const shellBin = "/bin/sh";
 const bunDir = dirname(process.execPath);
 const wrapperPath = join(
   repoRoot,
   "hooks",
   "coordinator",
-  "compaction-reground.sh",
+  "reground",
+  "reground.sh",
 );
 const scriptPath = join(
   repoRoot,
+  "hooks",
+  "coordinator",
+  "reground",
   "src",
-  "compaction-reground",
-  "compaction-reground.ts",
+  "main.ts",
 );
 const CONVERSATION_ID = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff";
 const COORDINATOR_NAME = "skills-coordinator";

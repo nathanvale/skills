@@ -17,7 +17,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { testFolder } from "@repo/test-support";
+import {
+  repositoryRoot as workspaceRoot,
+  testFolder,
+} from "@repo/test-support";
 
 interface HookResult {
   exitCode: number;
@@ -45,13 +48,13 @@ interface RosteredHome {
   stateFolder: string;
 }
 
-const repositoryRoot = join(import.meta.dir, "..");
-const launcherFolder = join(repositoryRoot, "hooks", "coordinator");
-const launcherName = "compaction-reground.sh";
+const repositoryRoot = workspaceRoot();
+const launcherFolder = join(repositoryRoot, "hooks", "coordinator", "reground");
+const launcherName = "reground.sh";
 const launcher = join(launcherFolder, launcherName);
 const logicRelativePath = join(
-  "hooks/coordinator/dist",
-  "compaction-reground.mjs",
+  "hooks/coordinator/reground/dist",
+  "reground.mjs",
 );
 const bunDirectory = dirname(process.execPath);
 const systemShellFolder = "/bin";
@@ -329,7 +332,7 @@ function copiedPluginLauncher(): { pluginRoot: string; copied: string } {
   copyPluginWithoutExecutableBits(pluginRoot);
   return {
     pluginRoot,
-    copied: join(pluginRoot, "hooks", "coordinator", launcherName),
+    copied: join(pluginRoot, "hooks", "coordinator", "reground", launcherName),
   };
 }
 
@@ -541,7 +544,12 @@ describe("coordinator reground hook public process", () => {
   test("stays silent when the logic file is missing", () => {
     const { home } = homeWithRoster(ROSTER_LINE);
     const pluginRoot = makeDirectory();
-    const copiedLauncherFolder = join(pluginRoot, "hooks", "coordinator");
+    const copiedLauncherFolder = join(
+      pluginRoot,
+      "hooks",
+      "coordinator",
+      "reground",
+    );
     mkdirSync(copiedLauncherFolder, { recursive: true });
     copyFileSync(launcher, join(copiedLauncherFolder, launcherName));
 
@@ -592,7 +600,10 @@ describe("coordinator reground hook state folder", () => {
     const { home, stateFolder } = homeWithRoster(ROSTER_LINE);
     const { pluginRoot, copied } = copiedPluginLauncher();
     const project = makeDirectory();
-    for (const base of [join(pluginRoot, "hooks", "coordinator"), project]) {
+    for (const base of [
+      join(pluginRoot, "hooks", "coordinator", "reground"),
+      project,
+    ]) {
       writeStateRoster(
         join(base, "relative-state", ...defaultStateFolderSegments),
       );
@@ -659,7 +670,10 @@ describe("coordinator reground hook state folder", () => {
     const { home } = homeWithRoster(ROSTER_LINE);
     const { pluginRoot, copied } = copiedPluginLauncher();
     const project = makeDirectory();
-    for (const base of [join(pluginRoot, "hooks", "coordinator"), project]) {
+    for (const base of [
+      join(pluginRoot, "hooks", "coordinator", "reground"),
+      project,
+    ]) {
       writeStateRoster(join(base, "relative-state"));
     }
 
@@ -727,7 +741,7 @@ describe("coordinator reground hook plugin declaration", () => {
     });
     expect(declaredCommand()).toStartWith(`${systemShell} `);
     expect(declaredCommand()).toContain(
-      `\${CLAUDE_PLUGIN_ROOT}/hooks/coordinator/${launcherName}`,
+      `\${CLAUDE_PLUGIN_ROOT}/hooks/coordinator/reground/${launcherName}`,
     );
   });
 
@@ -765,7 +779,7 @@ describe("coordinator reground hook plugin declaration", () => {
 
 function copyPluginWithoutExecutableBits(pluginRoot: string): void {
   for (const relative of [
-    join("hooks", "coordinator", launcherName),
+    join("hooks", "coordinator", "reground", launcherName),
     logicRelativePath,
   ]) {
     const copy = join(pluginRoot, relative);
@@ -829,7 +843,7 @@ describe("coordinator reground hook ignores the session's project folder", () =>
     expectRegroundText(
       runHook(compactInput(), { HOME: home }, repositoryRoot, [
         systemShell,
-        join("hooks", "coordinator", launcherName),
+        join("hooks", "coordinator", "reground", launcherName),
       ]),
       handWrittenNamedRegroundTextOracle(stateFolder),
     );

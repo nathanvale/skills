@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  contactScopeKey,
-  resolveLedgerRoot,
-} from "../src/ledger.ts";
+import { contactScopeKey, resolveLedgerRoot } from "../src/ledger.ts";
 
 test("ledger resolution walks explicit dir, suite root, XDG data home, then HOME, ignoring relative and empty values", () => {
   const explicit = "/abs/ledger-explicit";

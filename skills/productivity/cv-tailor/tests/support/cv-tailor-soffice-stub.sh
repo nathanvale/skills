@@ -31,6 +31,6 @@ case "$stem" in
 esac
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
-fixture_pdf="$script_dir/../fixtures/cv-tailor/new.pdf"
+fixture_pdf="$script_dir/../fixtures/new.pdf"
 mkdir -p "$outdir"
 cp "$fixture_pdf" "$outdir/$stem.pdf"

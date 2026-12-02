@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repositoryRoot } from "@repo/test-support";
 
@@ -21,33 +21,13 @@ function collectFilesRecursive(dirPath: string, out: string[]): void {
   }
 }
 
-function collectPrefixedFiles(
-  dirPath: string,
-  prefix: string,
-  out: string[],
-): void {
-  if (!existsSync(dirPath)) return;
-  for (const name of readdirSync(dirPath)) {
-    if (!name.startsWith(prefix)) continue;
-    const full = join(dirPath, name);
-    if (statSync(full).isFile()) out.push(full);
-  }
-}
-
 function collectGoogleContactsFiles(root: string): readonly string[] {
   const files: string[] = [];
-  collectFilesRecursive(join(root, "src", "google-contacts"), files);
   collectFilesRecursive(
     join(root, "skills", "in-progress", "google-contacts"),
     files,
   );
   collectFilesRecursive(join(root, "verify"), files);
-  collectPrefixedFiles(join(root, "tests"), "google-contacts", files);
-  collectPrefixedFiles(
-    join(root, "tests", "support"),
-    "google-contacts",
-    files,
-  );
   return files;
 }
 

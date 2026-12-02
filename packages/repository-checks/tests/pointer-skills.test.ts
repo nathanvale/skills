@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { repositoryRoot } from "@repo/test-support";
 import { join } from "node:path";
 
-const root = join(import.meta.dir, "..");
+const root = repositoryRoot();
 const skillFolder = join(root, ".agents", "skills");
 const fullSkillLine = /^Full skill: `([^`\n]+)`$/m;
 const installedKernelFolder = "node_modules/agent-cli-kernel";

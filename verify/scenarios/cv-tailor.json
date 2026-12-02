@@ -45,7 +45,7 @@
       "argv": [
         "cv",
         "text",
-        "{repository}/tests/fixtures/cv-tailor/expected/cv.docx",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/expected/cv.docx",
         "--json"
       ],
       "expect": {
@@ -64,7 +64,7 @@
         "term",
         "report",
         "--file",
-        "{repository}/tests/fixtures/cv-tailor/new.pdf",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/new.pdf",
         "--term",
         "TypeScript",
         "--term",
@@ -88,7 +88,7 @@
         "search",
         "run",
         "--file",
-        "{repository}/tests/fixtures/cv-tailor/new.pdf",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/new.pdf",
         "--query",
         "TypeScript AND PostgreSQL",
         "--query",
@@ -112,11 +112,11 @@
         "cv",
         "check",
         "--pdf",
-        "{repository}/tests/fixtures/cv-tailor/new.pdf",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/new.pdf",
         "--docx",
-        "{repository}/tests/fixtures/cv-tailor/expected/cv.docx",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/expected/cv.docx",
         "--source",
-        "{repository}/tests/fixtures/cv-tailor/cv.md",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/cv.md",
         "--term",
         "TypeScript",
         "--json"
@@ -138,11 +138,11 @@
         "cv",
         "check",
         "--pdf",
-        "{repository}/tests/fixtures/cv-tailor/new.pdf",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/new.pdf",
         "--docx",
-        "{repository}/tests/fixtures/cv-tailor/expected/cv.docx",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/expected/cv.docx",
         "--source",
-        "{repository}/tests/fixtures/cv-tailor/cv.md",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/cv.md",
         "--term",
         "Kubernetes",
         "--json"
@@ -163,9 +163,9 @@
       "argv": [
         "cv",
         "build",
-        "{repository}/tests/fixtures/cv-tailor/cv.md",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/cv.md",
         "--template",
-        "{repository}/tests/fixtures/cv-tailor/template.docx",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/template.docx",
         "--out",
         "{scratch}/out",
         "--json"
@@ -187,9 +187,9 @@
       "argv": [
         "cv",
         "build",
-        "{repository}/tests/fixtures/cv-tailor/hang-marker.md",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/hang-marker.md",
         "--template",
-        "{repository}/tests/fixtures/cv-tailor/template.docx",
+        "{repository}/skills/productivity/cv-tailor/tests/fixtures/template.docx",
         "--out",
         "{scratch}/out-hang",
         "--json"

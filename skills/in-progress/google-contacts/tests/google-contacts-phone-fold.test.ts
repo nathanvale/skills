@@ -1,10 +1,7 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type {
-  ContactPhone,
-  ContactRecord,
-} from "../src/domain/rules.ts";
+import type { ContactPhone, ContactRecord } from "../src/domain/rules.ts";
 import { removeOwnedFolder } from "./support/google-contacts-processes.ts";
 import { runContactsCli } from "./support/google-contacts-run.ts";
 import type { CliRun } from "./support/google-contacts-run.ts";
