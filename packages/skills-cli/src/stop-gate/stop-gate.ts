@@ -25,8 +25,10 @@ const completed = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 const identity = "skills.stop-gate";
 const gateTasks = ["build", "test", "--affected"] as const;
 const fixRepair = `fix each failed task (its log file is named above), run bun run tasks build test --affected until it passes, then stop again. After ${String(blockedAttemptLimit)} blocked stops in a row the gate steps aside once.`;
+const unconfirmedRepair =
+  "Repair: run bun run start -- pending to see the checkout and operation id, check the stop-gate attempt count by hand, then stop again; the next stop gate for that checkout clears the case.";
 const unresolvedRepair =
-  "Repair: run bun run start -- pending to see the checkout and operation id, then check the stop-gate attempt count by hand. The stop gate for that checkout stays blocked until a qualified close exists.";
+  "Repair: run bun run start -- pending to see which command left an unfinished change to this checkout, and check it by hand. The stop gate for that checkout stays blocked until that case is closed.";
 
 type GateLook =
   | { readonly passed: true; readonly words: string }
@@ -119,7 +121,7 @@ const stopGateStations = [
     causeCode: "DOMAIN_STOP_GATE_UNCONFIRMED",
     trigger: "The attempt count could not be read back after writing it.",
     guidance: handoff("The stop gate's attempt count is not confirmed."),
-    repairAction: unresolvedRepair,
+    repairAction: unconfirmedRepair,
     independentObservable: "The stop-gate.attempts read-back returned false.",
   }),
   station(repositoryCauses, {
@@ -136,8 +138,11 @@ const stopGateStations = [
     ...readOnlyStation,
     commandIdentity: identity,
     causeCode: "DOMAIN_STOP_GATE_UNRESOLVED",
-    trigger: "An earlier stop gate for this checkout never finished.",
-    guidance: handoff("An earlier stop gate for this checkout never finished."),
+    trigger:
+      "Another command left an unfinished change to this checkout, which the stop gate cannot supersede.",
+    guidance: handoff(
+      "Another command left an unfinished change to this checkout.",
+    ),
     repairAction: unresolvedRepair,
     independentObservable: "The state add-on refused with unresolved-case.",
   }),
@@ -204,6 +209,7 @@ export function stopGateCommand(
           command: identity,
           scope: { resources: [{ resource: "checkout", key: root }] },
           facts: { root, blockedAttempts: after },
+          supersedeUnresolved: true,
         },
         async (transaction) => {
           await transaction.record(
@@ -241,7 +247,7 @@ export function stopGateCommand(
             causeCode: "DOMAIN_STOP_GATE_UNCONFIRMED",
           },
           {
-            message: `The stop gate wrote ${file} and could not read the count back. ${unresolvedRepair}`,
+            message: `The stop gate wrote ${file} and could not read the count back. ${unconfirmedRepair}`,
             data: null,
             transaction: outcome.proof,
           },

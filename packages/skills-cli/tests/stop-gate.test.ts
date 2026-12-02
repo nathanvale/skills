@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { repositoryRoot, testFolder, toolEnv } from "@repo/test-support";
-import { whileScopeHeld } from "./support/scope-holder.ts";
+import { leaveUnresolvedCase, whileScopeHeld } from "./support/scope-holder.ts";
 import { envelopeOf, runProcess, runSkills } from "./support/skills-process.ts";
 import { turboFixture, writeFixturePackage } from "./support/turbo-fixture.ts";
 
@@ -122,8 +122,17 @@ test(
   }),
 );
 
+function unfinishedOf(envelope: unknown): unknown {
+  return Reflect.get(
+    Object(
+      Reflect.get(Object(Reflect.get(Object(envelope), "result")), "data"),
+    ),
+    "unfinished",
+  );
+}
+
 test(
-  "a count that does not read back fails unconfirmed, is listed by pending, and blocks the next stop gate for that checkout as unresolved",
+  "a count that does not read back fails unconfirmed and is listed by pending, and the next stop gate for that checkout supersedes the case and runs",
   withGate((gate) => {
     const file = attemptsFileOf(gate);
     mkdirSync(join(file, ".."), { recursive: true });
@@ -135,11 +144,12 @@ test(
           causeCode: "DOMAIN_STOP_GATE_UNCONFIRMED",
           transactionState: "unknown",
           repairAction:
-            "Repair: run bun run start -- pending to see the checkout and operation id, then check the stop-gate attempt count by hand. The stop gate for that checkout stays blocked until a qualified close exists.",
+            "Repair: run bun run start -- pending to see the checkout and operation id, check the stop-gate attempt count by hand, then stop again; the next stop gate for that checkout clears the case.",
         },
       },
     });
-    expect(gateJson(gate, "pending")).toMatchObject({
+    const listed = gateJson(gate, "pending");
+    expect(listed).toMatchObject({
       exitCode: 0,
       envelope: {
         result: {
@@ -155,9 +165,37 @@ test(
         },
       },
     });
+    const operationId: unknown = Reflect.get(
+      Object(Reflect.get(Object(unfinishedOf(listed.envelope)), 0)),
+      "operationId",
+    );
+    rmSync(file);
+    expect(gateJson(gate, "stop-gate", "--root", gate.root)).toMatchObject({
+      exitCode: 0,
+      envelope: {
+        result: {
+          causeCode: "SUCCESS_COMPLETED",
+          superseded: [operationId],
+          data: { blockedAttempts: 0 },
+        },
+      },
+    });
+    expect(unfinishedOf(gateJson(gate, "pending").envelope)).toEqual([]);
+  }),
+);
+
+test(
+  "an unfinished change to the same checkout from another command is not superseded, and the stop gate refuses it as unresolved",
+  withGate(async (gate) => {
+    await leaveUnresolvedCase(gate.stateHome, "checkout", gate.root);
     expect(gateJson(gate, "stop-gate", "--root", gate.root)).toMatchObject({
       exitCode: 3,
-      envelope: { result: { causeCode: "DOMAIN_STOP_GATE_UNRESOLVED" } },
+      envelope: {
+        result: {
+          causeCode: "DOMAIN_STOP_GATE_UNRESOLVED",
+          handoff: { owner: "human" },
+        },
+      },
     });
   }),
 );

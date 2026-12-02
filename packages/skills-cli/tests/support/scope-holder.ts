@@ -25,6 +25,11 @@ const causes = {
   ...commonCauses,
   DOMAIN_HOLD_HELD: handoffRow,
   DOMAIN_HOLD_UNRESOLVED: handoffRow,
+  DOMAIN_HOLD_UNCONFIRMED: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "unknown",
+  },
 } as const satisfies CauseTable;
 
 const words = {
@@ -54,6 +59,26 @@ export async function whileScopeHeld<T>(
   key: string,
   during: () => T,
 ): Promise<T> {
+  const held = await holdScope(stateHome, resource, key, during, true);
+  if (held === undefined) throw new Error("The scope holder did not run.");
+  return held.value;
+}
+
+export async function leaveUnresolvedCase(
+  stateHome: string,
+  resource: string,
+  key: string,
+): Promise<void> {
+  await holdScope(stateHome, resource, key, () => null, false);
+}
+
+async function holdScope<T>(
+  stateHome: string,
+  resource: string,
+  key: string,
+  during: () => T,
+  confirmed: boolean,
+): Promise<{ readonly value: T } | undefined> {
   const state = stateAddon({ root: stateHome, report: reportIdentity });
   const box: { held?: { readonly value: T } } = {};
   const hold = changing({
@@ -91,6 +116,21 @@ export async function whileScopeHeld<T>(
       station(causes, {
         ...words,
         commandIdentity: holdIdentity,
+        causeCode: "DOMAIN_HOLD_UNCONFIRMED",
+        trigger: "Unconfirmed.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "Unconfirmed.",
+            inspect: [reportStep],
+          },
+        },
+        repairAction: "Inspect.",
+        independentObservable: "hold:unconfirmed",
+      }),
+      station(causes, {
+        ...words,
+        commandIdentity: holdIdentity,
         causeCode: "DOMAIN_HOLD_UNRESOLVED",
         trigger: "Unresolved.",
         guidance: {
@@ -115,12 +155,24 @@ export async function whileScopeHeld<T>(
               box.held = { value: during() };
               return Promise.resolve();
             },
-            () => Promise.resolve(true),
+            () => Promise.resolve(confirmed),
           );
         },
       );
       if (outcome.kind !== "ran")
         throw new Error(`The test could not hold the scope: ${outcome.kind}.`);
+      if (outcome.proof.transactionState !== "completed")
+        return context.result(
+          {
+            commandIdentity: holdIdentity,
+            causeCode: "DOMAIN_HOLD_UNCONFIRMED",
+          },
+          {
+            message: "Left unresolved.",
+            data: null,
+            transaction: outcome.proof,
+          },
+        );
       return context.result(
         { commandIdentity: holdIdentity, causeCode: "SUCCESS_COMPLETED" },
         { message: "Held.", data: null, transaction: outcome.proof },
@@ -169,7 +221,8 @@ export async function whileScopeHeld<T>(
   const ran = await runInProcess(contract, {
     emergencyRecord: state.emergencyRecord,
   })(["hold", "--json"]);
-  if (ran.kind !== "envelope" || ran.exitCode !== 0 || box.held === undefined)
+  const expectedExit = confirmed ? 0 : 3;
+  if (ran.kind !== "envelope" || ran.exitCode !== expectedExit)
     throw new Error(`The scope holder did not run: ${JSON.stringify(ran)}`);
-  return box.held.value;
+  return box.held;
 }
