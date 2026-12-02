@@ -19,6 +19,9 @@ check_staged_blobs() {
   IFS='
 '
   for file in $(git diff --cached --name-only --diff-filter=ACMR); do
+    case "$(git diff --cached --numstat -- "$file")" in
+      "-	-	"*) continue ;;
+    esac
     git show ":$file" > "$scratch/staged"
     "$bin/biome" format --stdin-file-path="$file" < "$scratch/staged" > "$scratch/formatted" 2>/dev/null || true
     cmp -s "$scratch/staged" "$scratch/formatted" || unformatted="$unformatted $file"
