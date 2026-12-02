@@ -49,6 +49,7 @@
     "check": "bun run check:static && bun run tasks build test",
     "check:static": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow",
     "tasks": "bun scripts/turbo-run.ts",
+    "prune": "bun scripts/prune.ts",
     "build:bundles": "turbo run build",
     "check:bundles": "bun scripts/check-bundles.ts",
     "check:changesets": "bun run --bun changeset status --since origin/main && bun scripts/check-gated-paths.ts",

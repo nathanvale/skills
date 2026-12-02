@@ -21,7 +21,8 @@
     "packages/test-support/src/test-run.ts",
     "packages/test-support/src/preload.ts",
     "scripts/check-bundles.ts",
-    "scripts/turbo-run.ts"
+    "scripts/turbo-run.ts",
+    "scripts/prune.ts"
   ],
   "typeAware": {
     "enabled": true,

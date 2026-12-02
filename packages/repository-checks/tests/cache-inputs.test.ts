@@ -191,6 +191,21 @@ const packageInputs: readonly InputRow[] = [
     invalidates: [repositoryChecksTest],
   },
   {
+    input: "$TURBO_ROOT$ turbo.json, whose task descriptions a check reads",
+    change: { file: "turbo.json" },
+    invalidates: [repositoryChecksTest],
+  },
+  {
+    input: "$TURBO_ROOT$ AGENTS.md",
+    change: { file: "AGENTS.md" },
+    invalidates: [repositoryChecksTest],
+  },
+  {
+    input: "$TURBO_ROOT$ scripts/turbo-run.ts",
+    change: { file: "scripts/turbo-run.ts" },
+    invalidates: [repositoryChecksTest],
+  },
+  {
     input: "repository-checks tests",
     change: { file: "packages/repository-checks/tests/git-fixture.test.ts" },
     invalidates: [repositoryChecksTest],
