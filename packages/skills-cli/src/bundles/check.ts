@@ -63,18 +63,29 @@ async function compareBundles(
   for (const [index, bundle] of bundles.entries()) {
     const fresh = join(scratch, String(index), bundle.output);
     const named = relative(root, join(bundle.folder, bundle.output));
+    const committed = join(bundle.folder, bundle.output);
     const built = await runProgram(
       programs,
       bun,
-      [`--cwd=${bundle.folder}`, bundler, bundle.entry, fresh],
+      [
+        `--cwd=${bundle.folder}`,
+        bundler,
+        bundle.entry,
+        fresh,
+        `--committed-output=${committed}`,
+      ],
       bundleMilliseconds,
     );
     if (!built.ok)
       return { kind: "failed", detail: `${named}: ${built.detail}` };
-    const committed = join(bundle.folder, bundle.output);
-    if (!existsSync(committed)) stale.push(`${named} (missing)`);
-    else if (!readFileSync(committed).equals(readFileSync(fresh)))
-      stale.push(named);
+    for (const suffix of ["", ".map"]) {
+      const committedFile = `${committed}${suffix}`;
+      if (!existsSync(committedFile)) stale.push(`${named}${suffix} (missing)`);
+      else if (
+        !readFileSync(committedFile).equals(readFileSync(`${fresh}${suffix}`))
+      )
+        stale.push(`${named}${suffix}`);
+    }
   }
   return { kind: "checked", count: bundles.length, stale };
 }
@@ -84,7 +95,7 @@ export function bundlesCheckCommand(parsePath: PathParser) {
     identity,
     route: ["bundles", "check"],
     summary:
-      "Check that every committed workspace bundle matches a fresh build with @repo/bundler.",
+      "Check that every committed workspace bundle and its source map match a fresh build with @repo/bundler.",
     input: {
       arguments: [],
       options: [rootOption],
@@ -99,18 +110,19 @@ export function bundlesCheckCommand(parsePath: PathParser) {
         ...readOnlyStation,
         commandIdentity: identity,
         causeCode: succeeded,
-        trigger: "Every committed bundle matches a fresh build byte for byte.",
+        trigger:
+          "Every committed bundle and its source map match a fresh build byte for byte.",
         guidance: { next: { kind: "done" } },
         repairAction: null,
         independentObservable:
-          "A fresh build of each bundle equals its committed dist/ file.",
+          "A fresh build of each bundle and its map equals its committed dist/ files.",
       }),
       station(repositoryCauses, {
         ...readOnlyStation,
         commandIdentity: identity,
         causeCode: "DOMAIN_BUNDLES_STALE",
         trigger:
-          "A committed bundle differs from a fresh build, or is missing.",
+          "A committed bundle or its source map differs from a fresh build, or is missing.",
         guidance: {
           next: {
             kind: "instruction",
@@ -171,7 +183,7 @@ export function bundlesCheckCommand(parsePath: PathParser) {
         return context.result(
           { commandIdentity: identity, causeCode: succeeded },
           {
-            message: `Verified ${String(compared.count)} workspace bundle${compared.count === 1 ? "" : "s"} match fresh builds.`,
+            message: `Verified ${String(compared.count)} workspace bundle${compared.count === 1 ? "" : "s"} and source map${compared.count === 1 ? "" : "s"} match fresh builds.`,
             data: { root, checked: compared.count },
             effects: noEffects,
           },

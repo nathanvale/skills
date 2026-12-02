@@ -127,3 +127,31 @@ test("bundles check names the bundle the bundler cannot build", () => {
     expect(ran.message).toContain(`Bundle build failed for ${committedBundle}`);
   });
 });
+
+test("bundles check refuses a committed source map that differs from a fresh build", () => {
+  withWorkspace((root) => {
+    const map = join(root, `${committedBundle}.map`);
+    writeFileSync(
+      map,
+      readFileSync(map, "utf8").replace('"version"', '"version" '),
+    );
+    const ran = runCli(["bundles", "check", "--root", root]);
+    expect(ran).toMatchObject({
+      exitCode: 3,
+      body: { result: { causeCode: "DOMAIN_BUNDLES_STALE" } },
+    });
+    expect(ran.message).toContain(`Stale bundles: ${committedBundle}.map.`);
+  });
+});
+
+test("bundles check refuses a bundle whose committed source map is missing", () => {
+  withWorkspace((root) => {
+    rmSync(join(root, `${committedBundle}.map`));
+    const ran = runCli(["bundles", "check", "--root", root]);
+    expect(ran).toMatchObject({
+      exitCode: 3,
+      body: { result: { causeCode: "DOMAIN_BUNDLES_STALE" } },
+    });
+    expect(ran.message).toContain(`${committedBundle}.map (missing)`);
+  });
+});
