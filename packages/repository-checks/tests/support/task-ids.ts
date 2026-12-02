@@ -18,7 +18,7 @@ export const repositoryChecksTest = "@repo/repository-checks#test";
 export const skillsCliTest = "@repo/skills-cli#test";
 export const testDesignTest = "@repo/test-design#test";
 
-export const everyCommandTask: readonly string[] = [
+export const bundledPackageTasks: readonly string[] = [
   reground.build,
   reground.test,
   cvTailor.build,
@@ -27,6 +27,10 @@ export const everyCommandTask: readonly string[] = [
   googleContacts.test,
   helloWorld.build,
   helloWorld.test,
+];
+
+export const everyCommandTask: readonly string[] = [
+  ...bundledPackageTasks,
   repositoryChecksTest,
   skillsCliTest,
   testDesignTest,

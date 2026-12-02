@@ -11,6 +11,7 @@ import {
   type TaskRows,
 } from "./support/repository-copy.ts";
 import {
+  bundledPackageTasks,
   cvTailor,
   everyCommandTask,
   googleContacts,
@@ -50,17 +51,6 @@ const globalInputs: readonly InputRow[] = [
     change: { env: { NODE_ENV: flipped("NODE_ENV", "production") } },
   },
 ].map((row) => ({ ...row, invalidates: everyCommandTask }));
-
-const bundledPackageTasks: readonly string[] = [
-  reground.build,
-  reground.test,
-  cvTailor.build,
-  cvTailor.test,
-  googleContacts.build,
-  googleContacts.test,
-  helloWorld.build,
-  helloWorld.test,
-];
 
 const sharedPackageInputs: readonly InputRow[] = [
   {
