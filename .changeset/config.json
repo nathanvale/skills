@@ -5,10 +5,13 @@
   "format": "auto",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
-  "ignore": [],
+  "ignore": ["@repo/*"],
   "fixed": [],
   "linked": [],
   "updateInternalDependencies": "patch",
-  "privatePackages": { "version": true, "tag": false },
+  "privatePackages": {
+    "version": true,
+    "tag": false
+  },
   "changedFilePatterns": ["src/**", "package.json"]
 }

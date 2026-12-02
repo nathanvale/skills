@@ -31,8 +31,15 @@ function changedPaths(...range: readonly string[]): string[] {
     .filter((path) => path !== "");
 }
 
+const packageSource =
+  /^(?:skills\/[^/]+\/[^/]+|hooks\/[^/]+\/[^/]+|packages\/[^/]+)\/src\//;
+
 function isGatedPath(path: string): boolean {
-  return path === "package.json" || path.startsWith("src/");
+  return (
+    path === "package.json" ||
+    path.endsWith("/package.json") ||
+    packageSource.test(path)
+  );
 }
 
 const mergeBase = git("merge-base", baseRef, "HEAD").trim();

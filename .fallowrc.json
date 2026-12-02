@@ -20,7 +20,8 @@
     "packages/bundler/src/bundle.ts",
     "packages/test-support/src/test-run.ts",
     "packages/test-support/src/preload.ts",
-    "scripts/check-bundles.ts"
+    "scripts/check-bundles.ts",
+    "scripts/turbo-run.ts"
   ],
   "typeAware": {
     "enabled": true,
@@ -96,7 +97,7 @@
     "complexity-cognitive": "error",
     "complexity-crap": "off",
     "complexity-file-lines": "error",
-    "package-cycle": "off",
+    "package-cycle": "error",
     "weakened-tests": "off",
     "added-suppression": "off",
     "test-only-branch": "off",
@@ -129,7 +130,7 @@
     "rules": [
       {
         "from": "internal",
-        "allow": ["skill"]
+        "allow": ["internal/test-support", "skill"]
       },
       {
         "from": "skill",

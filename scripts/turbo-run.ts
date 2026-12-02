@@ -1,0 +1,72 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+type FailedTask = {
+  readonly packageName: string;
+  readonly task: string;
+  readonly logFile: string;
+};
+
+const quietFlags = ["--output-logs=errors-only", "--summarize"];
+const summaryLine = /^Summary:\s+(\S+\.json)\s*$/m;
+
+function own(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return undefined;
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
+}
+
+function failedTasks(root: string, summaryFile: string): FailedTask[] {
+  const tasks = own(JSON.parse(readFileSync(summaryFile, "utf8")), "tasks");
+  if (!Array.isArray(tasks)) return [];
+  const listed: readonly unknown[] = tasks;
+  return listed.flatMap((task) => {
+    const exitCode = own(own(task, "execution"), "exitCode");
+    const logFile = own(task, "logFile");
+    if (typeof exitCode !== "number" || exitCode === 0) return [];
+    return [
+      {
+        packageName: String(own(task, "package")),
+        task: String(own(task, "task")),
+        logFile: typeof logFile === "string" ? join(root, logFile) : "",
+      },
+    ];
+  });
+}
+
+function report(root: string, output: string): string {
+  const summaryFile = summaryLine.exec(output)?.[1];
+  if (summaryFile === undefined || !existsSync(summaryFile))
+    return "turbo-run: Turborepo wrote no run summary, so no failed task can be named. Repair: rerun with the same arguments and read the output above.\n";
+  const failed = failedTasks(root, summaryFile);
+  return failed
+    .map(
+      ({ packageName, task, logFile }) =>
+        `failed: ${packageName} ${task}\n  log: ${logFile}${existsSync(logFile) ? "" : " (missing)"}\n`,
+    )
+    .join("");
+}
+
+async function main(args: readonly string[], root: string): Promise<number> {
+  const child = Bun.spawn(
+    [
+      join(root, "node_modules", ".bin", "turbo"),
+      "run",
+      ...args,
+      ...quietFlags,
+    ],
+    { cwd: root, stdin: "inherit", stdout: "pipe", stderr: "inherit" },
+  );
+  let output = "";
+  const decoder = new TextDecoder();
+  for await (const chunk of child.stdout) {
+    process.stdout.write(chunk);
+    output += decoder.decode(chunk, { stream: true });
+  }
+  const code = await child.exited;
+  if (code !== 0) process.stderr.write(report(root, output));
+  return code;
+}
+
+if (import.meta.main)
+  process.exitCode = await main(process.argv.slice(2), process.cwd());
