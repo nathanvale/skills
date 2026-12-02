@@ -4,6 +4,7 @@ Use the existing repository CLI at `packages/skills-cli/src/cli.ts`. Add command
 Keep domain implementation in separate files and preserve one public application CLI.
 
 Check command: `bun run check`
+The whole gate: `bun run check`. Types only: `bun check` (Bun's own type checker, agent-friendly output).
 Fresh worktree: `bun install --frozen-lockfile && bun run setup`
 Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`; failures name each task and its log file)
 Ask what a change would rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
