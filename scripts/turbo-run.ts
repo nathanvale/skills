@@ -50,7 +50,7 @@ function report(root: string, output: string): string {
 async function main(args: readonly string[], root: string): Promise<number> {
   const child = Bun.spawn(
     [
-      join(root, "node_modules", ".bin", "turbo"),
+      join(import.meta.dir, "..", "node_modules", ".bin", "turbo"),
       "run",
       ...args,
       ...quietFlags,

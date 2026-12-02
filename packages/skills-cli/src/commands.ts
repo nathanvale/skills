@@ -13,11 +13,20 @@ import {
   FLOATING_SKILL_REPAIR,
   inspectUserSkillFolders,
 } from "./floating-skill/floating-skill.ts";
+import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
 
 const causes = {
   ...sharedCauses,
   ...helloWorldCauses,
   DOMAIN_SKILLS_INVALID: {
+    outcome: "refused",
+    transactionState: "unchanged",
+    failureClass: "domain",
+    exitCode: 3,
+    retryable: false,
+    guidance: "next",
+  },
+  DOMAIN_TURBOREPO_SKILL_MISSING: {
     outcome: "refused",
     transactionState: "unchanged",
     failureClass: "domain",
@@ -306,6 +315,113 @@ const floatingSkillList = command({
   },
 });
 
+const doctorInput = {
+  ...noInput,
+  options: [
+    {
+      name: "--home",
+      aliases: [],
+      summary:
+        "Home directory whose agent installs to check (defaults to the current user's home directory).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 4096,
+        choices: null,
+        pattern: null,
+      },
+    },
+    {
+      name: "--agent",
+      aliases: [],
+      summary: "Check one agent only (default: every supported agent).",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string",
+        minLength: 1,
+        maxLength: 64,
+        choices: DOCTOR_AGENTS,
+        pattern: null,
+      },
+    },
+  ],
+} as const;
+
+const turborepoSkillRepair =
+  "run the install command the message names for that agent, then run bun run doctor again.";
+
+const doctor = command({
+  identity: "skills.doctor",
+  route: ["doctor"],
+  summary:
+    "Check that each supported agent has the vendored turborepo skill installed (Claude Code first).",
+  input: doctorInput,
+  capabilities: {},
+  stations: [
+    station(causes, {
+      ...stationWords,
+      commandIdentity: "skills.doctor",
+      causeCode: succeeded,
+      trigger:
+        "Every checked agent has a readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
+      guidance: { next: { kind: "done" } },
+      repairAction: null,
+      independentObservable:
+        "Each checked agent's install record names a folder holding skills/turborepo/SKILL.md.",
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: "skills.doctor",
+      causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
+      trigger:
+        "A checked agent has no readable turborepo SKILL.md from the nathanvale-skills-vendored plugin.",
+      guidance: {
+        next: {
+          kind: "instruction",
+          text: "Install the vendored plugin with the command in the message, then run bun run doctor again.",
+        },
+      },
+      repairAction: `Install nathanvale-skills-vendored for each named agent: ${turborepoSkillRepair}`,
+      independentObservable:
+        "At least one checked agent's install record names no readable skills/turborepo/SKILL.md.",
+    }),
+  ],
+  run: (input, context) => {
+    const report = inspectTurborepoSkill(input["--home"], input["--agent"]);
+    const missing = report.findings.filter(
+      (finding) => finding.skillFile === null,
+    );
+    if (missing.length > 0)
+      return context.result(
+        {
+          commandIdentity: "skills.doctor",
+          causeCode: "DOMAIN_TURBOREPO_SKILL_MISSING",
+        },
+        {
+          message: missing
+            .map(
+              (finding) =>
+                `[turborepo-skill] ${finding.agent} has no turborepo skill under ${report.home}. Repair: ${finding.installCommand}`,
+            )
+            .join("; "),
+          data: null,
+          effects: noEffects,
+        },
+      );
+    return context.result(
+      { commandIdentity: "skills.doctor", causeCode: succeeded },
+      {
+        message: `The turborepo skill is installed for ${report.findings.map((finding) => finding.agent).join(", ")}.`,
+        data: report,
+        effects: noEffects,
+      },
+    );
+  },
+});
+
 export const skillCauses = causes;
 
 export const commands = [
@@ -314,5 +430,6 @@ export const commands = [
   validate,
   floatingSkillCheck,
   floatingSkillList,
+  doctor,
   helloWorldCommand,
 ] as const;

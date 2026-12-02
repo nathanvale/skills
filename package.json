@@ -44,6 +44,7 @@
   },
   "scripts": {
     "start": "skills",
+    "doctor": "skills doctor",
     "regenerate": "turbo run build",
     "check": "bun run check:static && bun run tasks build test",
     "check:static": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow",

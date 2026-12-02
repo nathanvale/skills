@@ -1,0 +1,94 @@
+import { accessSync, constants, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export const DOCTOR_AGENTS = ["claude-code"] as const;
+
+type DoctorAgent = (typeof DOCTOR_AGENTS)[number];
+
+type AgentHome = {
+  readonly agent: DoctorAgent;
+  readonly pluginKey: string;
+  readonly installCommand: string;
+  readonly installRecord: (home: string) => string;
+};
+
+type AgentFinding = {
+  readonly agent: DoctorAgent;
+  readonly skillFile: string | null;
+  readonly installCommand: string;
+};
+
+export type DoctorReport = {
+  readonly home: string;
+  readonly findings: readonly AgentFinding[];
+};
+
+const vendoredSkill = join("skills", "turborepo", "SKILL.md");
+
+const agentHomes: readonly AgentHome[] = [
+  {
+    agent: "claude-code",
+    pluginKey: "nathanvale-skills-vendored@nathanvale-vendored",
+    installCommand:
+      "claude plugin install nathanvale-skills-vendored@nathanvale-vendored",
+    installRecord: (home) =>
+      join(home, ".claude", "plugins", "installed_plugins.json"),
+  },
+];
+
+function own(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return undefined;
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
+}
+
+function readJson(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+function readable(path: string): boolean {
+  try {
+    accessSync(path, constants.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function installedSkillFile(home: string, agentHome: AgentHome): string | null {
+  const installs = own(
+    own(readJson(agentHome.installRecord(home)), "plugins"),
+    agentHome.pluginKey,
+  );
+  if (!Array.isArray(installs)) return null;
+  const files: readonly unknown[] = installs;
+  for (const install of files) {
+    const installPath = own(install, "installPath");
+    if (typeof installPath !== "string") continue;
+    const skillFile = join(installPath, vendoredSkill);
+    if (readable(skillFile)) return skillFile;
+  }
+  return null;
+}
+
+export function inspectTurborepoSkill(
+  home: string | undefined,
+  agent: string | undefined,
+): DoctorReport {
+  const scanned = home ?? homedir();
+  return {
+    home: scanned,
+    findings: agentHomes
+      .filter((entry) => agent === undefined || entry.agent === agent)
+      .map((entry) => ({
+        agent: entry.agent,
+        skillFile: installedSkillFile(scanned, entry),
+        installCommand: entry.installCommand,
+      })),
+  };
+}
