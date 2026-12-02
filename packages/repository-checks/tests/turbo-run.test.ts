@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { repositoryRoot, testFolder } from "@repo/test-support";
 import { toolEnv } from "./support/tool-env.ts";
 
@@ -111,7 +111,7 @@ function cachedTasks(stdout: string): number | undefined {
   return cached === undefined ? undefined : Number(cached);
 }
 
-test("a PATH-hashing task replays from cache when bun run has prepended its node_modules/.bin folders, and misses when a real tool folder is added", () => {
+test("a PATH-hashing task replays from cache when bun run has prepended this repository's node_modules/.bin folders, and misses when a real tool folder is added or a user's own package bin folder leads", () => {
   const root = fixtureRepository(`echo ${noisyLine}`);
   const shellPath = toolEnv().PATH ?? "";
   const bunRunPath = [
@@ -119,23 +119,22 @@ test("a PATH-hashing task replays from cache when bun run has prepended its node
     join(root, "node_modules", ".bin"),
     join(root, "..", "node_modules", ".bin"),
     shellPath,
-  ].join(":");
+  ].join(delimiter);
+  const userPackageBin = [
+    join(root, "..", "elsewhere", "node_modules", ".bin"),
+    shellPath,
+  ].join(delimiter);
   try {
-    const first = runWrapper(root, shellPath);
-    const throughBunRun = runWrapper(root, bunRunPath);
-    const withToolFolder = runWrapper(root, `${shellPath}:${root}/tools`);
+    const runs = [
+      shellPath,
+      bunRunPath,
+      [shellPath, join(root, "tools")].join(delimiter),
+      userPackageBin,
+    ].map((path) => runWrapper(root, path));
     expect({
-      exitCodes: [
-        first.exitCode,
-        throughBunRun.exitCode,
-        withToolFolder.exitCode,
-      ],
-      cached: [
-        cachedTasks(first.stdout),
-        cachedTasks(throughBunRun.stdout),
-        cachedTasks(withToolFolder.stdout),
-      ],
-    }).toEqual({ exitCodes: [0, 0, 0], cached: [0, 1, 0] });
+      exitCodes: runs.map((run) => run.exitCode),
+      cached: runs.map((run) => cachedTasks(run.stdout)),
+    }).toEqual({ exitCodes: [0, 0, 0, 0], cached: [0, 1, 0, 0] });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

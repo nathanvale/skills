@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { delimiter, isAbsolute, join, relative, resolve } from "node:path";
 
 type FailedTask = {
   readonly packageName: string;
@@ -11,10 +11,26 @@ const quietFlags = ["--output-logs=errors-only", "--summarize"];
 const summaryLine = /^Summary:\s+(\S+\.json)\s*$/m;
 const packageRunnerBin = /[\\/]node_modules[\\/]\.bin[\\/]?$/;
 
-function pathWithoutPackageRunnerBins(path: string): string {
+function realFolder(folder: string): string {
+  return existsSync(folder) ? realpathSync(folder) : resolve(folder);
+}
+
+function within(parent: string, child: string): boolean {
+  const path = relative(parent, child);
+  return !path.startsWith("..") && !isAbsolute(path);
+}
+
+function binBunAddsForRoot(root: string, entry: string): boolean {
+  if (!packageRunnerBin.test(entry)) return false;
+  const folder = realFolder(resolve(entry, "..", ".."));
+  const realRoot = realFolder(root);
+  return within(realRoot, folder) || within(folder, realRoot);
+}
+
+function pathWithoutBunRunBins(root: string, path: string): string {
   const entries = path.split(delimiter);
   const firstShellEntry = entries.findIndex(
-    (entry) => !packageRunnerBin.test(entry),
+    (entry) => !binBunAddsForRoot(root, entry),
   );
   return firstShellEntry === -1
     ? ""
@@ -72,7 +88,7 @@ async function main(args: readonly string[], root: string): Promise<number> {
       cwd: root,
       env: {
         ...process.env,
-        PATH: pathWithoutPackageRunnerBins(process.env.PATH ?? ""),
+        PATH: pathWithoutBunRunBins(root, process.env.PATH ?? ""),
       },
       stdin: "inherit",
       stdout: "pipe",
