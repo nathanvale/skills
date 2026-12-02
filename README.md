@@ -151,6 +151,7 @@ The repository CLI has these commands. Add `--json` for one machine-readable res
 - `greet <name>`: run the `hello-world` reference command.
 - `bundles check`: exit 3 when a committed bundle differs from a fresh `@repo/bundler` build, or is missing (run by `bun run check:bundles`). `--root <path>` checks another workspace.
 - `changesets gate`: exit 3 when the branch changes a `package.json` or a package's `src/` and adds no changeset (run by `bun run check:changesets`). `--base <ref>` sets the ref to compare with (default `origin/main`).
+- `recorded-size check --base <revision>`: exit 3 when a function, file or eslint suppression count recorded in `fallow-health-recorded-hits.json` or `eslint-suppressions.json` grows from base to head (default `HEAD`) without a new `approved` reason (run by `bun run check:recorded-health-sizes` and CI). Fallow measures both revisions under the base revision's settings. `--root <path>` and `--fallow <path>` check another checkout.
 
 ### Add a skill with a portable kernel CLI
 
