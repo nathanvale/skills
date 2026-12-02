@@ -5,8 +5,8 @@ Keep domain implementation in separate files and preserve one public application
 
 Check command: `bun run check`
 Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`)
-Ask what a change would rerun, with reasons, without running it: `turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
-List packages, their paths and tasks: `turbo ls --output=json`
+Ask what a change would rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
+List packages, their paths and tasks: `bunx turbo ls --output=json`
 Build portable skill CLIs and bundles: `bun run build:bundles`
 Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
 Smoke: `bun run start -- --help`
