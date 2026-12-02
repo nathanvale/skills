@@ -50,6 +50,14 @@ test.concurrent("concurrent passing test that logs", async () => {
   markPassingStarted();
   await failingLogged;
 });
+test.concurrent(
+  "concurrent test that times out",
+  async () => {
+    console.log(["concurrent", "timeout", "log-line"].join("-"));
+    await new Promise<never>(() => {});
+  },
+  50,
+);
 test("failing test that logs", async () => {
   console.log(["failing", "test-log-line"].join("-"));
   await Promise.resolve();
@@ -96,7 +104,11 @@ test("a passing test's console output is held back and a failing test's is print
   expect(output).toContain("concurrent-failing-log-line");
   expect(output).not.toContain("concurrent-passing-log-line");
   expect(output).not.toContain("(fail) table row holding a function");
-  expect(output).toMatch(/^ 4 pass\n 3 fail$/m);
+  expect(output).toContain(
+    'Console output held from test "concurrent test that times out"',
+  );
+  expect(output).toContain("concurrent-timeout-log-line");
+  expect(output).toMatch(/^ 4 pass\n 4 fail$/m);
 });
 
 test("test-run writes a JUnit report under CI and none outside it", () => {

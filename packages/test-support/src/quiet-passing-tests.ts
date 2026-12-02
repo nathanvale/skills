@@ -1,5 +1,5 @@
 import * as bunTest from "bun:test";
-import { mock, onTestFinished } from "bun:test";
+import { afterAll, mock, onTestFinished } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 const heldConsoleMethods = ["log", "info", "debug"] as const;
@@ -30,6 +30,7 @@ const realConsole: Record<HeldConsoleMethod, AnyFunction> = {
 };
 
 type HeldTest = {
+  readonly name: string;
   readonly calls: HeldConsoleCall[];
   finished: boolean;
 };
@@ -37,6 +38,7 @@ type TestBodyKind = "test" | "each";
 
 const testApiTargets = new WeakMap<object, object>();
 const heldTests = new AsyncLocalStorage<HeldTest>();
+const testsWithoutFinishHook = new Set<HeldTest>();
 
 function replay(calls: readonly HeldConsoleCall[]): void {
   for (const call of calls) realConsole[call.method](...call.args);
@@ -58,26 +60,42 @@ function endsWithFunction(body: AnyFunction, args: unknown[]): boolean {
   );
 }
 
-function finishOnTimeout(finish: () => void): void {
+function finishOnTimeout(held: HeldTest, finish: () => void): void {
   try {
     onTestFinished(finish);
   } catch (error) {
     void error;
+    testsWithoutFinishHook.add(held);
   }
 }
 
-function heldTestBody(body: AnyFunction, kind: TestBodyKind): AnyFunction {
+function replayTestsThatNeverFinished(): void {
+  for (const held of testsWithoutFinishHook) {
+    if (held.finished || held.calls.length === 0) continue;
+    realConsole.log(
+      `Console output held from test "${held.name}", which never finished (it timed out or never settled):`,
+    );
+    replay(held.calls);
+  }
+}
+
+function heldTestBody(
+  body: AnyFunction,
+  kind: TestBodyKind,
+  name: string,
+): AnyFunction {
   function heldBody(this: unknown, ...args: unknown[]): unknown {
     const lastArgumentIsFunction = endsWithFunction(body, args);
     if (kind === "each" && lastArgumentIsFunction)
       return body.apply(this, args);
-    const held: HeldTest = { calls: [], finished: false };
+    const held: HeldTest = { name, calls: [], finished: false };
     const finish = (passed: boolean) => {
       if (held.finished) return;
       held.finished = true;
+      testsWithoutFinishHook.delete(held);
       if (!passed) replay(held.calls);
     };
-    finishOnTimeout(() => finish(false));
+    finishOnTimeout(held, () => finish(false));
     if (lastArgumentIsFunction) {
       const done = args.at(-1) as AnyFunction;
       args[args.length - 1] = (error?: unknown) => {
@@ -122,12 +140,13 @@ function unwrappedReceiver(receiver: unknown): unknown {
 function heldTestApi<Api extends object>(api: Api, kind: TestBodyKind): Api {
   const held = new Proxy(api, {
     apply(target, thisArgument, args: unknown[]) {
+      const name = typeof args[0] === "string" ? args[0] : "unnamed test";
       const result: unknown = Reflect.apply(
         target as AnyFunction,
         unwrappedReceiver(thisArgument),
         args.map((arg) =>
           typeof arg === "function"
-            ? heldTestBody(arg as AnyFunction, kind)
+            ? heldTestBody(arg as AnyFunction, kind, name)
             : arg,
         ),
       );
@@ -151,6 +170,7 @@ export function holdPassingTestConsoleOutput(): void {
       if (held === undefined || held.finished) realConsole[method](...args);
       else held.calls.push({ method, args });
     };
+  afterAll(replayTestsThatNeverFinished);
   const test = heldTestApi(bunTest.test, "test");
   void mock.module("bun:test", () => ({ ...bunTest, test, it: test }));
 }
