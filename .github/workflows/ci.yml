@@ -15,7 +15,6 @@ env:
   TURBO_TELEMETRY_DISABLED: "1"
   CACHE_PATHS: |
     .turbo/cache
-    ~/.bun/install/cache
 
 jobs:
   check:
@@ -28,7 +27,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - name: Restore the Turborepo task cache and the Bun install cache
+      - name: Restore the Turborepo task cache
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CACHE_PATHS }}
