@@ -29,7 +29,7 @@ type HealthData = {
   readonly renames: ReadonlyMap<string, string>;
 };
 
-const HEALTH_FILE = "fallow-health-recorded-hits.json";
+const HEALTH_FILE = "recorded-hits/fallow-health.json";
 const ESLINT_FILE = "eslint-suppressions.json";
 const HEALTH_KEYS =
   "kind finding_counts identity_finding_counts runtime_coverage_findings target_keys approved".split(
