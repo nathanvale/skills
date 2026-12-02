@@ -1,0 +1,68 @@
+name: Nightly mutation report
+
+on:
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+    inputs:
+      max_mutants:
+        description: Most mutants to run
+        required: false
+        default: "300"
+      since:
+        description: Git ref whose later changes to mutate (default the main commit of 24 hours ago)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Install Poppler for PDF text and metadata tests
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Mutate the code changed since the last report (report only, never a gate)
+        env:
+          MAX_MUTANTS: ${{ inputs.max_mutants || '300' }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          base="${SINCE:-$(git rev-list -n 1 --before='24 hours ago' HEAD)}"
+          if [ -z "$base" ] || [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then
+            echo "No commit changed code since the last report." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node_modules/.bin/fallow mutation --changed-since "$base" --max-mutants "$MAX_MUTANTS" --format json --quiet > mutation-report.json
+          jq -r --arg base "$base" '
+            "## Mutation report since \($base)",
+            "",
+            "Status: \(.completion.status) \(.completion.reasons // [] | join(", "))",
+            "",
+            "| killed | survived | timeout | no coverage | pending | score |",
+            "| --- | --- | --- | --- | --- | --- |",
+            "| \(.summary.counts.killed) | \(.summary.counts.survived) | \(.summary.counts.timeout) | \(.summary.counts.no_coverage) | \(.summary.counts.pending) | \(.summary.score // "none") |",
+            "",
+            "### Survivors (a change no test detects)",
+            "",
+            (.mutants[] | select(.status == "survived") | "- `\(.file):\(.line)` \(.function // "") \(.change.from) -> \(.change.to)")
+          ' mutation-report.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the full report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: mutation-report.json
+          if-no-files-found: ignore
+          retention-days: 14
