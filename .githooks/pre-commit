@@ -17,9 +17,10 @@ staged() {
   git diff --cached --name-only --diff-filter=ACMR -z -- "$@"
 }
 
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
 check_staged_blobs() {
-  scratch=$(mktemp -d)
-  trap 'rm -rf "$scratch"' EXIT
   unformatted=$(staged | BIOME="$bin/biome" SCRATCH="$scratch" xargs -0 sh -c '
     for file do
       case "$(git diff --cached --numstat -- "$file")" in
@@ -45,12 +46,32 @@ if [ -n "$(staged | tr -d '\0')" ]; then
   fi
 fi
 
-source_edits=$(staged '*.ts' '*.mts' '*.cts' '*.mjs' | tr -d '\0')
-if [ -n "$source_edits" ]; then
-  staged '*.ts' '*.mts' '*.cts' '*.mjs' | xargs -0 "$bin/eslint" --config eslint.config.mjs --max-warnings 0 --no-warn-ignored --suppressions-location recorded-hits/eslint-suppressions.json -f ./config/agent-formatter.mjs -- || {
-    echo "pre-commit: lint errors above. Repair: correct each one in code, stage the change, and commit again. Done when bun run lint passes." >&2
-    exit 1
-  }
+eslint_args="--config eslint.config.mjs --max-warnings 0 --no-warn-ignored --suppressions-location recorded-hits/eslint-suppressions.json -f ./config/agent-formatter.mjs"
+staged '*.ts' '*.mts' '*.cts' '*.mjs' | SCRATCH="$scratch" xargs -0 sh -c '
+  for file do
+    if git diff --quiet -- "$file"; then
+      printf "%s\0" "$file" >> "$SCRATCH/whole"
+    else
+      printf "%s\0" "$file" >> "$SCRATCH/partial"
+    fi
+  done
+' sh
+lint_failed=0
+if [ -s "$scratch/whole" ]; then
+  xargs -0 "$bin/eslint" $eslint_args -- < "$scratch/whole" || lint_failed=1
+fi
+if [ -s "$scratch/partial" ]; then
+  ESLINT="$bin/eslint" ESLINT_ARGS="$eslint_args" xargs -0 sh -c '
+    failed=0
+    for file do
+      git show ":$file" | "$ESLINT" $ESLINT_ARGS --stdin --stdin-filename "$file" || failed=1
+    done
+    exit "$failed"
+  ' sh < "$scratch/partial" || lint_failed=1
+fi
+if [ "$lint_failed" -ne 0 ]; then
+  echo "pre-commit: lint errors above (staged copies). Repair: correct each one in code, stage the change, and commit again. Done when bun run lint passes." >&2
+  exit 1
 fi
 
 "$bin/fallow" audit --staged --quiet || {
