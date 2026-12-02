@@ -20,8 +20,7 @@
     "packages/bundler/src/bundle.ts",
     "packages/test-support/src/test-run.ts",
     "packages/test-support/src/preload.ts",
-    "scripts/turbo-run.ts",
-    "scripts/prune.ts"
+    "scripts/turbo-run.ts"
   ],
   "typeAware": {
     "enabled": true,

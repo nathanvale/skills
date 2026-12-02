@@ -49,7 +49,7 @@
     "check": "bun run check:static && bun run tasks build test",
     "check:static": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow",
     "tasks": "bun scripts/turbo-run.ts",
-    "prune": "bun scripts/prune.ts",
+    "prune": "bun packages/skills-cli/src/cli.ts prune",
     "build:bundles": "turbo run build",
     "check:bundles": "bun packages/skills-cli/src/cli.ts bundles check",
     "check:changesets": "bun run --bun changeset status --since origin/main && bun packages/skills-cli/src/cli.ts changesets gate",

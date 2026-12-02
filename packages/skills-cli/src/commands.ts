@@ -1,6 +1,8 @@
 import type { CauseTable, commonCauses } from "agent-cli-kernel";
 import { command, contractFor, station } from "agent-cli-kernel";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
+import { stateAddon } from "agent-cli-kernel/addons/state";
+import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
 import { helloWorldCauses, helloWorldCommand } from "@repo/hello-world";
 import {
   discoverSkills,
@@ -13,7 +15,9 @@ import {
 import { DOCTOR_AGENTS, inspectTurborepoSkill } from "./doctor/doctor.ts";
 import { bundlesCheckCommand } from "./bundles/check.ts";
 import { changesetsGateCommand } from "./changesets/gate.ts";
-import { lateBoundPathParser } from "./shared/programs.ts";
+import { checkoutRoot, lateBoundPathParser } from "./shared/programs.ts";
+import { pruneCommands } from "./prune/prune.ts";
+import { stateFolder } from "./prune/rules.ts";
 import { repositoryCauses } from "./shared/repository-causes.ts";
 
 const causes = {
@@ -437,13 +441,30 @@ export const commands = [
   changesetsGateCommand(pathBoundary.parse),
 ] as const;
 
-export function skillsContract() {
+export function skillsContract(
+  environment: Readonly<Record<string, string | undefined>>,
+) {
+  const state = stateAddon({
+    root: stateFolder(
+      environment,
+      xdgBaseFolder(environment, "state"),
+      `${checkoutRoot}/node_modules/.cache/skills-cli/state`,
+    ),
+    report: "skills.prune.pending",
+  });
   const contract = contractFor({
     cli: "skills",
     causes,
-    commands,
-    installedAddons: ["programs"],
+    commands: [...commands, ...pruneCommands(state, pathBoundary.parse)],
+    state: state.descriptor,
+    installedAddons: ["state", "programs"],
   });
   pathBoundary.bind(contract.boundary.path);
-  return { contract, setup: { addons: { programs: programsAddon() } } };
+  return {
+    contract,
+    setup: {
+      addons: { programs: programsAddon() },
+      emergencyRecord: state.emergencyRecord,
+    },
+  };
 }

@@ -6,7 +6,7 @@ Keep domain implementation in separate files and preserve one public application
 Check command: `bun run check`
 Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`)
 Build portable skill CLIs and bundles: `bun run build:bundles`
-Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
+Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (`skills prune`; it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling; `skills prune pending` lists a prune that never finished)
 Smoke: `bun run start -- --help`
 Turborepo: read the `nathanvale-skills-vendored:turborepo` skill, then the bundled docs at `node_modules/turbo/docs/README.md`, before changing `turbo.json`, a package script or CI; `turbo docs "<question>"` searches the live docs.
 Source packet: `https://github.com/nathanvale/skills`
