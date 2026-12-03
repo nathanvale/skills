@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The five-line test brief</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 14 · Source: Kent Beck, Test Desiderata; Kent C. Dodds, How to Know What to Test</p>
+  <h1>The five-line test brief</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can state what a test actually proves, and what it leaves out, in five plain lines before writing a single assertion.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Before editing a test, write five short lines naming the <strong>behaviour</strong> (the visible promise, not a method name), the <strong>seam</strong> (the lowest public boundary that honestly reaches that promise), and the <strong>oracle</strong> (where the expected result comes from without sharing production code). Finish with <strong>red</strong> (the smallest code change that must make the test fail) and <strong>unproved</strong> (what this test does not cover, such as other platforms or hosted systems).</p>
+
+<h2>Why it matters</h2>
+<p>Most bad tests fail at the design stage, before any code is typed: they test a private helper, borrow the production formula as their expected value, or quietly skip the platform where bugs happen. Five lines take thirty seconds and expose every one of those mistakes early.</p>
+<p>If the seam is new or disputed, pausing to agree on those five lines avoids throwing away an hour of test code later.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Someone writes "Behaviour: calls <code>saveOrder()</code> once." What is wrong with that line?</summary>
+  <p>That names an internal method call, not a promise a consumer can see. Rewrite it as an observable outcome, such as "a submitted order can be read back with status confirmed."</p>
+</details>
+<details>
+  <summary>Why include an "Unproved" line when a test is green?</summary>
+  <p>A green test never proves everything. Naming what is unproved, such as Windows paths or a live remote service, stops readers from over-claiming what the pass means.</p>
+</details>
+<details>
+  <summary>Do you need all five lines for a tiny fix inside an existing test at an unchanged seam?</summary>
+  <p>No. When the seam and test already exist, one line naming the test and how it goes red is enough.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Kent Beck, <a href="https://testdesiderata.com/">Test Desiderata</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Injecting volatile dependencies</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>TypeScript design, lesson 10 · Source: Seemann and van Deursen, <em>Dependency Injection</em>, chapters 1 and 5</p>
+  <h1>Injecting volatile dependencies</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can test code that depends on time, randomness, environment variables, or files without patching globals.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Pass <strong>volatile dependencies</strong> like the clock, random generator, environment, and file system into your logic as plain parameters from one wiring point at the start of the program. Type each parameter narrowly by only the functions the caller actually needs.</p>
+
+<h2>Why it matters</h2>
+<p>When core logic calls <code>Date.now()</code> or reads <code>process.env</code> directly, its behavior depends on hidden global state. Testing edge cases like midnight rollovers or missing environment variables then requires fragile global mocks.</p>
+<p>Passing a small dependency object makes every input explicit in the signature. Production wires in the real clock once at the entry point, while tests pass a fixed function in one line.</p>
+
+<h2>Before and after</h2>
+<p>Before: the function reaches out to the system clock directly, so tests depend on the real time.</p>
+<pre><code>function isExpired(expiresAtMs: number): boolean {
+  return Date.now() &gt;= expiresAtMs;
+}</code></pre>
+
+<p>After: the clock comes in as a narrow parameter, wired once at the entry point and trivial to fix in tests.</p>
+<pre><code>type Clock = { readonly now: () =&gt; number };
+
+function isExpired(expiresAtMs: number, clock: Clock): boolean {
+  return clock.now() &gt;= expiresAtMs;
+}
+
+const expired = isExpired(1_000, { now: () =&gt; 1_500 });</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Should you inject a pure helper like a string formatter or math function?</summary>
+  <p>No. Pure functions always return the same output for the same input and have no external state. Inject only volatile dependencies that talk to time, randomness, input/output, or global state.</p>
+</details>
+<details>
+  <summary>Why type the parameter as a narrow interface like <code>{ readonly now: () =&gt; number }</code> instead of passing a huge application context object?</summary>
+  <p>A narrow type tells readers and tests the exact capability the function uses, so tests only have to supply that one method.</p>
+</details>
+<details>
+  <summary>Where should the real clock and file system be wired together?</summary>
+  <p>At one composition root near the entry point of your application, not scattered through deep helper functions.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Mark Seemann and Steven van Deursen, <em>Dependency Injection Principles, Practices, and Patterns</em> (2019), chapters 1 and 5. Read the sections on volatile dependencies and the Composition Root.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

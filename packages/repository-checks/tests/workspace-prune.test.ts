@@ -24,11 +24,6 @@ const shippedPackages = [
     folder: "hooks/coordinator/reground",
     runtime: ["agent-cli-kernel"],
   },
-  {
-    name: "@repo/test-design",
-    folder: "skills/engineering/test-design",
-    runtime: [],
-  },
 ] as const;
 
 const devOnlyFolders = ["packages/bundler", "packages/test-support"];

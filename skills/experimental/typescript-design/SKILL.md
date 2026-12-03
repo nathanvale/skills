@@ -1,0 +1,68 @@
+---
+name: typescript-design
+description: "Design, write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsing at trust boundaries, result unions, unions over flags), prefer a compiler or lint gate over a decision kept in prose, and teach the ideas to a person who asks."
+---
+
+# TypeScript Design
+
+- **Situations:** scan [situations.md](situations.md) before a review, before writing new code or tests, and when a decision below does not settle the case: it maps what you see in the code to what to reach for.
+- **Citing:** before you cite a book, chapter, item or section, in any mode, read [owned-copies.md](owned-copies.md) and follow it.
+- **Terms:** read [vocabulary.md](vocabulary.md) when a term is unclear.
+- **Gates:** propose each gate in [gates.md](gates.md) that the repository lacks.
+
+## Steer (default)
+
+You were asked to design, write or change TypeScript.
+
+1. **Apply** every decision under Decide to the code.
+2. **Check** your change against every line of [review-checklist.md](review-checklist.md).
+
+Steer is done when you have checked every line of the Done list and named the gate you added or proposed one.
+
+## Review
+
+You were asked to review TypeScript.
+
+Change nothing. Open [review-checklist.md](review-checklist.md) and walk every line of it, one at a time.
+
+Trace each finding through the code before you report it. A defect visible in the code itself, such as a timer not cleared in `finally`, is traced; label as a guess only a claim that needs runtime behaviour you could not check.
+
+Report each finding with its file, line, traced or guess, the checklist line it hits, the smallest fix and any gate that would hold it. Then give one verdict: **sound**, **fix-first** or **rethink**.
+
+Review is done when your reply names every line of review-checklist.md as a finding or as clean.
+
+## Teach
+
+A person asks for help understanding, for example "why a branded type here?" or "what does that mean?".
+
+1. **Name** the decision and its situations row.
+2. **Show** its lesson: open it in their browser (`open <path>` on macOS; the path is in the row or [lessons/README.md](lessons/README.md)) without reading it yourself, or say it has none.
+3. **Cite** the row's source after following [owned-copies.md](owned-copies.md).
+4. **Answer** their questions, taking any term from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
+
+## Decide
+
+- **Brand** every unit of measure (`Milliseconds`, `Bytes`) and identifier (`OperationId`), so swapping two of them fails to compile; two fields of one unit stay apart by name. Give each brand one checking constructor, called once at the trust boundary; it returns a result union and is the one place `as` creates the brand (_Effective TypeScript_, Item 45). Follow the repository's brand pattern if it has one; otherwise:
+
+  ```ts
+  type Milliseconds = number & { readonly __brand: "Milliseconds" };
+  type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
+  function milliseconds(value: number): Parsed<Milliseconds> {
+    if (!Number.isInteger(value) || value < 0) return { ok: false, reason: "Invalid milliseconds." };
+    return { ok: true, value: value as Milliseconds };
+  }
+  ```
+
+- **Parse** at the trust boundary, where arguments, environment, files and network enter: they arrive as `unknown` and become a readonly domain type in one place. Past it, trust the type. Copy named fields out of a parsed value.
+- **Return** expected failures; throw only bugs. An expected failure is one a caller can act on: a refusal or a bad input is returned as a value in a result union. A broken invariant is a bug and throws.
+- **Tag** every state: a discriminated union with an exhaustiveness check, each member carrying only its own fields. Only the tag carries state; an optional or `| undefined` field, a sentinel or a boolean hides one. A boolean parameter becomes a named option or a union, and a fixed set of strings a literal union or an `as const` object in place of an `enum`.
+- **Declare** return types at module and trust boundaries, including internal helpers whose results cross them: excess-property checks fire only against a declared target. Annotate by default; write `as const satisfies T` for a value that must be checked and stay literal, since an annotation widens it; `as` comes last.
+- **Inject** volatile dependencies: input and output (files, network, processes), the clock, randomness and the environment come in as parameters from one wiring point, typed by a narrow alias or `Pick` of what is used.
+- **Plain** types a reader follows at a glance: a conditional or mapped type only where it removes real duplication across a public interface. Derive within one concern; spell a storage or wire format out in full, so it changes alone. Use named exports and `import type`, imported from the defining module.
+
+## Done
+
+- Every new unit of measure or identifier is branded once, at its trust boundary.
+- Every trust boundary parses `unknown` once into a domain type.
+- `tsc --noEmit` passes with no new suppressions, or you say why it did not run.
+- Each decision you enforced by hand is proposed as its gate (an exhaustiveness check: `switch-exhaustiveness-check`; an `as`: `consistent-type-assertions`; a return type: `explicit-module-boundary-types`), or you say none exists.

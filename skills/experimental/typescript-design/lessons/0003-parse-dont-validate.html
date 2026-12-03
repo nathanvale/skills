@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parse at the boundary, do not validate repeatedly</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>TypeScript design, lesson 3 · Source: Alexis King, "Parse, don't validate"; Meyer, <em>Object-Oriented Software Construction</em>, 11.6</p>
+  <h1>Parse at the boundary, do not validate repeatedly</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can turn untrusted external input into a trusted readonly type once and stop scattering defensive checks through your code.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Treat data from files, environment variables, arguments, and JavaScript Object Notation (JSON) payloads as <code>unknown</code> until a single parser turns it into a readonly domain type. Unlike validation, which checks a value and throws the proof away, parsing preserves the proof in the return type.</p>
+
+<h2>Why it matters</h2>
+<p>When a function checks input and returns nothing, the rest of the program still sees a loose type. Later functions either repeat the same checks or assume someone else already ran them.</p>
+<p>Parsing once at the edge keeps bad data out of your core logic. Every inner function can trust its typed inputs and stay focused on real work.</p>
+
+<h2>Before and after</h2>
+<p>Before: the check runs, but the type stays loose, so inner code has to check again or guess.</p>
+<pre><code>function checkConfig(raw: Record&lt;string, unknown&gt;): void {
+  if (typeof raw.host !== "string") throw new Error("Missing host.");
+}
+
+function connect(raw: Record&lt;string, unknown&gt;): void {
+  checkConfig(raw);
+  const host = typeof raw.host === "string" ? raw.host : "localhost";
+  openSocket(host);
+}</code></pre>
+
+<p>After: one parser converts <code>unknown</code> into a readonly <code>Config</code> type that inner functions trust directly. Bad input is an expected failure, so the parser returns it in a result union and the caller handles both arms.</p>
+<pre><code>type Config = { readonly host: string; readonly port: number };
+type Parsed&lt;T&gt; = { ok: true; value: T } | { ok: false; reason: string };
+
+function parseConfig(raw: unknown): Parsed&lt;Config&gt; {
+  if (typeof raw !== "object" || raw === null) return { ok: false, reason: "Config is not an object." };
+  if (!("host" in raw) || typeof raw.host !== "string") return { ok: false, reason: "Missing host." };
+  if (!("port" in raw) || typeof raw.port !== "number") return { ok: false, reason: "Missing port." };
+  return { ok: true, value: { host: raw.host, port: raw.port } };
+}
+
+function connect(config: Config): void {
+  openSocket(config.host, config.port);
+}
+
+const parsed = parseConfig(input);
+if (parsed.ok) {
+  connect(parsed.value);
+} else {
+  report(parsed.reason);
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>What is the main difference between validating a value and parsing it?</summary>
+  <p>Validating checks a rule and leaves the value with the same loose type. Parsing checks the rule and returns a stronger type that records what was proved.</p>
+</details>
+<details>
+  <summary>Why make the parsed domain type <code>readonly</code>?</summary>
+  <p>If later code can mutate fields on the parsed object, it can break the rules the parser just checked.</p>
+</details>
+<details>
+  <summary>Is casting <code>JSON.parse(text) as Config</code> a form of parsing?</summary>
+  <p>No. A type assertion tells the compiler to trust you without checking the runtime data. A real parser inspects the <code>unknown</code> value before returning <code>Config</code>.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: <a href="https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/">Alexis King, "Parse, don't validate"</a>. It explains why stronger types eliminate redundant checks across a codebase.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

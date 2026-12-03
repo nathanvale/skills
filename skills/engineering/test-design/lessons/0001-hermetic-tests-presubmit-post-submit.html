@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermetic tests, presubmit and post-submit</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 1 · Source: <em>Software Engineering at Google</em>, chapter 23</p>
+  <h1>Hermetic tests, presubmit and post-submit</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can look at any CI job and say whether it belongs before merge or after it, and why.</p>
+
+<h2>The idea in two sentences</h2>
+<p>A <strong>hermetic</strong> test depends on nothing outside itself: no network, no shared machine state, no "is there a git checkout here?". Only fast, hermetic, reliable tests belong <strong>presubmit</strong> (before a change merges); slower or less reliable ones run <strong>post-submit</strong> (after merge), where a failure is caught quickly but does not block every author.</p>
+
+<h2>Why it matters</h2>
+<p>A presubmit test that fails for reasons outside the change teaches everyone to ignore red. A test that only runs post-submit can let a break reach the main branch briefly. The trade is between blocking authors and catching breaks early; hermeticity is what makes a test cheap enough to block on.</p>
+
+<h2>Seen in a real repository</h2>
+<table>
+  <tr><th>What we measured</th><th>What it means</th></tr>
+  <tr><td>Two kernel tests failed in a clean container because they call <code>git ls-files</code></td><td>Not hermetic: they depend on a checkout existing</td></tr>
+  <tr><td>The Linux nightly caught no defect in 14 days and timed out on 6 of 16 nights</td><td>A post-submit job that is not earning its place</td></tr>
+  <tr><td>The test job runs everything on every pull request; the fault-replay shards take longest</td><td>Presubmit cost sits in fault replay, not in the tests</td></tr>
+</table>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>A test reads today's date from the system clock. Hermetic?</summary>
+  <p>No. Its result depends on when it runs. Inject a clock instead.</p>
+</details>
+<details>
+  <summary>A test takes 4 minutes but never flakes. Presubmit or post-submit?</summary>
+  <p>Usually post-submit, unless it guards something a break would make expensive to fix later. Speed and reliability are both entry tickets to presubmit.</p>
+</details>
+<details>
+  <summary>A presubmit test fails 1 run in 50 for no code reason. What do you do?</summary>
+  <p>Remove the non-determinism. Quarantine it only while fixing it. Never accept it as noise: it trains people to ignore red.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: <a href="https://abseil.io/resources/swe-book/html/ch23.html"><em>Software Engineering at Google</em>, chapter 23, "Continuous Integration"</a> (free online). Read the sections on presubmit and hermetic testing.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

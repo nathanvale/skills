@@ -17,7 +17,6 @@ export const helloWorld = {
 export const agentEvalsTest = "@repo/agent-evals#test";
 export const repositoryChecksTest = "@repo/repository-checks#test";
 export const skillsCliTest = "@repo/skills-cli#test";
-export const testDesignTest = "@repo/test-design#test";
 
 export const bundledPackageTasks: readonly string[] = [
   reground.build,
@@ -35,7 +34,6 @@ export const everyCommandTask: readonly string[] = [
   agentEvalsTest,
   repositoryChecksTest,
   skillsCliTest,
-  testDesignTest,
 ];
 
 export const everyTestTask: readonly string[] = everyCommandTask.filter(

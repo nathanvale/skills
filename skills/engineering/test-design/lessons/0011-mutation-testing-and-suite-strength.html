@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mutation testing and suite strength</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 11 · Source: Fowler, <em>Refactoring</em>, chapter 4; Google, State of Mutation Testing</p>
+  <h1>Mutation testing and suite strength</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can answer "are these tests good enough?" with real evidence instead of trusting line coverage alone.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Line coverage only tells you which lines ran, not whether any assertion checked the result. To judge whether a suite is strong, start by planting a few hand-picked faults, then run a sampled <strong>mutation test</strong> that generates small code changes (such as flipping <code>&lt;</code> to <code>&lt;=</code>) and reports your <strong>mutation score</strong>: the share of generated defects your tests caught.</p>
+
+<h2>Why it matters</h2>
+<p>A test that calls a function and asserts nothing still produces 100 percent line coverage. Surviving mutants point straight to weak assertions, missing edge cases, or dead branches that no test actually guards.</p>
+<p>Sampling a small set of mutants on changed code keeps the feedback fast and avoids drowning developers in noise from trivial changes.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>A module has 98 percent line coverage, yet a bug slipped through on a boundary check. Why did coverage miss it?</summary>
+  <p>Coverage only records that the line executed. If no test checked the exact boundary value or asserted the return value, the line is "covered" without being guarded.</p>
+</details>
+<details>
+  <summary>A mutation run changes <code>&gt;=</code> to <code>&gt;</code> and every test still passes. What did you learn?</summary>
+  <p>No test checks the exact equality boundary. Add a case right on that boundary so flipping the operator turns the suite red.</p>
+</details>
+<details>
+  <summary>Should you chase a 100 percent mutation score across an entire repository?</summary>
+  <p>No. Some mutants are equivalent (they do not change observable behaviour) or touch logging and formatting that do not merit brittle tests. Use sampled mutants as a guide to real gaps.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Goran Petrović and Marko Ivanković, <a href="https://research.google/pubs/state-of-mutation-testing-at-google/">State of Mutation Testing at Google</a>, International Conference on Software Engineering 2018.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

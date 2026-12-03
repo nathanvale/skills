@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Annotation, then satisfies, then as</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>TypeScript design, lesson 13 · Source: Pocock, <em>Total TypeScript</em>, Annotations and Assertions; TypeScript 4.9 release notes</p>
+  <h1>Annotation, then satisfies, then as</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can pick the right one of three ways to tell TypeScript about a value, and spot when two of them fight.</p>
+
+<h2>The idea in two sentences</h2>
+<p>An <strong>annotation</strong> (<code>const x: T = ...</code>) checks the value and then forgets everything more specific about it; <code>satisfies T</code> checks the value and keeps its exact inferred type; <code>as T</code> checks almost nothing and simply overrides. Reach for them in that order, and use <code>as const satisfies T</code> when a value must be checked and also stay literal and readonly.</p>
+
+<h2>Why it matters</h2>
+<p>Mixing them quietly loses information. Annotate a value that also ends in <code>as const</code> and the annotation wins: the literal types you asked for are gone, with no error. And every <code>as</code> is a place where the compiler stops protecting you, so it belongs only where you truly know more than it does, such as inside a brand constructor.</p>
+
+<h2>Before and after</h2>
+<p>Before: the annotation widens the keys to <code>string</code>, so a typo in a lookup still compiles.</p>
+<pre><code>const exitCodes: Record&lt;string, number&gt; = {
+  ok: 0,
+  refused: 2,
+} as const;
+
+exitCodes.refsued; // compiles: any string key is allowed</code></pre>
+
+<p>After: <code>satisfies</code> checks every value is a number and keeps the exact keys and literal values.</p>
+<pre><code>const exitCodes = {
+  ok: 0,
+  refused: 2,
+} as const satisfies Record&lt;string, number&gt;;
+
+exitCodes.refsued; // error: no such key
+type ExitCode = (typeof exitCodes)[keyof typeof exitCodes]; // 0 | 2</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>A function's parameter has a type. Annotation or <code>satisfies</code>?</summary>
+  <p>Annotation. Parameters, return types and anything a caller depends on should be annotated: that is the contract. <code>satisfies</code> is for values whose exact shape you want to keep.</p>
+</details>
+<details>
+  <summary>Is <code>const config = JSON.parse(text) as Config</code> safer than an annotation?</summary>
+  <p>Neither is safe. <code>JSON.parse</code> returns <code>any</code>, so both just trust the text. Parse it into <code>Config</code> with real checks at the boundary.</p>
+</details>
+<details>
+  <summary>Where is <code>as</code> the right tool?</summary>
+  <p>Inside a small, checked function, such as a brand constructor that has just verified the value. Everywhere else, narrow with a check: return a bad input as a failure in a result union, and throw only when the check finds a broken invariant.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary sources: the <a href="https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html">TypeScript 4.9 release notes</a>, section on <code>satisfies</code>; and Matt Pocock's <a href="https://github.com/mattpocock/total-typescript-book"><em>Total TypeScript</em> book</a>, chapter "Annotations and Assertions".</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

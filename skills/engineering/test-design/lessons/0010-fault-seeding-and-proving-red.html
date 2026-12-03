@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fault seeding and proving red</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 10 · Source: Fowler, <em>Refactoring</em>, chapter 4</p>
+  <h1>Fault seeding and proving red</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can verify that a new refusal or boundary test actually catches the bug it claims to guard.</p>
+
+<h2>The idea in two sentences</h2>
+<p><strong>Fault seeding</strong> means deliberately planting the smallest possible bug in the production code, running your test to watch it fail for the right reason, and then restoring the code. Until you have seen a test go red on a real defect, you have <strong>unproven sensitivity</strong>: you do not know whether the test can fail at all.</p>
+
+<h2>Why it matters</h2>
+<p>A test written after the code passes on its first run even if you forgot an <code>await</code>, asserted the wrong field, or matched an empty selector. That kind of silent pass gives false confidence right up until a real bug ships.</p>
+<p>Planting a one-line fault takes seconds and also shows you what the failure message looks like, so you can make sure the error clearly names the cause and the command to rerun it.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>You add a rule that rejects passwords shorter than 12 characters, and your new test passes immediately. What should you do next?</summary>
+  <p>Temporarily change the check from 12 to 11 (or remove the refusal), run the test, confirm it fails with a clear message, and then restore the check.</p>
+</details>
+<details>
+  <summary>You plant a fault and the test fails with a syntax error instead of an assertion failure. Does that count as proving red?</summary>
+  <p>No. A crash or syntax error does not prove your assertion checks the behaviour. The test must fail because the specific claim you wrote was violated.</p>
+</details>
+<details>
+  <summary>You run a filtered test command and see "0 tests run, passed". What anti-pattern is that?</summary>
+  <p>Silent zero. A selector that runs no tests and exits green proves nothing; always confirm the expected tests actually ran.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Martin Fowler, <em>Refactoring</em>, 2nd edition (2018), chapter 4, "Building Tests".</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

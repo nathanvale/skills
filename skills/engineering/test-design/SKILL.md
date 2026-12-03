@@ -1,130 +1,68 @@
 ---
 name: test-design
-description: "Design or change tests, fixtures, mocks, snapshots, helpers, or harnesses; audit test-writing anti-patterns; select a proportional brief or read-only verdict."
+description: "Design or change tests, fixtures, test doubles or harnesses, or review existing tests. Use before editing any repository test artifact, or when asked to review test design."
 ---
 
 # Test Design
 
-Use before creating or changing any repository-test artifact, or when explicitly
-asked to audit test design, test-writing anti-patterns, or testing standards.
-Reading or running tests without an audit request does not trigger this skill.
+- **Situations:** scan [situations.md](situations.md) before a review, before writing new code or tests, and when a decision below does not settle the case: it maps what you see in the code to what to reach for.
+- **Citing:** before you cite a book, chapter, item or section, in any mode, read [owned-copies.md](owned-copies.md) and follow it.
+- **Terms:** read [vocabulary.md](vocabulary.md) when a term is unclear.
 
-## Route
+## Steer (default)
 
-1. Keep the active workflow as driver.
-2. Inspect the intended repository-test artifact change, approved seam, proof
-   claim, existing regression, and focused command.
-3. Select one route:
-   - `audit`: explicit read-only review of existing tests, fixtures, plans, or
-     testing standards. Emit no brief and change no repository-test artifact.
-   - `no-new-brief`: no repository-test artifact changes and the active workflow
-     owns the existing regression proof. Return immediately.
-   - `lightweight`: the edit preserves the repository-approved seam, oracle
-     contract, fixture meaning, harness behaviour, and claimed proof boundary,
-     and reuses an existing focused regression.
-   - `full`: any seam, oracle, fixture, harness, claim, CLI contract, or test
-     contract is new, changed, disputed, or unclear.
-4. Fail upward to `full` when a write route is unclear.
+You were asked to design, write or change tests.
 
-## Audit route
+1. **Brief.** Before your first edit, write these five lines, and repeat them in your final reply:
+   - **Behaviour:** the promise a consumer can see.
+   - **Seam:** the public seam the test crosses, and why that layer is the lowest one that honestly reaches the claim. Agree a new or disputed seam with the user before you write the test.
+   - **Oracle:** where the expected result comes from, sharing no code with the thing under test. For untested legacy code, today's recorded behaviour, labelled as such.
+   - **Red:** one seeded fault per guard the tests pin: the smallest change that must make them fail (for a bound, `>` to `>=`).
+   - **Unproved:** what the tests leave out: platforms, skipped cases, hosted systems.
+2. **Write** the tests, applying every decision under Decide. A small fix that keeps its seam and test needs one brief line: the test, and how it goes red.
+3. **Prove red.** Seed one fault at a time, see every new test go red at least once, and restore each. Propose a planted fault (a seeded fault the repository keeps as a record) for each new refusal or bound.
+4. **Check** the tests against every line of [review-checklist.md](review-checklist.md).
 
-1. Read `references/pattern-library.md` completely.
-2. Select every relevant profile, then read only the selected profile references
-   completely.
-3. Inspect the production consumer or workflow, claimed proof boundary, existing
-   tests, fixtures, doubles, helpers, harnesses, and testing guidance.
-4. Detect anti-patterns by testing the inverse of every applicable core pattern
-   and selected profile rule. Do not invent a parallel checklist.
-5. Return this read-only report:
+Steer is done when you have checked every line of the Done list and named the gate you added or proposed one.
 
-```text
-Test Design Audit
-Verdict: sound | fix-first | rethink
-Scope:
-Production consumer and claimed proof:
-Anti-pattern findings:
-Proof gaps:
-Smallest correction direction:
-Still unproved:
-```
+## Review
 
-- `sound`: no blocking anti-pattern is supported by the inspected evidence.
-- `fix-first`: the seam and proof layer remain valid, but local corrections are
-  required before relying on the tests.
-- `rethink`: the seam, oracle, fixture, harness, or claim cannot support the
-  promised behaviour and needs a new design decision.
-- Name exact paths and lines when available. Separate observed evidence from
-  inference and state when evidence is missing.
-- During an audit, never edit tests or other repository-test artifacts. If the
-  user later requests corrections, re-enter `lightweight` or `full` before the
-  first mutation.
+You were asked to review tests.
 
-## Evidence gates
+Change nothing. Open [review-checklist.md](review-checklist.md) and walk every line of it, one at a time.
 
-- Use an executable focused command from a named working directory. Name the
-  intended selector and expected non-zero test count. If no owner provides one,
-  record that gap in a `full` brief.
-- Treat an observed failing regression as RED evidence. Otherwise name a
-  disposable perturbation that the selected test must catch, then return to the
-  driver to restore GREEN in the same harness.
+Trace each finding through the code before you report it. A defect visible in the code itself, such as a timer not cleared in `finally`, is traced; label as a guess only a claim that needs runtime behaviour you could not check.
 
-## Lightweight brief
+Report each finding with its file, line, traced or guess, the checklist line it hits, the smallest fix and any gate that would hold it. Then give one verdict: **sound**, **fix-first** or **rethink**.
 
-Write this brief in the active conversation before editing:
+Review is done when your reply names every line of review-checklist.md as a finding or as clean.
 
-```text
-Lightweight Test Design Brief
-Behaviour being corrected:
-Existing test and focused command:
-How the existing test goes RED:
-Still unproved:
-```
+## Teach
 
-Then return to the current workflow. Escalate to `full` if implementation
-reveals a changed seam, oracle, fixture, harness, or claim.
+A person asks for help understanding, for example "how should we test this?" or "what does that mean?".
 
-## Full brief
+1. **Ground** it: state each case at the code's public seam, as the caller sees it: the input there and what comes back.
+2. **Name** the decision and its situations row.
+3. **Show** its lesson: open it in their browser (`open <path>` on macOS; the path is in the row or [lessons/README.md](lessons/README.md)) without reading it yourself, or say it has none.
+4. **Cite** the row's source after following [owned-copies.md](owned-copies.md).
+5. **Answer** their questions, taking any term from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
 
-1. Read `references/pattern-library.md` completely.
-2. Select every relevant profile, then read only the selected profile references completely.
-3. Inspect the public behaviour, repository test conventions, and focused command.
-4. Write this complete brief in the active conversation before editing:
+## Decide
 
-```text
-Test Design Brief
-Behaviour:
-Seam and proof layer:
-Independent result:
-How it goes RED:
-Relevant profiles and gotchas:
-Focused command:
-Still unproved:
-```
-
-5. For an existing repository-approved or user-selected seam, return to the current workflow.
-6. For a new, changed, or disputed seam, stop before mutation and ask the user to approve the seam.
-
-Do not accept a brief whose expected result restates the implementation. Do not claim a broader boundary than the selected proof layer reaches.
-
-## Driver handbacks
-
-- `tdd`: brief before the first test edit; return for RED to GREEN.
-- `diagnosing-bugs`: brief after reproduction and isolation; return before the regression-test edit.
-- `ci-reproduce`: use only when mismatch repair changes a repository-test artifact; return to its repair owner.
-- `cli-design`: brief after contract and seam selection; return before test implementation.
-- `test-runner`: use only when repair changes a repository-test artifact; return to repair mode.
+- **Inject a clock; measure time inside the process being timed.** Code that sets its own timer takes the clock or budget as a parameter, since a test cannot control a literal timer; a parent timing a child's work reads late on a busy machine, and the test flakes.
+- **Wait on an event, or poll with a stated timeout,** in place of a sleep.
+- **Make every failure name its cause and the command to rerun it.**
+- **Give each test its own data.** Share only immutable fixtures.
+- **Give a seam only to volatile dependencies:** input and output, the clock, randomness, the environment. Inject them from one wiring point; use stable logic and the code under test as they are.
+- **Break each condition of a guard alone; watch for masking.** Each refusal case fails one condition, passes the rest and asserts its message. A list of bad values that all fail one check proves only that check, and `||` swapped for `&&` survives.
+- **Show a positive control before a negative claim:** the input you claim is ignored must change the result when nothing blocks it.
+- **Read durable state through an independent reader,** not the writer's reply.
+- **Derive cases from the spec before reading the code:** partitions, both sides of every boundary value, each exceptional input once.
+- **Assert every output the operation changes,** comparing whole results. Pin one the spec leaves silent as current behaviour, and name it in Unproved.
+- **Assert calls only on what leaves the process;** a stub supplies input.
+- **Delete a test only when it is proven redundant:** same guard, same failure, nothing new for a reader.
 
 ## Done
 
-- `no-new-brief` returned without emitting a brief only when no test artifact
-  changes and the active workflow owns the existing regression proof.
-- Selected brief visible and complete before the first repository-test artifact edit.
-- A lightweight brief preserves its seam, oracle, fixture, harness, and claim.
-- An audit returns one exact verdict, anti-pattern findings, proof gaps, and the
-  smallest correction direction without changing repository-test artifacts.
-- Seam already approved, already selected, or awaiting explicit approval.
-- Handback to the active workflow explicit.
-- Remaining unproved boundary stated without hiding skips, disabled cases, or environmental gaps.
-
-Next safe action: return the audit report or completed brief to the current
-workflow.
+- Every new test was seen red against a seeded fault, one guard at a time.
+- Each new refusal or bound has a planted fault proposed, or you say why not.

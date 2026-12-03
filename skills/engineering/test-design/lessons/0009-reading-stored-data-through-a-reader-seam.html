@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading stored data through a reader seam</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 9 · Source: Freeman and Pryce, chapter 24; Fowler, <em>Patterns of Enterprise Application Architecture</em>, Repository</p>
+  <h1>Reading stored data through a reader seam</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can assert what a writer saved without tying every test to the raw file layout or database schema.</p>
+
+<h2>The idea in two sentences</h2>
+<p>When your program stores data whose on-disk layout may evolve, tests should inspect saved records through one <strong>reader seam</strong> (such as a repository or query function) rather than parsing raw files or table rows directly. That reader must still be independent of the writer's in-memory return value so the test proves the data really persisted.</p>
+
+<h2>Why it matters</h2>
+<p>If twenty tests open internal files and assert exact filenames or column names, migrating from plain files to a database forces you to rewrite twenty tests even though no user-visible behaviour changed. Routing reads through one reader seam means only the storage tests care about the physical format.</p>
+<p>At the same time, reading back through an independent reader catches bugs where the writer returns "saved" while dropping a field or writing to the wrong path.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Your feature saves user preferences. Should a feature test read the preferences file from disk and parse raw text directly?</summary>
+  <p>No, unless the file format itself is the public contract. Call the public reader seam so the test checks persisted behaviour without locking in the internal file layout.</p>
+</details>
+<details>
+  <summary>When should a test inspect the raw file layout on disk?</summary>
+  <p>When you are testing the storage layer itself, a migration between versions, or an exported file format promised to external tools.</p>
+</details>
+<details>
+  <summary>Your writer caches values in memory and your reader reads from that same cache. Does a round-trip test prove the data reached disk?</summary>
+  <p>No. Open a fresh reader instance without the writer's in-memory cache so the test actually reads from storage.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Steve Freeman and Nat Pryce, <em>Growing Object-Oriented Software, Guided by Tests</em> (2009), chapter 24, "Test Flexibility".</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

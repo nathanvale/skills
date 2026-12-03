@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crash consistency and durable state</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 3 · Source: Kleppmann, <em>Designing Data-Intensive Applications</em>, chapter 7; Pillai et al., 2014</p>
+  <h1>Crash consistency and durable state</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you know how to test code that saves durable data by killing the process around every storage step instead of only checking the happy path.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Code that writes <strong>durable state</strong> (files, queues, or database rows that must outlive a process) can stop at any moment when power fails or the operating system kills it. To test crash recovery, stop the process before and after each claim, write, and acknowledgement, then restart a fresh reader and check that the saved state is still valid with at most one owner.</p>
+
+<h2>Why it matters</h2>
+<p>A normal test runs from start to finish and never sees a half-written file, a stale lock, or an unacknowledged message. In production, a crash between two disk writes can leave data corrupt or cause two workers to process the same job.</p>
+<p>Reading the saved state back through an independent reader after killing the writer proves recovery after process termination, rather than trusting what the writer claimed it wrote. Because the operating system page cache still holds recently written bytes after a process exits, proving survival across power loss requires a storage-crash simulation or equivalent persistence test.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Your code updates a file by truncating it and writing the new contents. What happens if the process dies right after truncating?</summary>
+  <p>The file is left empty and both the old and new data are gone. Writing to a temporary file, flushing it, and renaming it into place avoids that gap.</p>
+</details>
+<details>
+  <summary>Why should recovery tests read state with an independent reader instead of checking the writer's return value?</summary>
+  <p>The writer may report success from memory even if the bytes never reached disk or were written in the wrong format. An independent reader checks what a restarted process will really see.</p>
+</details>
+<details>
+  <summary>Why keep lease, heartbeat, and write authority as separate ideas in durable-state tests?</summary>
+  <p>A worker can think its lease is still active while a pause let another worker take over. Testing them separately proves that a stale worker cannot overwrite data after losing authority.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Thanumalayan Sankaranarayana Pillai et al., <a href="https://www.usenix.org/conference/osdi14/technical-sessions/presentation/pillai"><em>All File Systems Are Not Created Equal</em></a>, Operating Systems Design and Implementation 2014.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

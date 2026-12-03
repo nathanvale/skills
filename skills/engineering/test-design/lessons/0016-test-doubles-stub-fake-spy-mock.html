@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test doubles: stub, fake, spy and mock</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 16 · Source: Kent C. Dodds, The Merits of Mocking; Fowler, <em>Patterns of Enterprise Application Architecture</em>, Service Stub</p>
+  <h1>Test doubles: stub, fake, spy and mock</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can name the four kinds of test double and pick the lightest test double that does not couple your test to internal calls.</p>
+
+<h2>The idea in two sentences</h2>
+<p>A <strong>test double</strong> is any replacement for a real collaborator you do not own or cannot control, such as a clock, network service, or another process. The four common kinds differ in what they do: a <strong>stub</strong> returns canned answers, a <strong>fake</strong> is a working lightweight implementation (such as an in-memory store), a <strong>spy</strong> records calls so you can inspect them afterward, and a <strong>mock</strong> enforces pre-programmed expectations about exact calls.</p>
+
+<h2>Why it matters</h2>
+<p>Calling every test double a "mock" hides an important trade-off. Mocks that assert exact internal method names and call counts break whenever you refactor how the work is done, even when the observable result is unchanged.</p>
+<p>Prefer real code for what you own, and a simple stub or fake for what you do not own. Never replace the code under test itself with a test double.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>You replace a disk-backed repository with an in-memory map that supports real save and load calls. Which kind of test double is that?</summary>
+  <p>A fake. It has real working behaviour, just simplified so it runs fast in memory without touching disk.</p>
+</details>
+<details>
+  <summary>You pass a replacement clock that always returns <code>2026-01-01T00:00:00Z</code> and records nothing. Which kind of test double is that?</summary>
+  <p>A stub. It supplies a fixed answer to the code under test without asserting how or how often it was called.</p>
+</details>
+<details>
+  <summary>When is a spy or mock actually justified?</summary>
+  <p>When the side effect itself is the public contract at an external boundary, such as proving an email gateway or audit sink was sent one message with the right payload.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Kent C. Dodds, <a href="https://kentcdodds.com/blog/the-merits-of-mocking">The Merits of Mocking</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

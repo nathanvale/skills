@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing command-line processes</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 6 · Source: Freeman and Pryce, <em>Growing Object-Oriented Software, Guided by Tests</em>, chapter 5</p>
+  <h1>Testing command-line processes</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you know when to spawn a real child process and how to assert its result so failures explain themselves.</p>
+
+<h2>The idea in two sentences</h2>
+<p>When your claim is about argument parsing, help text, signals, exit codes, or standard output and error streams, run the real public executable as a child process. Assert the exit code, signal, and standard error together as one result, and check standard output and standard error separately.</p>
+
+<h2>Why it matters</h2>
+<p>Calling an internal handler function skips the real entry point: argument parsing, environment variables, signal handling, and process exit codes are never exercised. Reporting that lower-layer pass as proof of the command creates a hidden layer bug.</p>
+<p>Asserting exit code, signal, and standard error together also saves debugging time. Instead of seeing only "expected 0, received 1", the failure message prints the child process's own error text right away.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Your command prints machine-readable JavaScript Object Notation to standard output and a warning to standard error. Why assert the two streams separately?</summary>
+  <p>Callers pipe standard output into parsers. Mixing warnings into standard output breaks downstream tools, so keeping standard output pure is part of the public contract.</p>
+</details>
+<details>
+  <summary>A test checks <code>expect(result.exitCode).toBe(0)</code> on a child process and fails with "expected 0, got 1". What is missing?</summary>
+  <p>It hides the signal and standard error output. Assert the whole process result together so the child's own error message appears in the failure.</p>
+</details>
+<details>
+  <summary>Does passing a test of the main executable prove that installing the package works on a fresh machine?</summary>
+  <p>No. Running a local build does not prove packaging, installation, or command discovery. That remains unproved unless you test a fresh isolated install.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Steve Freeman and Nat Pryce, <em>Growing Object-Oriented Software, Guided by Tests</em> (2009), chapter 5, "Maintaining the Test-Driven Cycle".</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>
