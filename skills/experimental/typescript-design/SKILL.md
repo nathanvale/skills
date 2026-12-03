@@ -17,11 +17,17 @@ You were asked to design, write or change TypeScript.
 1. **Apply** every decision under Decide to the code.
 2. **Check** your change against every line of [review-checklist.md](review-checklist.md).
 
+<!-- BEGIN:skills-blocks-steer-mode-done -->
+
 Steer is done when you have checked every line of the Done list and named the gate you added or proposed one.
+
+<!-- END:skills-blocks-steer-mode-done -->
 
 ## Review
 
 You were asked to review TypeScript.
+
+<!-- BEGIN:skills-blocks-review-mode -->
 
 Change nothing. Open [review-checklist.md](review-checklist.md) and walk every line of it, one at a time.
 
@@ -30,6 +36,8 @@ Trace each finding through the code before you report it. A defect visible in th
 Report each finding with its file, line, traced or guess, the checklist line it hits, the smallest fix and any gate that would hold it. Then give one verdict: **sound**, **fix-first** or **rethink**.
 
 Review is done when your reply names every line of review-checklist.md as a finding or as clean.
+
+<!-- END:skills-blocks-review-mode -->
 
 ## Teach
 

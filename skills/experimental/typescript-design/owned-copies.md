@@ -1,3 +1,5 @@
+<!-- BEGIN:skills-blocks-owned-copies -->
+
 # Owned copies
 
 Read this before your first citation of a book, chapter, item or section, in any mode. Books in [sources.md](sources.md) are cited by chapter, item or section, never copied.
@@ -9,3 +11,5 @@ Read the person's book library once per session, before that first citation: `ca
 - **Teach, owned:** show the person the copy where the cited section starts, and say you showed it. PDF: `osascript -e 'tell application "Google Chrome" to open location "file://<path>#page=<n>"'`. EPUB: `open -a Books "<path>"`, then name the chapter and section heading.
 - **Not owned, `offer` is `ask`:** make this the last line of your first reply that cites a book, after any question: "Own this book as a PDF or EPUB? Give me its path and I'll use it from now on (or say never)." Save the answer to the book library, creating it (folder 0700, file 0600) if missing; "never" sets `offer` to `never`.
 - **Book text stays with the book.** Keep it out of repositories, commits, pull requests and lessons; quote at most one sentence to the person.
+
+<!-- END:skills-blocks-owned-copies -->
