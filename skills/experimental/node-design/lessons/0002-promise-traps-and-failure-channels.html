@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promise traps and one failure channel</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 2 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 3, "Propagating errors"; ch. 5, "The &quot;return&quot; versus &quot;return await&quot; trap"</p>
+  <h1>Promise traps and one failure channel</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can prevent silent lost rejections, skipped <code>catch</code> blocks, and dying consumer loops in async TypeScript.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Every async operation needs one clear failure channel: use <code>return await</code> inside <code>try</code>, never pass an <code>async</code> callback to <code>forEach</code> or a void listener, and never swallow a read error into a clean end-of-stream. Use a <code>while</code> loop instead of recursive promise chains, and catch per task inside a worker loop so one bad item cannot kill the worker.</p>
+
+<h2>Why it matters</h2>
+<p>Writing <code>return fetchThing()</code> inside <code>try</code> hands the unsettled promise to the caller before it rejects, so the local <code>catch</code> never runs. Passing an <code>async</code> function to <code>Array.prototype.forEach</code> starts work that nothing awaits, turning failures into unhandled rejections.</p>
+<p>Similarly, catching a stream read error and returning <code>undefined</code> disguises a broken pipe as complete output. All of these traps hold identically on Node and Bun, and lint rules (<code>return-await</code>, <code>no-floating-promises</code>, <code>no-misused-promises</code>) catch most of them before tests run.</p>
+
+<h2>Before and after</h2>
+<p>Before: <code>return</code> skips the local <code>catch</code>, and <code>forEach</code> drops every promise it starts.</p>
+<pre><code>async function syncAll(paths: readonly string[]): Promise&lt;void&gt; {
+  paths.forEach(async (filePath) =&gt; {
+    await uploadFile(filePath);
+  });
+}
+
+async function safeRead(path: string): Promise&lt;string | null&gt; {
+  try {
+    return readUtf8(path);
+  } catch {
+    return null;
+  }
+}</code></pre>
+
+<p>After: <code>for...of</code> awaits each step in order (or use bounded parallel fan-out), and <code>return await</code> routes rejections through <code>catch</code>.</p>
+<pre><code>async function syncAll(paths: readonly string[]): Promise&lt;void&gt; {
+  for (const filePath of paths) {
+    await uploadFile(filePath);
+  }
+}
+
+async function safeRead(path: string): Promise&lt;string | null&gt; {
+  try {
+    return await readUtf8(path);
+  } catch {
+    return null;
+  }
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Does <code>finally</code> still run if you write <code>return promise</code> inside <code>try</code>?</summary>
+  <p>Yes, <code>finally</code> waits in an <code>async</code> function, but <code>catch</code> does not see the rejection without <code>return await</code>. Also beware: throwing inside <code>finally</code> replaces the original error.</p>
+</details>
+<details>
+  <summary>When one promise in <code>Promise.all</code> rejects, do the other promises stop?</summary>
+  <p>No. <code>Promise.all</code> rejects fast to the caller, while sibling operations keep running unless you abort them with a shared <code>AbortController</code>. Use <code>Promise.allSettled</code> when you need every outcome.</p>
+</details>
+<details>
+  <summary>Why does a worker loop need a <code>try/catch</code> inside the loop body?</summary>
+  <p>If an uncaught task error exits the loop, that consumer dies and your pool's concurrency shrinks silently until zero workers remain.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 3, Callbacks and Events ("Propagating errors"); Chapter 5, Asynchronous Control Flow Patterns with Promises and Async/Await ("The \"return\" versus \"return await\" trap", "Antipattern: using async/await with Array.forEach for serial execution", "Parallel execution", "Limited parallel execution", "The problem with infinite recursive promise resolution chains").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

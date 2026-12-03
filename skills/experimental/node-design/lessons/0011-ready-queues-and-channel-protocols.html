@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pre-initialisation queues, correlated channels and logs vs queues</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 11 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 9, "State"; ch. 11, "Pre-initialization queues"; ch. 13, "Correlation Identifier" and "Message types"</p>
+  <h1>Pre-initialisation queues, correlated channels and logs vs queues</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can handle calls to async-starting components and multiplex messages over child pipes without hanging waiters or untyped packets.</p>
+
+<h2>The idea in two sentences</h2>
+<p>When a component starts asynchronously, model its phases as an explicit state, cap its pre-initialisation queue with a stated overflow rule, and reject every queued waiter if initialisation fails. When sharing one duplex channel between parent and child, tag every message with a closed kind (command, event, document) and a correlation ID, give each request a timeout, and reject all pending waiters when the channel closes.</p>
+
+<h2>Why it matters</h2>
+<p>An unbounded pre-initialisation queue grows without limit if a connection stalls, and leaves callers hanging forever when startup rejects. On a multiplexed pipe or IPC channel, clearing the pending map only on reply and timeout strands every waiter until timeout when the child crashes or closes the channel.</p>
+<p>Also choose storage by replay need: a queue hands each message to one reader and discards it, whereas an append-only log (stream) lets late or restarted readers replay from their own offset. On Bun (adapt), <code>Bun.spawn</code> offers an <code>ipc</code> option for Bun-to-Bun messaging; framed stdin/stdout protocols work with any child binary in any language.</p>
+
+<h2>Before and after</h2>
+<p>Before: pending requests only clean up on reply, so a closed channel or crashed child leaves promises hanging forever.</p>
+<pre><code>const pending = new Map&lt;string, (value: unknown) =&gt; void&gt;();
+
+function sendRequest(channel: Channel, id: string, payload: unknown): Promise&lt;unknown&gt; {
+  return new Promise((resolve) =&gt; {
+    pending.set(id, resolve);
+    channel.send({ id, payload });
+  });
+}</code></pre>
+
+<p>After: every message carries a closed kind and correlation ID, requests time out, and channel close rejects and clears every pending waiter.</p>
+<pre><code>type Envelope =
+  | { readonly kind: "command"; readonly id: string; readonly payload: unknown }
+  | { readonly kind: "document"; readonly id: string; readonly payload: unknown }
+  | { readonly kind: "event"; readonly name: string; readonly payload: unknown };
+
+type Waiter = {
+  readonly resolve: (value: unknown) =&gt; void;
+  readonly reject: (reason: Error) =&gt; void;
+  readonly timer: ReturnType&lt;typeof setTimeout&gt;;
+};
+
+function createCorrelatedClient(channel: Channel, timeoutMs: number) {
+  const pending = new Map&lt;string, Waiter&gt;();
+
+  const rejectAll = (reason: Error): void =&gt; {
+    for (const [id, waiter] of pending) {
+      clearTimeout(waiter.timer);
+      pending.delete(id);
+      waiter.reject(reason);
+    }
+  };
+
+  channel.onClose(() =&gt; rejectAll(new Error("Channel closed")));
+
+  return {
+    send(id: string, payload: unknown): Promise&lt;unknown&gt; {
+      return new Promise((resolve, reject) =&gt; {
+        const timer = setTimeout(() =&gt; {
+          pending.delete(id);
+          reject(new Error(`Request ${id} timed out`));
+        }, timeoutMs);
+        pending.set(id, { resolve, reject, timer });
+        const message: Envelope = { kind: "command", id, payload };
+        channel.send(message);
+      });
+    },
+  };
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>What two guarantees must you add to a textbook pre-initialisation queue?</summary>
+  <p>A hard capacity limit (with an explicit reject or drop-and-count policy when full) and a failure path that rejects every queued caller if initialisation fails.</p>
+</details>
+<details>
+  <summary>What are the four exit paths that must remove an entry from a channel's pending map?</summary>
+  <p>Normal reply, timeout, channel close, and a handler error reply. Test all four and assert the pending map is empty and no timer remains.</p>
+</details>
+<details>
+  <summary>When should you choose an append-only log over a message queue?</summary>
+  <p>Choose an append-only log when multiple readers or a restarted process must replay history from their own position, as in a state journal; choose a queue for one-time delivery with routing or priority.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 6, Coding with Streams ("Multiplexing and demultiplexing"); Chapter 9, Behavioral Design Patterns ("State", "Implementing a basic failsafe socket", "The Task pattern", "A more complex command"); Chapter 11, Advanced Recipes ("Pre-initialization queues", "Implementing a process pool"); Chapter 13, Messaging and Integration Patterns ("Message types", "Streams versus message queues", "Correlation Identifier", "Implementing a request/reply abstraction").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A timeout is not cancellation</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 6 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 11, "Canceling asynchronous operations" and "A basic recipe for creating cancelable functions"</p>
+  <h1>A timeout is not cancellation</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can actually stop timed-out work and release its timers and handles instead of abandoning it in the background.</p>
+
+<h2>The idea in two sentences</h2>
+<p><code>Promise.race([work, timeout])</code> stops waiting, not the work: real cancellation passes an <code>AbortSignal</code> that the work checks at every <code>await</code> boundary and forwards to I/O and children. Always clear the deadline timer in <code>finally</code>, and put the bounded-wait logic in one shared helper instead of copying it across files.</p>
+
+<h2>Why it matters</h2>
+<p>An abandoned promise keeps writing files, holding sockets, or running child processes after the caller believes the operation timed out. Leaving the timeout timer uncleared also keeps the Node or Bun process alive long after fast work completes.</p>
+<p>The 2020 book demonstrates cooperative cancellation with a flag object; on modern Node and Bun (adapt), use <code>AbortController</code> and <code>AbortSignal</code>, and prefer <code>node:timers/promises</code> <code>setTimeout(ms, undefined, { signal })</code> for cancellable delays. On both Node and Bun, timer delays above 2,147,483,647 ms overflow and fire early, so one shared timer helper should own any clamping.</p>
+
+<h2>Before and after</h2>
+<p>Before: racing against an uncleared timer abandons the work and leaves the timer armed when work finishes early.</p>
+<pre><code>async function runWithTimeout&lt;T&gt;(work: Promise&lt;T&gt;, ms: number): Promise&lt;T&gt; {
+  const timeout = new Promise&lt;never&gt;((_, reject) =&gt; {
+    setTimeout(() =&gt; reject(new Error("Timed out")), ms);
+  });
+  return Promise.race([work, timeout]);
+}</code></pre>
+
+<p>After: abort the controller when the timer fires, check <code>signal.aborted</code> at await boundaries, and clear the timer in <code>finally</code>.</p>
+<pre><code>async function runSteps(steps: readonly (() =&gt; Promise&lt;void&gt;)[], signal: AbortSignal): Promise&lt;void&gt; {
+  for (const step of steps) {
+    signal.throwIfAborted();
+    await step();
+  }
+}
+
+async function withDeadline&lt;T&gt;(
+  ms: number,
+  run: (signal: AbortSignal) =&gt; Promise&lt;T&gt;,
+): Promise&lt;T&gt; {
+  const controller = new AbortController();
+  const timer = setTimeout(() =&gt; controller.abort(new Error("Timed out")), ms);
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Where can cooperative cancellation take effect inside an async function?</summary>
+  <p>Only at <code>await</code> boundaries (or explicit yields). Outside code cannot flip an <code>AbortSignal</code> while a synchronous loop is occupying the event loop.</p>
+</details>
+<details>
+  <summary>Why is <code>return await run(controller.signal)</code> needed inside the <code>try/finally</code> block?</summary>
+  <p>Without <code>await</code>, the <code>finally</code> block could still wait in an async function, and any local <code>catch</code> would be bypassed. <code>return await</code> keeps the lifecycle of the work and the cleanup aligned.</p>
+</details>
+<details>
+  <summary>What should you do when an operation ignores <code>AbortSignal</code> (for example a third-party call)?</summary>
+  <p>Abort what you can, wait a stated bounded grace period for cleanup, and record the resource as uncancelled rather than pretending the timeout stopped it.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 5, Asynchronous Control Flow Patterns with Promises and Async/Await ("Creating a promise", "Parallel execution"); Chapter 11, Advanced Recipes ("Canceling asynchronous operations", "A basic recipe for creating cancelable functions", "Wrapping asynchronous invocations").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep the event loop free</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 7 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 1, "Blocking I/O"; ch. 3, "Using synchronous APIs"; ch. 11, "Running CPU-bound tasks"</p>
+  <h1>Keep the event loop free</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can keep deadlines, signal handlers and I/O responsive by choosing when synchronous code is allowed and how to offload heavy work.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Any synchronous I/O call or tight CPU loop freezes the entire JavaScript thread, so deadline timers and <code>SIGINT</code> handlers cannot fire until it returns. Confine synchronous calls to start-up or short uninterrupted sequences (like a journal write), bound or offload user-driven work to a <code>Worker</code> or child process with an external timer, and never slice loops with <code>process.nextTick</code>.</p>
+
+<h2>Why it matters</h2>
+<p>A catastrophic regular expression or a synchronous whole-file parse run on the main thread defeats every timeout you built around it, because the timeout callback sits queued behind the busy thread. Recursive <code>process.nextTick</code> chains cause the same symptom by running before the next I/O phase, starving timers and sockets.</p>
+<p>Pick the offload by what you need: <code>setImmediate</code> only for rare short slices, a <code>Worker</code> when you need a hard <code>terminate()</code> on a timer, or a detached child process when crash isolation or killing a whole process group matters. Skip hand-rolled worker pools for one-shot commands. On Bun (adapt), use <code>Bun.spawn</code> with <code>timeout</code> and <code>detached: true</code>, or web <code>new Worker(url)</code>, and keep <code>Bun.sleepSync</code> off deadline paths.</p>
+
+<h2>Before and after</h2>
+<p>Before: running an untrusted pattern on the main thread blocks the deadline timer if the pattern backtracks.</p>
+<pre><code>function matchesUserPattern(pattern: string, text: string): boolean {
+  return new RegExp(pattern).test(text);
+}</code></pre>
+
+<p>After: bound both lengths up front, run the check in a worker, and terminate it from an external timer.</p>
+<pre><code>function matchesBounded(
+  workerUrl: string,
+  pattern: string,
+  text: string,
+  budgetMs: number,
+): Promise&lt;{ kind: "matched"; value: boolean } | { kind: "budget" }&gt; {
+  if (pattern.length &gt; 1024 || text.length &gt; 4096) {
+    return Promise.resolve({ kind: "budget" });
+  }
+  return new Promise((resolve) =&gt; {
+    const worker = new Worker(workerUrl);
+    const finish = (result: { kind: "matched"; value: boolean } | { kind: "budget" }) =&gt; {
+      clearTimeout(timer);
+      worker.terminate();
+      resolve(result);
+    };
+    const timer = setTimeout(() =&gt; finish({ kind: "budget" }), budgetMs);
+    worker.onmessage = (event) =&gt; finish({ kind: "matched", value: Boolean(event.data) });
+    worker.onerror = () =&gt; finish({ kind: "budget" });
+    worker.postMessage({ pattern, text });
+  });
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>When is synchronous file I/O the right choice?</summary>
+  <p>At one-time start-up before serving requests, or inside a tiny critical sequence (such as an append and fsync on a journal descriptor) that must not interleave, with that limitation documented.</p>
+</details>
+<details>
+  <summary>Why does <code>setImmediate</code> let I/O run while <code>process.nextTick</code> starves it?</summary>
+  <p><code>process.nextTick</code> drains before the event loop moves to pending I/O callbacks, so a recursive chain locks out I/O; <code>setImmediate</code> queues work for the check phase after I/O.</p>
+</details>
+<details>
+  <summary>Why skip a worker or process pool in a short-lived CLI?</summary>
+  <p>A production pool needs caps, timeouts, crash restarts and idle reaping; for one-shot work, spawning a bounded worker or child per task is simpler and has fewer leak paths.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 1, The Node.js Platform ("Blocking I/O", "Event demultiplexing"); Chapter 3, Callbacks and Events ("Using synchronous APIs", "Guaranteeing asynchronicity with deferred execution"); Chapter 11, Advanced Recipes ("Running CPU-bound tasks", "Interleaving with setImmediate", "Using external processes", "Implementing a process pool", "Using worker threads", "Running CPU-bound tasks in production").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

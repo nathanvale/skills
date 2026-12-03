@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bound buffers and respect backpressure</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 3 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 6, "Spatial efficiency" and "Backpressure"</p>
+  <h1>Bound buffers and respect backpressure</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can capture child output and write large streams without blowing up memory or deadlocking a chatty subprocess.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Never buffer child output, stdin or unknown-size files without a byte cap: keep only up to the limit, keep draining past it so the producer never stalls, and return a <code>truncated</code> flag. On the write side, backpressure is advisory, so wait for each write callback, <code>drain</code> event, or web <code>writer.ready</code> before issuing the next chunk.</p>
+
+<h2>Why it matters</h2>
+<p>A chatty child process writing megabytes into an uncapped array exhausts heap memory, while simply stopping reads at the cap fills the OS pipe buffer and deadlocks the child before it can exit. Draining and discarding extra bytes solves both.</p>
+<p>On Bun (adapt), <code>Bun.spawn</code> exposes web <code>ReadableStream&lt;Uint8Array&gt;</code> values read with <code>getReader()</code> or <code>for await</code>, and web writable backpressure uses <code>desiredSize</code> and <code>writer.ready</code>. Because Bun drains spawn pipes eagerly, a slow-reader backpressure test needs a non-reading relay to observe real stalling.</p>
+
+<h2>Before and after</h2>
+<p>Before: every chunk is appended with no limit, and writes fire in a tight loop ignoring backpressure.</p>
+<pre><code>async function readAll(stream: ReadableStream&lt;Uint8Array&gt;): Promise&lt;Uint8Array[]&gt; {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+  return chunks;
+}
+
+function flood(out: NodeJS.WritableStream, lines: readonly string[]): void {
+  for (const line of lines) out.write(`${line}\n`);
+}</code></pre>
+
+<p>After: capture caps stored bytes, drains the rest and flags truncation; writes wait when the buffer is full.</p>
+<pre><code>async function captureCapped(
+  stream: ReadableStream&lt;Uint8Array&gt;,
+  limitBytes: number,
+): Promise&lt;{ bytes: Uint8Array; truncated: boolean }&gt; {
+  const kept: Uint8Array[] = [];
+  let stored = 0;
+  let truncated = false;
+  for await (const chunk of stream) {
+    const room = limitBytes - stored;
+    if (room &gt; 0) {
+      const slice = chunk.byteLength &gt; room ? chunk.subarray(0, room) : chunk;
+      kept.push(slice);
+      stored += slice.byteLength;
+    }
+    if (chunk.byteLength &gt; room) truncated = true;
+  }
+  return { bytes: concatBytes(kept, stored), truncated };
+}
+
+async function writeLines(out: NodeJS.WritableStream, lines: readonly string[]): Promise&lt;void&gt; {
+  for (const line of lines) {
+    if (!out.write(`${line}\n`)) {
+      await new Promise&lt;void&gt;((resolve) =&gt; out.once("drain", resolve));
+    }
+  }
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why keep reading from a child's stdout after hitting the byte cap?</summary>
+  <p>If you stop reading while the child is still writing, the kernel pipe buffer fills and blocks the child's write syscall, so the child never finishes and exits.</p>
+</details>
+<details>
+  <summary>What happens if a loop calls <code>stream.write(chunk)</code> and ignores a <code>false</code> return?</summary>
+  <p>Node and Bun keep accepting chunks into an internal user-space queue until memory runs out. Returning <code>false</code> is advisory; the caller must pause until <code>drain</code>.</p>
+</details>
+<details>
+  <summary>Why report a <code>truncated</code> boolean alongside the captured bytes?</summary>
+  <p>Without it, callers and downstream parsers cannot tell the difference between complete short output and output cut off at the cap.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 6, Coding with Streams ("Discovering the importance of streams", "Buffering versus streaming", "Spatial efficiency", "Writable streams", "Backpressure"); Chapter 9, Behavioral Design Patterns ("Async iterators and Node.js streams").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>
