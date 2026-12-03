@@ -36,7 +36,9 @@ those sources.
   }
   ```
 
-  The constructor is the only place `as` may create the brand.
+  The constructor is the only place `as` may create the brand: hide unsafe
+  assertions inside small, well-typed functions (*Effective TypeScript*,
+  Item 45).
 - **Parse once at the boundary.** Input, files, environment and network arrive
   as `unknown`; parse them into a readonly domain type in one place. Past the
   boundary, trust the type and do not check again.

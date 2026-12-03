@@ -16,6 +16,7 @@ Name them in a finding instead of restating their content.
 
 ## Books
 
+- Dan Vanderkam, *Effective TypeScript*, 2nd edition (2024), cited by item number. Item titles are listed on [effectivetypescript.com](https://effectivetypescript.com/).
 - Christian Clausen, *Five Lines of Code* (2021), chapter 7: teaching the compiler invariants.
 - Mark Seemann and Steven van Deursen, *Dependency Injection Principles, Practices, and Patterns* (2019), chapters 1 and 5.
 - Bertrand Meyer, *Object-Oriented Software Construction*, 2nd edition (1997), chapter 11: design by contract.
