@@ -29,6 +29,7 @@
     "row.crash-consistency",
     "row.races",
     "row.time",
+    "row.direct-clock-read",
     "row.command-process",
     "row.in-process-seam",
     "row.outside-dependency",
