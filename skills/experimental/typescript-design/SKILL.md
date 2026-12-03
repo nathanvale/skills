@@ -1,6 +1,6 @@
 ---
 name: typescript-design
-description: "Write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsed boundaries, result types, unions over flags), prefer a compiler or lint gate over a rule in prose, and teach the ideas to a person who asks."
+description: "Design, write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsing at trust boundaries, result unions, unions over flags), prefer a compiler or lint gate over a decision kept in prose, and teach the ideas to a person who asks."
 ---
 
 # TypeScript Design
@@ -13,7 +13,7 @@ those sources.
 
 ## Pick a mode
 
-- **Steer** (default): you were asked to write, change or review TypeScript.
+- **Steer** (default): you were asked to design, write or change TypeScript.
   Apply the decisions below and the checklist. Do not explain the theory or
   open lessons.
 - **Teach**: a person is asking for help understanding, for example "why a
@@ -24,9 +24,10 @@ those sources.
 
 ## Decide
 
-- **Brand units and identifiers.** Give every unit (`Milliseconds`, `Bytes`)
-  and identifier (`OperationId`) its own branded type with one constructor that
-  checks the value. A bare `number` or `string` lets two meanings swap silently.
+- **Brand units of measure and identifiers.** Give every unit of measure
+  (`Milliseconds`, `Bytes`) and identifier (`OperationId`) its own branded type
+  with one constructor that checks the value. A bare `number` or `string` lets
+  two meanings swap silently.
 
   ```ts
   type Milliseconds = number & { readonly __brand: "Milliseconds" };
@@ -37,36 +38,39 @@ those sources.
   ```
 
   The constructor is the only place `as` may create the brand: hide unsafe
-  assertions inside small, well-typed functions (*Effective TypeScript*,
+  type assertions inside small, well-typed functions (_Effective TypeScript_,
   Item 45).
-- **Parse once at the boundary.** Input, files, environment and network arrive
-  as `unknown`; parse them into a readonly domain type in one place. Past the
-  boundary, trust the type and do not check again.
+- **Parse once at the trust boundary.** Input, files, environment and network
+  arrive as `unknown`; parse them into a readonly domain type in one place.
+  Past the trust boundary, trust the type and do not check again.
 - **Return expected failures; throw only bugs.** A refusal, a missing record or
-  a bad input is a value in a discriminated result. A thrown error means the
-  program is wrong.
-- **Unions over flags.** States are a discriminated union with an exhaustive
-  `never` check, never optional fields or boolean flags that can contradict
-  each other. A boolean parameter becomes a named option or a union.
+  a bad input is a value in a result union. A thrown error means the program
+  is wrong.
+- **Unions over flags.** States are a discriminated union with an
+  exhaustiveness check, never optional fields or boolean flags that can
+  contradict each other. A boolean parameter becomes a named option or a union.
 - **Literal unions over `enum`.** Use `as const` objects or string unions.
 - **Annotate, then `satisfies`, then `as`.** Annotate by default. Use
   `as const satisfies T` when a value must be checked and stay literal; an
-  annotation on an `as const` value silently wins. `as` comes last.
-- **Derive within one concern; decouple across layers.** A journal record or
-  wire format is written out, never `Pick`ed from a domain type, so it changes
-  on its own schedule.
+  annotation on an `as const` value silently wins. `as`, a type assertion,
+  comes last.
+- **Derive within one concern; decouple across layers.** A concern is one
+  reason to change; a layer here is a format with its own readers, such as
+  storage or the wire. A journal record or wire format is written out, never
+  `Pick`ed from a domain type, so it changes on its own schedule.
 - **Named exports and `import type`.** No default exports; no internal barrel
   files.
-- **Inject volatile dependencies.** The clock, randomness, environment and
-  file system come in as parameters from one wiring point; a narrow type alias
-  or `Pick` describes what the caller needs.
+- **Inject volatile dependencies.** Input and output (files, network,
+  processes), the clock, randomness and the environment come in as parameters
+  from one wiring point; a narrow type alias or `Pick` describes what the
+  caller needs.
 - **Plain types.** Write a conditional or mapped type only when it removes real
-  duplication at a boundary. A reader, human or agent, must follow it at a
-  glance.
+  duplication across a public interface. A reader, human or agent, must follow it at
+  a glance.
 
 ## Prefer a gate
 
-A rule a tool can check belongs in the tool, not in this skill. When a
+A decision a tool can check belongs in the tool, not in this skill. When a
 repository lacks one of these, propose adding it instead of relying on review:
 
 - Compiler options: `strict`, `noUncheckedIndexedAccess`,
@@ -75,22 +79,22 @@ repository lacks one of these, propose adding it instead of relying on review:
   `noFallthroughCasesInSwitch`, and `erasableSyntaxOnly` (refuses `enum`,
   `namespace` and parameter properties in one flag).
 - typescript-eslint rules: `no-explicit-any`, `no-non-null-assertion`,
-  `consistent-type-assertions` (assertions forbidden outside brand
+  `consistent-type-assertions` (type assertions forbidden outside brand
   constructors), `switch-exhaustiveness-check`, `ban-ts-comment` (only a
   described `@ts-expect-error`), `no-floating-promises`, `no-misused-promises`,
   `no-unnecessary-type-parameters`, and the type-checked `no-unsafe-*` rules.
 
-Brands, parsed boundaries and result types cannot be fully gated. They stay
-here.
+Brands, parsing at trust boundaries and result unions cannot be fully gated.
+They stay here.
 
 ## Review checklist
 
-When asked to review TypeScript, report each finding with its file, line, rule
-and smallest fix:
+When asked to review TypeScript, report each finding with its file, line, the
+decision it breaks (or the lint rule) and the smallest fix:
 
-- a bare `number` or `string` carrying a unit or an identifier;
+- a bare `number` or `string` carrying a unit of measure or an identifier;
 - `as`, `!` or `any` outside a brand constructor;
-- `unknown` checked again after its boundary, or used before parsing;
+- `unknown` checked again after its trust boundary, or used before parsing;
 - a thrown error for an expected failure;
 - optional fields or booleans standing in for a state;
 - an `enum`, a default export, or an internal barrel;
@@ -101,18 +105,46 @@ and smallest fix:
   spread whole;
 - a type that needs a comment to be understood.
 
+## Owned copies
+
+Books in [sources.md](sources.md) are cited, never copied. Read the person's
+book library once per session, before your first citation:
+`cat "${NATHANVALE_SKILLS_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/nathanvale-skills}/book-library.json"`
+(`{"offer": "ask" | "never", "books": [{"title": "...", "path": "..."}]}`).
+No file means nothing owned and `offer` is `ask`.
+
+- **Cite from memory by chapter.** Open an owned copy only when you are unsure,
+  when the claim rests on a specific detail or an uncommon edge case, when
+  the person pushes back, or in teach mode. Then cite its PDF page index; where
+  the copy disagrees with this skill, the copy wins and you say so.
+- **Teach, owned:** open the copy where the cited section starts, and say you
+  did. PDF: find the page index with `pdftotext` (pages split on form feeds),
+  then `osascript -e 'tell application "Google Chrome" to open location "file://<path>#page=<n>"'`.
+  EPUB: `open -a Books "<path>"`, then name the chapter and section heading.
+- **Not owned, `offer` is `ask`:** end your first reply that cites a book with
+  one line: "Own this book as a PDF or EPUB? Give me its path and I'll use it
+  from now on (or say never)." Save the answer to the book library, creating
+  it (folder 0700, file 0600) if missing; "never" sets `offer` to `never`.
+- Never write book text into a repository, commit, pull request or lesson;
+  quote at most one sentence to the person. Never search for a copy.
+
 ## Vocabulary
 
-- **Branded type:** a primitive tagged so values of different meaning cannot mix.
-- **Discriminated union:** a union whose members share a literal tag field.
-- **Exhaustiveness check:** passing the leftover value to `never` so a new case fails to compile.
-- **Parse, don't validate:** turn `unknown` into a trusted type once, at the boundary.
-- **Type guard:** a function returning `value is T`, so the compiler narrows after a check.
-- **Result type:** success and expected failure returned as one union value.
+- **Branded type:** a primitive tagged so values of different meaning cannot mix. _Avoid_: brand (names the tag, not the type).
+- **Discriminated union:** a union whose members share a literal tag field. A result union is a kind of discriminated union. See also Exhaustiveness check.
+- **Exhaustiveness check:** passing the leftover value to `never` so a new case fails to compile. See also Discriminated union. _Avoid_: never check.
+- **Parse, don't validate:** turn `unknown` into a trusted type once, at the trust boundary. _Avoid_: parsed boundary.
+- **Trust boundary:** where untrusted input (arguments, environment, files, network) enters the program. Not a module's interface, which sits at a seam (codebase-design's term).
+- **Type guard:** a function returning `value is T`, so the compiler narrows after a check. See also Assertion function.
+- **Assertion function:** a function declared `asserts value is T` that throws unless the check passes, so the compiler narrows after the call. See also Type guard.
+- **Type assertion:** `as` or `!`, telling the compiler to trust a type without a check. Not a test assertion.
+- **Result union:** success and expected failure returned as one union value; a kind of discriminated union. _Avoid_: result type, discriminated result.
+- **Volatile dependency:** input and output (files, network, processes), the clock, randomness or the environment, injected from one wiring point. test-design owns the full entry.
+- **Gate:** a kind of fitness function that blocks a change: a compiler option or a lint rule.
 
 ## Done
 
-- Every new unit or identifier is branded at creation.
-- Every boundary parses `unknown` once into a domain type.
+- Every new unit of measure or identifier is branded at creation.
+- Every trust boundary parses `unknown` once into a domain type.
 - `tsc --noEmit` passes with no new suppressions.
-- Any rule you enforced by hand that a tool could enforce is proposed as a gate.
+- Any decision you enforced by hand that a tool could enforce is proposed as a gate.

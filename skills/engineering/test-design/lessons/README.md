@@ -1,7 +1,7 @@
 # Lessons
 
-Short lessons for people. Agents open one when a person asks what a rule or
-term means; agents do not read them for their own work.
+Short lessons for people. Agents open one in teach mode; agents do not read
+them for their own work.
 
 | Topic | Lesson | Source |
 | --- | --- | --- |

@@ -40,6 +40,12 @@ Checked 2026-12-03. These sources inform rule families; reputation is not proof.
 - Maurício Aniche, *Effective Software Testing* (2022): specification-based and structural testing, contracts, property-based testing, test doubles, test code quality.
 - Michael C. Feathers, *Working Effectively with Legacy Code* (2004): characterization tests, effect sketches and pinch points, sprout and wrap, dependency-breaking techniques (those that need a test-only setter or override are not followed here).
 
+## Owned copies
+
+These books are cited by chapter, item or section and never copied. A person
+who owns a PDF or EPUB can give its path once; it is kept in their book
+library and checked when a claim needs it (see SKILL.md, "Owned copies").
+
 ## Refresh
 
 When refreshing this list, open every link and confirm the page still says

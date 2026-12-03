@@ -7,7 +7,7 @@ them for their own work.
 | --- | --- | --- |
 | Branded types for units | [0001](0001-branded-types-for-units.html) | TypeScript Handbook, narrowing; Clausen, *Five Lines of Code*, 7.3 |
 | Branded types for identifiers | [0002](0002-branded-types-for-identifiers.html) | TypeScript Handbook |
-| Parse at the boundary, do not validate repeatedly | [0003](0003-parse-dont-validate.html) | Alexis King, "Parse, don't validate"; Meyer, *Object-Oriented Software Construction*, 11.6 |
+| Parse at the trust boundary, do not validate repeatedly | [0003](0003-parse-dont-validate.html) | Alexis King, "Parse, don't validate"; Meyer, *Object-Oriented Software Construction*, 11.6 |
 | Result unions for expected failures | [0004](0004-result-unions.html) | TypeScript Handbook, narrowing |
 | Discriminated unions and exhaustiveness checks | [0005](0005-discriminated-unions-and-exhaustiveness.html) | TypeScript Handbook, narrowing; typescript-eslint `switch-exhaustiveness-check` |
 | Named options over boolean flags | [0006](0006-named-options-over-boolean-flags.html) | Fowler, *Refactoring*, Remove Flag Argument |

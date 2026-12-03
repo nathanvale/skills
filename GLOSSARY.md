@@ -45,7 +45,7 @@ Rule `floating-skill`. A `SKILL.md` file (or symlink to one) sitting in a user-l
 _Avoid_: Loose skill, unmanaged skill
 
 **Stop gate**:
-The Claude Code Stop hook that keeps an agent working while `turbo run build test --affected` fails, and steps aside once after three blocked stops in a row. It is a kind of hook, and it counts blocked stops per checkout in the CLI's state folder, not the coordinators' **State folder**. See the README's repository CLI list.
+The Claude Code Stop hook that keeps an agent working while `turbo run build test --affected` fails, and steps aside once after three blocked stops in a row. It is a kind of hook, and it counts blocked stops per checkout in the CLI's state folder, not the coordinators' **State folder**. See the README's repository CLI list, and see also **Gate**.
 _Avoid_: Stop hook (names the Claude Code event, not this gate), edit gate, pre-stop check
 
 **Package facts block**:
@@ -53,7 +53,7 @@ The generated part of a workspace package's `AGENTS.md`, between `<!-- BEGIN:age
 _Avoid_: Generated section, facts header, AGENTS.md template
 
 **Dependency advisory**:
-Doctor finding `dependency-advisory`. A high or critical advisory that `bun audit --json` reports for an installed package, named with every direct dependency that brings it in: each package, walking up `bun why <package>` past peer edges, that the root package or a workspace package declares. The finding is advisory: it never changes the doctor's exit code or cause. Moderate and low advisories are ignored.
+Doctor finding `dependency-advisory`. A high or critical advisory that `bun audit --json` reports for an installed package, named with every direct dependency that brings it in: each package, walking up `bun why <package>` past peer edges, that the root package or a workspace package declares. The finding is advisory: it never changes the doctor's exit code or cause. Moderate and low advisories are ignored. See also **Finding**.
 _Avoid_: Vulnerability warning, audit failure
 
 **taxonomy-design**:
@@ -74,3 +74,39 @@ _Avoid_: Group fields, category fields, section fields
 **Type or archetype layer**:
 The top schema layer in `frontmatter-design`: the extra fields needed by one record type or archetype and kept out of unrelated records. See [frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md).
 _Avoid_: Subtype fields, leaf fields, record extras
+
+**Steer mode**:
+The default mode of a skill that ships lessons, such as test-design or typescript-design: the agent was asked to design, write or change code, applies the skill's decisions, and does not explain theory or open a **Lesson**. A review is not steer mode; it reports each **Finding** instead. See also **Teach mode**.
+_Avoid_: Default mode, work mode
+
+**Teach mode**:
+The mode of a skill that ships lessons when a person asks to understand an idea: the agent names the decision, opens the matching **Lesson**, answers questions, and returns to steer mode once the person decides. See also **Steer mode**.
+_Avoid_: Explain mode, tutor mode
+
+**Lesson**:
+A short HTML page for people that teaches one decision and names its source; it is part of a skill and listed in that skill's `lessons/README.md`. Agents open one in teach mode and never read one for their own work. See also **Situations table**.
+_Avoid_: Tutorial, explainer
+
+**Situations table**:
+A skill's `situations.md` table that maps what the agent sees in the code to what to reach for, the source that backs it, and the matching **Lesson** when one exists. Each row has one owner skill; another skill that needs the row points to it.
+_Avoid_: Lookup table, cheat sheet
+
+**Owned copy**:
+A PDF or EPUB of a cited book that the person owns and has given the agent a path to, recorded in their **Book library**. The agent cites from memory by chapter and opens an owned copy only to check a doubtful claim or in teach mode; it never copies book text into a repository. See the skills' "Owned copies" sections.
+_Avoid_: Your own copy, the user's copy, local copy
+
+**Book library**:
+The person's own record of each **Owned copy** path and whether the agent may offer to record more (`offer`). It is agent-written state in this plugin's data folder; [GLOSSARY-MAP.md](./GLOSSARY-MAP.md) names its location. Here library always means this record, never a code package.
+_Avoid_: Library (bare), books.json
+
+**Fitness function**:
+An automated check that a design decision still holds, such as a layer, import or type rule. It covers compiler options, lint rules and structural checks; a review checklist a person applies is not one. **Gate** is a kind of fitness function.
+_Avoid_: Architecture test
+
+**Gate**:
+A kind of **Fitness function** that blocks a change when it fails, such as a compiler option or a lint rule. A gate is a check, not a decision a skill states in prose. See also **Stop gate**, a hook that blocks an agent's stop rather than a change.
+_Avoid_: Guard (a check inside the code under test)
+
+**Finding**:
+One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding comes from a skill's review; a Doctor finding such as **Dependency advisory** comes from the repository doctor.
+_Avoid_: Issue; correction (for the smallest fix)
