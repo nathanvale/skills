@@ -165,19 +165,21 @@ public func readFocusedWindow(app: AXUIElement) throws(RawAxError) -&gt; CFTypeR
   return value
 }</code></pre>
 
-<p>After: protects state with <code>Mutex</code>, maps <code>AXError</code> to an internal domain failure with <code>unknown(Int32)</code>, and keeps public seams open for evolution.</p>
+<p>After: protects state with <code>Mutex</code>, maps <code>AXError</code> to an internal domain failure with <code>unknown(Int32)</code> (only <code>apiDisabled</code> is a permission problem; <code>notImplemented</code> is unsupported), and keeps public seams open for evolution.</p>
 <pre><code>import ApplicationServices
 import Synchronization
 
 enum WindowSystemFailure: Error, Equatable, Sendable {
   case permissionDenied
   case invalidElement
+  case unsupported
   case timedOutOrBusy
   case unknown(Int32)
 
   init(axError: AXError) {
     switch axError {
-    case .apiDisabled, .notImplemented: self = .permissionDenied
+    case .apiDisabled: self = .permissionDenied
+    case .notImplemented: self = .unsupported
     case .invalidUIElement: self = .invalidElement
     case .cannotComplete: self = .timedOutOrBusy
     default: self = .unknown(axError.rawValue)

@@ -166,20 +166,30 @@ func raiseWindow(_ window: AXUIElement) throws {
   }
 }</code></pre>
 
-<p>After: attaches one observer per app on a dedicated run-loop thread, sets a messaging timeout on the app element, and handles registration and busy-action return codes explicitly.</p>
-<pre><code>import ApplicationServices
-import Foundation
+<p>After: attaches one observer per app on a dedicated run-loop thread and sets a process-wide messaging timeout. A registration that returns <code>cannotComplete</code> is retried from a timer on the worker's run loop, at most five times, and the names still missing are reported when it gives up. <code>stop()</code> is safe from any thread: the worker removes its notifications and run loop source on its own thread, then the thread ends. The owner calls it when <code>NSWorkspace</code> reports that the app exited.</p>
+<pre><code>import AppKit
+import ApplicationServices
+import Synchronization
 
-final class AppAxWorker: @unchecked Sendable {
-  // @unchecked Sendable: all mutable state is touched only on this worker's run-loop thread.
+final class AppAxWorker: Sendable {
+  private struct Lifecycle {
+    var runLoop: CFRunLoop?
+    var stopped = false
+  }
+
   private let pid: pid_t
-  private let appElement: AXUIElement
-  private var observer: AXObserver?
-  private var runLoop: CFRunLoop?
+  private let registrationExhausted: @Sendable (pid_t, [String]) -&gt; Void
+  // stop() arrives from the owner's thread, so the run loop handle and the stopped flag sit
+  // behind a lock. The observer, app element and retry counts stay local to the worker thread.
+  private let lifecycle = Mutex(Lifecycle())
 
-  init(pid: pid_t, timeoutSeconds: Float = 0.25) {
+  init(
+    pid: pid_t,
+    timeoutSeconds: Float = 0.25,
+    registrationExhausted: @escaping @Sendable (pid_t, [String]) -&gt; Void
+  ) {
     self.pid = pid
-    self.appElement = AXUIElementCreateApplication(pid)
+    self.registrationExhausted = registrationExhausted
     // A timeout set on one element applies only to that element; set the
     // process-wide default on the system-wide element.
     AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), timeoutSeconds)
@@ -191,22 +201,72 @@ final class AppAxWorker: @unchecked Sendable {
       guard AXObserverCreate(self.pid, callback, &amp;created) == .success, let obs = created else {
         return
       }
-      self.observer = obs
+      let appElement = AXUIElementCreateApplication(self.pid)
       let refcon = Unmanaged.passUnretained(self).toOpaque()
-      for name in [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification] {
-        let status = AXObserverAddNotification(obs, self.appElement, name as CFString, refcon)
-        if status == .notificationAlreadyRegistered { continue }
-        if status == .cannotComplete { continue }
+      let names = [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification]
+      var pending = names
+      var attemptsLeft = 5
+      // The first try and each retry run from one timer on this run loop. cannotComplete means
+      // the app is not ready, so the name stays pending; alreadyRegistered counts as registered.
+      let retry = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, CFAbsoluteTimeGetCurrent(), 0.5, 0, 0) { timer in
+        pending.removeAll { AXObserverAddNotification(obs, appElement, $0 as CFString, refcon) != .cannotComplete }
+        attemptsLeft -= 1
+        guard pending.isEmpty || attemptsLeft == 0 else { return }
+        CFRunLoopTimerInvalidate(timer)
+        if !pending.isEmpty { self.registrationExhausted(self.pid, pending) }
       }
-      let loop = CFRunLoopGetCurrent()
-      self.runLoop = loop
-      CFRunLoopAddSource(loop, AXObserverGetRunLoopSource(obs), .defaultMode)
-      CFRunLoopRun()
+      let source = AXObserverGetRunLoopSource(obs)
+      CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .defaultMode)
+      CFRunLoopAddTimer(CFRunLoopGetCurrent(), retry, .defaultMode)
+      let live = lifecycle.withLock { lifecycle in
+        guard !lifecycle.stopped else { return false }
+        lifecycle.runLoop = CFRunLoopGetCurrent()
+        return true
+      }
+      if live { CFRunLoopRun() }
+      // Stopped: unhook everything on the thread that owns it, then let the thread end.
+      CFRunLoopTimerInvalidate(retry)
+      for name in names { AXObserverRemoveNotification(obs, appElement, name as CFString) }
+      CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .defaultMode)
     }
     thread.name = "ax-worker-\(pid)"
     thread.start()
   }
+
+  // Safe from any thread. The stop runs as a block on the worker's run loop, so it still
+  // lands when it is asked for before CFRunLoopRun() has started.
+  func stop() {
+    lifecycle.withLock { lifecycle in
+      lifecycle.stopped = true
+      guard let loop = lifecycle.runLoop else { return }
+      lifecycle.runLoop = nil
+      CFRunLoopPerformBlock(loop, CFRunLoopMode.defaultMode.rawValue) { CFRunLoopStop(CFRunLoopGetCurrent()) }
+      CFRunLoopWakeUp(loop)
+    }
+  }
+}
+
+@MainActor
+final class AppAxWorkers {
+  private var workers: [pid_t: AppAxWorker] = [:]
+  private var terminationObserver: (any NSObjectProtocol)?
+
+  // An app that exits takes its worker with it: stop the thread and drop the worker.
+  func stopWorkersWhenAppsExit() {
+    terminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+      let pid = app.processIdentifier
+      MainActor.assumeIsolated { self?.workers.removeValue(forKey: pid)?.stop() }
+    }
+  }
+
+  func add(_ worker: AppAxWorker, for pid: pid_t) {
+    workers[pid] = worker
+  }
 }</code></pre>
+<p><code>NSWorkspace</code> does not report every exit. A probe recorded in <a href="../sources.md">sources.md</a> saw the notification for a regular app and none for an accessory app, whose exit a <code>DispatchSource</code> process source on its pid did report; use that for background apps.</p>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>

@@ -165,7 +165,7 @@ footer {
   }.value
 }</code></pre>
 
-<p>After: confines the handle to its owning thread with a runtime precondition and exports plain <code>Sendable</code> identity values.</p>
+<p>After: confines the handle to its owning thread with a runtime precondition, decodes the position and size <code>AXValue</code> pair into the real frame (any failed read or unexpected type is <code>nil</code>), and exports plain <code>Sendable</code> identity values.</p>
 <pre><code>import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -196,10 +196,21 @@ final class ThreadConfinedAx {
 
   func copyFrame() -&gt; CGRect? {
     precondition(Thread.current === ownerThread, "AXUIElement used off owning worker thread")
-    var positionRef: CFTypeRef?
-    let err = AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &amp;positionRef)
-    if err == .invalidUIElement { return nil }
-    return err == .success ? .zero : nil
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    guard let position = copyAxValue(kAXPositionAttribute), AXValueGetValue(position, .cgPoint, &amp;origin),
+      let extent = copyAxValue(kAXSizeAttribute), AXValueGetValue(extent, .cgSize, &amp;size)
+    else { return nil }
+    return CGRect(origin: origin, size: size)
+  }
+
+  // nil covers a closed window (invalidUIElement), any other error, and a value that is not an AXValue.
+  private func copyAxValue(_ attribute: String) -&gt; AXValue? {
+    var ref: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &amp;ref) == .success,
+      let ref, CFGetTypeID(ref) == AXValueGetTypeID()
+    else { return nil }
+    return (ref as! AXValue)
   }
 }</code></pre>
 
