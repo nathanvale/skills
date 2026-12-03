@@ -13,6 +13,7 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - an unbounded retry of a non-idempotent action;
 - `kAXErrorInvalidUIElement` not handled as a normal answer;
 - a press path with no Accessibility call budget or counting-wrapper test;
+- a hung-app path with no real-Mac test that freezes a helper the test launched (`kill -STOP`, then `kill -CONT` in a `defer`);
 - a private symbol (`_AX...`, `SLS...`) outside the one private-API target;
 - a window or app identified by title or display name instead of window number, pid and bundle identifier;
 - a feature that needs System Integrity Protection disabled, a scripting addition, or Dock injection;
@@ -24,15 +25,26 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - a tap re-enabled with no permission check or no retry cap;
 - a tap with no teardown on permission loss;
 - a C callback capturing context other than through its `userInfo` refcon (`Unmanaged`) or leaking the retained reference on teardown;
+- a tap thread whose priority is raised (`pthread_setschedparam`, `setpriority`, `thread_set_policy`) instead of given a quality-of-service class;
+- a tap thread started without `.userInteractive` quality of service set before `start()`;
 - a permission asked for that no call uses (Input Monitoring beside Accessibility with no evidence);
 - a permission state read once and cached for the life of the process;
 - a prompt shown with no in-app explanation and no path to System Settings;
 - **Always:** an ad hoc or changing signing identity on a build that holds permissions;
+- a `CFBundleIdentifier` changed between releases, or shared by builds with incompatible designated requirements;
 - **Always:** the App Sandbox enabled on a target that calls Accessibility;
 - hardened runtime off, `get-task-allow` present, non-XML entitlements, or an entitlement with no named caller;
+- nested code signed after the bundle that contains it, or `codesign --deep` used to sign;
+- a bundle file changed after signing with no re-sign and no `codesign --verify --strict`;
 - a zip stapled directly or a notarisation log left unread;
 - `register()` called without reading `status`, or `requiresApproval` ignored or retried in a loop;
 - a hotkey registration whose error is dropped;
+- UI, a tap or an Accessibility client run as a launch daemon or launch agent instead of in the main app;
+- a `ProcessInfo` activity held for the app's life with no measured App Nap delay behind it;
+- a long-held `ProcessInfo` activity whose options block idle sleep;
+- cleanup that runs only at termination, with no repair at the next launch;
+- a write to a pipe or socket with no `SIGPIPE` guard (`SO_NOSIGPIPE` on sockets, `signal(SIGPIPE, SIG_IGN)` at app or CLI start for pipes);
+- an `EPIPE` write error not mapped to a closed-peer state;
 - `@MainActor` default isolation enabled on a domain-core target instead of UI targets only;
 - `@unchecked Sendable` or `nonisolated(unsafe)` with no written reason;
 - `@unchecked Sendable` used to cross isolation before a one-time hand-off, `sending` or a copied-out `Sendable` value was tried;
@@ -72,3 +84,4 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - a parity case that fails for layout reasons with no `withKnownIssue`;
 - a callback-order test using `confirmation` or an array shared across isolation instead of a collected `AsyncStream`;
 - a decision enforced by hand whose gate in [gates.md](gates.md) the repository lacks.
+- a messaging timeout set only on an app or window element, with no process-wide timeout on the system-wide element;

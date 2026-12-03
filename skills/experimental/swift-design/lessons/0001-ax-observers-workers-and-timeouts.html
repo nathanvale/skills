@@ -152,6 +152,10 @@ footer {
 <h2>Why it matters</h2>
 <p>In HyperFlow's TypeScript timing harness (PR #25), 95 to 98 percent of a 0.9 to 3 second key press went to spawning <code>osascript</code> 3 to 6 times (about 28 ms empty, 150 to 240 ms per System Events query). Moving Accessibility in-process fixes latency, but naive in-process code hits three traps. First, <code>AXObserverCreate</code> delivers nothing unless its <code>CFRunLoopSource</code> is attached to a run loop that is actually running; a Swift actor's executor is inferred not to service a <code>CFRunLoop</code> (prove it with a test before relying on any other assumption). Second, issuing Accessibility calls from <code>@MainActor</code> (or sharing the main run loop across apps, as yabai's <code>application_observe</code> does) lets one hung application stall your UI and other apps; AeroSpace's implementation isolates one <code>Thread</code> per app instead. Third, <code>AXUIElementPerformAction</code> documents that <code>kAXErrorCannotComplete</code> can mean the app was busy and may still have performed the action, so only idempotent actions such as raise are safe to repeat after re-reading state.</p>
 
+<h2>Under the hood</h2>
+<p>An Accessibility read of another app is a round trip: your thread sends a request, then sleeps until the other app answers or the messaging timeout runs out. A frozen app never answers, so the timeout is the only thing that ends the wait, which is why the read belongs on that app's worker thread and never on main. You can watch it happen. A probe recorded in <a href="../sources.md">sources.md</a> launched a small helper app, froze it with <code>kill -STOP</code>, and read its windows with a 0.5 second timeout: the read returned <code>-25204</code>, <a href="https://developer.apple.com/documentation/applicationservices/axerror/cannotcomplete">kAXErrorCannotComplete</a>, after about half a second, and answered at once after <code>kill -CONT</code>. A real-Mac test can use the same trick on a helper it launched, resuming it in a <code>defer</code>; never freeze Dock, Finder or any app the test did not start.</p>
+<p>Background: Levin (2012), chapters 10 and 11, describes the Mach messages and wait queues underneath, for OS X 10.7, before TCC existed.</p>
+
 <h2>Before and after</h2>
 <p>Before: polls every app from <code>@MainActor</code> with no messaging timeout and treats <code>cannotComplete</code> as a hard failure.</p>
 <pre><code>@MainActor
@@ -176,7 +180,9 @@ final class AppAxWorker: @unchecked Sendable {
   init(pid: pid_t, timeoutSeconds: Float = 0.25) {
     self.pid = pid
     self.appElement = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(self.appElement, timeoutSeconds)
+    // A timeout set on one element applies only to that element; set the
+    // process-wide default on the system-wide element.
+    AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), timeoutSeconds)
   }
 
   func start(callback: AXObserverCallback) {
