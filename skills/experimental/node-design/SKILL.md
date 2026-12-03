@@ -5,21 +5,21 @@ description: "Write, change or review Node-style TypeScript on Node or Bun: appl
 
 # Node Design
 
-- **Situations:** scan [situations.md](situations.md) before a review, before writing new code or tests, and when a decision below does not settle the case: it maps what you see in the code to what to reach for.
-- **Citing:** before you cite a book, chapter, item or section, in any mode, read [owned-copies.md](owned-copies.md) and follow it.
-- **Terms:** read [vocabulary.md](vocabulary.md) when a term is unclear.
-- **Gates:** propose each gate in [gates.md](gates.md) that the repository lacks.
+- **Situations:** scan [situations.md](situations.md) before a review, new code or tests, and when a decision below does not settle the case.
+- **Citing a book, chapter, item or section** (any mode): first follow [owned-copies.md](owned-copies.md).
+- **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate that would hold it.
 
 ## Steer (default)
 
 You were asked to design, write or change Node or Bun TypeScript.
 
 1. **Apply** every decision under Decide to the code, with the Bun note of each situations row you use.
-2. **Check** your change against every line of [review-checklist.md](review-checklist.md).
+2. **Update** every reader of what you changed, tests included: search for the old names; list any you cannot see. Test edits follow test-design.
+3. **Check** your change against every line of [review-checklist.md](review-checklist.md); for a one-function change, its **Always** lines and each line the change touches.
 
 <!-- BEGIN:skills-blocks-steer-mode-done -->
 
-Steer is done when you have checked every line of the Done list and named the gate you added or proposed one.
+Steer is done when your final reply gives the result of every line of Done and names the gate you added or proposed.
 
 <!-- END:skills-blocks-steer-mode-done -->
 
@@ -41,11 +41,11 @@ Review is done when your reply names every line of review-checklist.md as a find
 
 ## Teach
 
-A person asks for help understanding, for example "why bound this buffer?" or "what does that mean?".
+A person asks for help understanding a decision or a term.
 
 1. **Name** the decision and its situations row.
-2. **Show** its lesson: open it in their browser (`open <path>` on macOS; the path is in the row or [lessons/README.md](lessons/README.md)) without reading it yourself, or say it has none.
-3. **Cite** the row's source after following [owned-copies.md](owned-copies.md).
+2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it yourself; a row with no lesson has none.
+3. **Cite** the row's source.
 4. **Answer** their questions, taking any term from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
 
 ## Decide
@@ -56,7 +56,7 @@ A person asks for help understanding, for example "why bound this buffer?" or "w
 - **Bound streams with `pipeline()`,** which destroys every stage on error. Decode with a streaming `TextDecoder` or joined bytes, flush held tails at end of input, and pass `end: false` when merging.
 - **Bound concurrency.** Set guards before the first `await`, or share the in-flight promise (single flight). Cache the promise, evict rejections at once, cap size, and release "seen" keys on completion. Put fan-out under one shared queue with a stated failure policy.
 - **Bound readiness and channels.** Model readiness as explicit states; bound pre-init queues and reject waiters if init fails. Give duplex channels correlation IDs, timeouts and reject-all-on-close.
-- **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work instead of stopping it. The exception is a race with an abort on its timeout path, in either order: the caller aborts and then races a bounded grace wait, or the race's timeout aborts a signal the work was given. Read the caller for that abort before you flag a race. Pass an `AbortSignal`, check it at await boundaries, and give it to one shared bounded-wait helper and to every sleep or timer helper.
+- **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work instead of stopping it, unless an abort sits on its timeout path (before the race, or fired by its timeout) or the losing promise is kept and awaited again; read the caller first. Pass an `AbortSignal`, check it at await boundaries, and give it to every sleep or timer helper. Share one bounded-wait helper that takes the signal, and ban `Promise.race` outside it.
 - **Cancel needs a free event loop.** Keep sync I/O, unbounded regexes and whole-file parses off deadline or user-driven paths: slice rare loops with `setImmediate`, or offload to a `Worker` or a detached child with an external timer.
 - **Release every keep-alive handle** in `finally`: listeners, timers and async iterators (`return()`). `unref` non-essential handles, set an `error` policy per emitter, and test that finished commands exit alone.
 - **Release on shutdown; fail fast on crashes.** Set `process.exitCode` after writes in place of `process.exit`. Stop child groups in two stages (`SIGTERM`, bounded grace, `SIGKILL`), classify exits before a respawn, and on uncaught errors do bounded cleanup then exit non-zero.
@@ -65,4 +65,4 @@ A person asks for help understanding, for example "why bound this buffer?" or "w
 ## Done
 
 - Every buffer, fan-out, queue and shutdown wait has an explicit bound and failure path.
-- Every listener, timer, stream, iterator and child is released on both normal and error exits.
+- Every listener, timer, stream, iterator and child is released on normal and error exits.
