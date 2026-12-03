@@ -147,11 +147,11 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson you know when to keep Bun Shell <code>$</code> for small scripts, when to switch to <code>Bun.spawn</code>, and how to avoid argument injection and global shell mutation.</p>
 
 <h2>The idea in two sentences</h2>
-<p>Keep Bun Shell <code>$</code> for short trusted scripts with fixed templates, because it has no <code>kill</code>, <code>signal</code>, <code>timeout</code>, <code>detached</code> or output byte cap. Guard option-like interpolated values with <code>--</code>, ban <code>{ raw }</code> on non-literals, expand globs in JS with <code>Bun.Glob</code>, and chain <code>.nothrow()</code>, <code>.env()</code> and <code>.cwd()</code> per command rather than mutating global <code>$</code> defaults.</p>
+<p>Keep Bun Shell <code>$</code> for short trusted scripts with fixed templates, because it has no <code>kill</code>, <code>signal</code>, <code>timeout</code>, <code>detached</code> or output byte cap. Guard option-like interpolated values by rejecting leading <code>-</code> or prefixing paths with <code>./</code> or an absolute path for builtins (which refuse <code>--</code> on Bun 1.4.4), reserve <code>--</code> for external programs that accept it, ban <code>{ raw }</code> on non-literals, expand globs in JS with <code>Bun.Glob</code>, and chain <code>.nothrow()</code>, <code>.env()</code> and <code>.cwd()</code> per command rather than mutating global <code>$</code> defaults.</p>
 
 <h2>Why it matters</h2>
 <p>On Bun 1.4.4, a running <code>$`sleep 5`</code> cannot be stopped from JavaScript, and <code>$</code> buffered 50 MB of stdout without any limit. Racing <code>$</code> against a timeout abandons the running command. Even where <code>$</code> fits, automatic escaping only protects argv boundaries: spawning <code>sh -c</code> inside <code>$</code> or passing a user string starting with <code>-</code> (such as <code>--upload-pack=...</code>) still injects shell or flag behaviour.</p>
-<p><code>$</code> also differs from <code>/bin/sh</code>: interpolated strings never glob-expand (arrays expand into separate arguments), backticks do not run command substitution (use <code>$(...)</code>), pipelines return the last command's exit code with no pipefail, a missing command exits 1 rather than 127, and builtins like <code>rm</code> and <code>ls</code> implement only a subset of GNU/BSD flags. Calling <code>$.nothrow()</code> or <code>$.cwd()</code> mutates global process state for every later command.</p>
+<p><code>$</code> also differs from <code>/bin/sh</code>: interpolated strings never glob-expand (arrays expand into separate arguments), backticks do not run command substitution (use <code>$(...)</code>), pipelines return the last command's exit code with no pipefail, a missing command exits 1 rather than 127, and builtins like <code>rm</code>, <code>ls</code>, <code>mv</code>, <code>mkdir</code> and <code>touch</code> implement only a subset of GNU/BSD flags and refuse <code>--</code> on Bun 1.4.4 (<code>cat</code> accepts it). Calling <code>$.nothrow()</code> or <code>$.cwd()</code> mutates global process state for every later command.</p>
 
 <h2>Before and after</h2>
 <p>Before: mutates global <code>$</code>, allows flag injection on <code>branch</code>, expects an interpolated glob to expand, and races <code>$</code> against a timeout.</p>
@@ -165,25 +165,51 @@ async function inspectBranch(branch: string, pattern: string): Promise&lt;string
   return await $`git ls-remote origin ${branch}`.text();
 }</code></pre>
 
-<p>After: keeps per-command options, expands globs with <code>Bun.Glob</code>, places untrusted values after <code>--</code>, and uses <code>Bun.spawn</code> whenever a timeout or cap is needed.</p>
+<p>After: keeps per-command options, expands globs with <code>Bun.Glob</code>, prefixes builtin paths with <code>./</code> so leading-dash filenames cannot be parsed as flags, places untrusted values after <code>--</code> only for external programs like <code>git</code>, and uses <code>Bun.spawn</code> with a capped stdout reader and explicit <code>stderr</code> handling whenever a timeout or cap is needed.</p>
 <pre><code>import { $ } from "bun";
 
 async function cleanLogs(dir: string): Promise&lt;void&gt; {
-  const matches = [...new Bun.Glob("*.log").scanSync({ cwd: dir })];
+  const matches = [...new Bun.Glob("*.log").scanSync({ cwd: dir })].map(
+    (name) =&gt; `./${name}`,
+  );
   if (matches.length === 0) return;
-  await $`rm -- ${matches}`.cwd(dir).env({ ...process.env }).quiet();
+  await $`rm ${matches}`.cwd(dir).env({ ...process.env }).quiet();
 }
 
-async function listRemoteRef(dir: string, branch: string, signal: AbortSignal): Promise&lt;string&gt; {
+async function listRemoteRef(
+  dir: string,
+  branch: string,
+  signal: AbortSignal,
+  limitBytes = 64 * 1024,
+): Promise&lt;string&gt; {
   const proc = Bun.spawn(["git", "ls-remote", "origin", "--", branch], {
     cwd: dir,
     env: { ...process.env },
     stdout: "pipe",
-    stderr: "pipe",
+    stderr: "ignore",
     signal,
   });
-  const text = await new Response(proc.stdout).text();
+  const decoder = new TextDecoder();
+  let text = "";
+  let total = 0;
+  let truncated = false;
+  for await (const chunk of proc.stdout) {
+    if (total + chunk.byteLength &gt; limitBytes) {
+      truncated = true;
+      proc.kill("SIGKILL");
+      break;
+    }
+    total += chunk.byteLength;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  text += decoder.decode();
   await proc.exited;
+  if (truncated) {
+    throw new Error(`git ls-remote output exceeded ${String(limitBytes)} bytes`);
+  }
+  if (proc.signalCode !== null) {
+    throw new Error(`git ls-remote killed by ${String(proc.signalCode)}`);
+  }
   if (proc.exitCode !== 0) {
     throw new Error(`git ls-remote failed with exit ${String(proc.exitCode)}`);
   }
@@ -194,7 +220,7 @@ async function listRemoteRef(dir: string, branch: string, signal: AbortSignal): 
 <p>Answer before you open each one.</p>
 <details>
   <summary>Does <code>$`git ls-remote origin ${branch}`</code> prevent option injection if <code>branch</code> is <code>"--help"</code>?</summary>
-  <p>No. Bun Shell passes <code>--help</code> as one literal argv token without spawning a shell, and <code>git</code> still parses that token as a flag. Put user values after <code>--</code>, use <code>--flag=value</code>, or validate the input first.</p>
+  <p>No. Bun Shell passes <code>--help</code> as one literal argv token without spawning a shell, and <code>git</code> still parses that token as a flag. For external programs like <code>git</code>, put user values after <code>--</code> or use <code>--flag=value</code>; for Bun Shell builtins (<code>rm</code>, <code>ls</code>, <code>mv</code>, <code>mkdir</code>, <code>touch</code>), which refuse <code>--</code> on Bun 1.4.4, reject leading <code>-</code> values or prefix paths with <code>./</code> or an absolute path.</p>
 </details>
 <details>
   <summary>Why is <code>$.nothrow()</code> unsafe inside a library helper?</summary>

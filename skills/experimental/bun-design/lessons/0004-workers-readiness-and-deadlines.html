@@ -186,6 +186,13 @@ async function matchWithDeadline(
       resolve(outcome);
     };
 
+    const fail = (error: Error): void =&gt; {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    };
+
     worker.addEventListener("message", (event: MessageEvent&lt;unknown&gt;) =&gt; {
       if (event.data === "ready") {
         worker.postMessage({ requestId, pattern, text });
@@ -197,15 +204,16 @@ async function matchWithDeadline(
       }
     });
 
-    worker.addEventListener("close", () =&gt; {
-      if (timedOut) finish({ kind: "timeout" });
+    worker.addEventListener("close", (event) =&gt; {
+      if (timedOut) {
+        finish({ kind: "timeout" });
+        return;
+      }
+      fail(new Error(`Worker exited before posting a result (code ${String(event.code)})`));
     });
 
     worker.addEventListener("error", (err) =&gt; {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new Error(err.message));
+      fail(new Error(err.message));
     });
   });
 }</code></pre>
