@@ -215,7 +215,13 @@ function createCorrelatedClient(channel: Channel, timeoutMs: number) {
         }, timeoutMs);
         pending.set(id, { resolve, reject, timer });
         const message: Envelope = { kind: "command", id, payload };
-        channel.send(message);
+        try {
+          channel.send(message);
+        } catch (error) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(error);
+        }
       });
     },
   };
@@ -228,8 +234,8 @@ function createCorrelatedClient(channel: Channel, timeoutMs: number) {
   <p>A hard capacity limit (with an explicit reject or drop-and-count policy when full) and a failure path that rejects every queued caller if initialisation fails.</p>
 </details>
 <details>
-  <summary>What are the four exit paths that must remove an entry from a channel's pending map?</summary>
-  <p>Normal reply, timeout, channel close, and a handler error reply. Test all four and assert the pending map is empty and no timer remains.</p>
+  <summary>What are the five exit paths that must remove an entry from a channel's pending map?</summary>
+  <p>Normal reply, timeout, channel close, a handler error reply, and a synchronous send failure. Test all five and assert the pending map is empty and no timer remains.</p>
 </details>
 <details>
   <summary>When should you choose an append-only log over a message queue?</summary>
