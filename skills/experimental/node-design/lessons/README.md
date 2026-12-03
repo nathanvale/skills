@@ -1,7 +1,7 @@
 # Lessons
 
-Short lessons for people. Agents open one in teach mode; agents do not read
-them for their own work.
+Short lessons for people. In teach mode, open one for the person to read.
+Answer from the skill and the book, not from the lesson.
 
 | Topic | Lesson | Source |
 | --- | --- | --- |

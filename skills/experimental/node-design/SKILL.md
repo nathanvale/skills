@@ -5,21 +5,36 @@ description: "Write, change or review Node-style TypeScript on Node or Bun: appl
 
 # Node Design
 
-You already know Node and Bun. This skill is the part you skip by default: the runtime decisions you do not make unprompted, the gates that make them stick, and a review checklist. [situations.md](situations.md) maps what you see to the decision and chapter behind it; [sources.md](sources.md) lists the sources. For type modelling see `typescript-design`; for test harnesses see `test-design`.
+You already know Node and Bun. This skill is the part you skip by default: the runtime decisions you do not make unprompted, the gates that make them stick, and a review checklist. [sources.md](sources.md) lists the sources. For type modelling see `typescript-design`; for test harnesses see `test-design`.
+
+Scan [situations.md](situations.md) before a review, before writing new code or tests, and when a decision below does not settle the case. It maps what you see to the decision and chapter behind it.
 
 ## Pick a mode
 
-- **Steer** (default): you were asked to write, change or review Node or Bun TypeScript. Apply the decisions below and the checklist. Do not explain theory or open lessons.
-- **Teach**: a person asks why or what a rule means. Name the decision, open the matching lesson from [lessons/README.md](lessons/README.md) (`open <path>` on macOS), and answer their questions. Return to steer mode once they decide.
+- **Steer** (default): you were asked to design, write or change Node or Bun
+  TypeScript. Apply the decisions below and the checklist, and propose a gate.
+  Do not explain the theory or open lessons.
+- **Review**: you were asked to review Node or Bun TypeScript. Change nothing.
+  Scan [situations.md](situations.md) first, then walk every line of the
+  review checklist below and name the clean ones. Trace each finding through
+  the code before you report it; label anything you could not trace as a
+  guess. Report each finding with its file, line, the decision it breaks (or
+  the lint rule) and the smallest fix, then give one verdict: **sound**,
+  **fix-first** or **rethink**.
+- **Teach**: a person is asking for help understanding, for example "why bound
+  this buffer?" or "what does that mean?". Name the decision. Open its lesson
+  in their browser (`open <path>` on macOS; the path is in its situations row
+  or [lessons/README.md](lessons/README.md)) without reading it yourself, and
+  answer their questions. Return to steer mode once they decide.
 
 ## Decide
 
 - **One timing per function (no Zalgo).** Pick sync or async and put it in the return type; never return `T | Promise<T>` or answer cache hits synchronously. Treat foreign async values as thenables (`await` or `Promise.resolve`), never `instanceof Promise`. (Bun: holds.)
 - **One failure channel and `return await` in `try`.** Never pass `async` to `forEach` or any void callback; never swallow stream or per-task errors into clean EOF. Pick `Promise.all` (fail fast; leaves losers running) vs `Promise.allSettled` on purpose. (Bun: holds.)
-- **Bound buffers and respect backpressure.** Cap child output, stdin and unknown-size files with a byte limit and a `truncated` flag, and keep draining past the cap so children do not deadlock. Await `write()` callbacks or `drain`. (Bun: adapt; `Bun.spawn` gives web `ReadableStream`, backpressure uses `desiredSize`/`writer.ready`, and spawn pipes drain eagerly.)
+- **Bound buffers and respect backpressure.** Cap child output, stdin and unknown-size files with a byte limit and a `truncated` flag, and keep draining past the cap so children do not deadlock. Trim a text cut back to a whole UTF-8 character, and test it with a multibyte character at the cap. Await `write()` callbacks or `drain`. (Bun: adapt; `Bun.spawn` gives web `ReadableStream`, backpressure uses `desiredSize`/`writer.ready`, and spawn pipes drain eagerly.)
 - **Compose with `pipeline()`, handle split chunks.** Never chain bare `.pipe()`, which leaks descriptors on error. Decode with streaming `TextDecoder` or joined bytes, hold and flush tails at chunk boundaries, and honour fork (slowest branch) and merge (`end: false`) rules. (Bun: adapt; prefer `pipeTo`/`pipeThrough` for web streams; `tee()` buffers the fast branch.)
 - **Close check-then-act races and share one concurrency limit.** Set guards before the first `await` or share the in-flight promise (single flight). Cache the promise, evict rejections at once, cap size, and release "seen" keys on completion. Put fan-out limits in one shared queue with a drained signal and stated failure policy. (Bun: holds; `UV_THREADPOOL_SIZE` is n/a.)
-- **Cancellation is cooperative.** `Promise.race([work, timeout])` abandons work instead of stopping it. Pass an `AbortSignal`, check at await boundaries, clear timers in `finally`, and share one bounded-wait helper. (Bun: adapt; `node:timers/promises` takes `{ signal }`; timers clamp at 2,147,483,647 ms on both.)
+- **Cancellation is cooperative.** `Promise.race([work, timeout])` abandons work instead of stopping it. The exception is a race that follows an abort the caller already made: that race is the bounded grace wait. Read the caller for that abort before you flag a race. Pass an `AbortSignal`, check at await boundaries, clear timers in `finally`, and share one bounded-wait helper. Hold it with a `no-restricted-syntax` ban on `Promise.race` outside the helper and a cancel-at-every-await test. (Bun: adapt; `node:timers/promises` takes `{ signal }`; timers clamp at 2,147,483,647 ms on both.)
 
   ```ts
   const controller = new AbortController();
@@ -37,25 +52,25 @@ You already know Node and Bun. This skill is the part you skip by default: the r
 
 Propose adding a gate instead of repeating a rule in review:
 
-- Lint: `@typescript-eslint/return-await` (`in-try-catch`), `no-floating-promises`, `no-misused-promises` (`checksVoidReturn`), `no-promise-executor-return`, cycle checks (`circular-dependencies`), and `no-restricted-syntax` for `.pipe(`, `instanceof Promise`, top-level `let`, `export default`, `process`/`console` patching, `Sync` calls outside owner files, and `process.exit` outside one host file.
+- Lint: `@typescript-eslint/return-await` (`in-try-catch`), `no-floating-promises`, `no-misused-promises` (`checksVoidReturn`), `no-promise-executor-return`, cycle checks (`circular-dependencies`), and `no-restricted-syntax` for `.pipe(`, `instanceof Promise`, `Promise.race` outside the shared bounded-wait helper, top-level `let`, `export default`, `process`/`console` patching, `Sync` calls outside owner files, and `process.exit` outside one host file.
 - Compiler: `verbatimModuleSyntax`, `noUncheckedSideEffectImports`, and `allowImportingTsExtensions` (for `.ts` imports on Bun).
 - Tests: capped capture, slow-reader backpressure, split-chunk UTF-8, event-loop lag probe, cancel-at-every-await, listener-count and self-exit, repeated-stop (`128 + signal`), and pending-map cleanup.
 
 ## Review checklist
 
-Report each finding with file, line, rule and smallest fix:
+Each line is the review form of one decision above, in the same order. Check the code against every line:
 
-- mixed sync/async return (`T | Promise<T>`) or `instanceof Promise` check;
-- `return promise` inside `try`, `forEach(async ...)`, or swallowed stream error;
-- uncapped buffer (`proc.text()`, `readFile`, unbounded array) or ignored `write()`;
-- bare `.pipe()`, per-chunk `toString()`, or missing flush on a tail buffer;
-- check-then-act across `await`, unbounded `Promise.all`, or cached rejections;
-- `Promise.race` timeout that neither aborts the work nor clears its timer;
+- mixed sync/async return (`T | Promise<T>`), sync cache hit, or `instanceof Promise` check;
+- `return promise` inside `try`, `async` passed to `forEach` or a void callback, `void` on a promise with no stated rejection policy, or swallowed stream or per-task error;
+- uncapped buffer (`proc.text()`, `readFile`, unbounded array), a cap that stops draining, a text cut that splits a UTF-8 character, or ignored `write()`;
+- bare `.pipe()`, per-chunk `toString()`, missing flush on a tail buffer, or a merge without `end: false`;
+- check-then-act across `await`, unbounded `Promise.all`, per-call limits that multiply, cached rejections, or an uncapped cache;
+- `Promise.race` timeout that neither aborts the work (read the caller) nor clears its timer, or a second timer helper with no signal;
 - sync I/O, heavy parse or `process.nextTick` loop on a deadline path;
-- listener, timer, iterator or child handle missing `finally` release;
-- `process.exit` cutting off writes, unbounded stop wait, or unclassified respawn;
-- module-level `let`, import side effect, patched global, or leaked lifecycle control;
-- unbounded pre-init queue or shared channel missing correlation ID or close cleanup.
+- listener, timer, iterator or child handle missing `finally` release, or an emitter with no `error` policy;
+- `process.exit` cutting off writes, unbounded stop wait, unclassified respawn, or an `uncaughtException` handler that keeps running;
+- module-level `let`, import side effect, patched global, leaked lifecycle control, TypeScript `private` where `#private` or a closure belongs, or a host (clock, `process`) read directly instead of injected;
+- unbounded pre-init queue, waiters left pending when init fails, or shared channel missing correlation ID, timeout or close cleanup.
 
 ## Owned copies
 
@@ -65,13 +80,14 @@ book library once per session, before your first citation:
 (`{"offer": "ask" | "never", "books": [{"title": "...", "path": "..."}]}`).
 No file means nothing owned and `offer` is `ask`.
 
-- **Cite from memory by chapter.** Open an owned copy only when you are unsure,
-  when the claim rests on a specific detail or an uncommon edge case, when
-  the person pushes back, or in teach mode. Then cite its PDF page index; where
-  the copy disagrees with this skill, the copy wins and you say so.
-- **Teach, owned:** open the copy where the cited section starts, and say you
-  did. PDF: find the page index with `pdftotext` (pages split on form feeds),
-  then `osascript -e 'tell application "Google Chrome" to open location "file://<path>#page=<n>"'`.
+- **Cite from memory by chapter, item or section.** Read an owned copy only
+  when you are unsure, when the claim rests on a specific detail or an uncommon
+  edge case, when the person pushes back, or in teach mode. Then cite its PDF
+  page index; where the copy disagrees with this skill, the copy wins and you
+  say so.
+- **Teach, owned:** show the person the copy where the cited section starts,
+  and say you showed it. PDF: find the page index with `pdftotext` (pages
+  split on form feeds), then `osascript -e 'tell application "Google Chrome" to open location "file://<path>#page=<n>"'`.
   EPUB: `open -a Books "<path>"`, then name the chapter and section heading.
 - **Not owned, `offer` is `ask`:** end your first reply that cites a book with
   one line: "Own this book as a PDF or EPUB? Give me its path and I'll use it
