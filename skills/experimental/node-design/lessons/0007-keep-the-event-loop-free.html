@@ -151,7 +151,7 @@ footer {
 
 <h2>Why it matters</h2>
 <p>A catastrophic regular expression or a synchronous whole-file parse run on the main thread defeats every timeout you built around it, because the timeout callback sits queued behind the busy thread. Recursive <code>process.nextTick</code> chains cause the same symptom by running before the next I/O phase, starving timers and sockets.</p>
-<p>Pick the offload by what you need: <code>setImmediate</code> only for rare short slices, a <code>Worker</code> when you need a hard <code>terminate()</code> on a timer, or a detached child process when crash isolation or killing a whole process group matters. Skip hand-rolled worker pools for one-shot commands. On Bun (adapt), use <code>Bun.spawn</code> with <code>timeout</code> and <code>detached: true</code>, or web <code>new Worker(url)</code>, and keep <code>Bun.sleepSync</code> off deadline paths.</p>
+<p>Pick the offload by what you need: <code>setImmediate</code> only for rare short slices, a <code>Worker</code> when you need a hard <code>terminate()</code> on a timer, or a detached child process when crash isolation or killing a whole process group matters. Skip hand-rolled worker pools for one-shot commands. On Bun (adapt), use <code>Bun.spawn</code> with <code>timeout</code> and <code>detached: true</code>, or web <code>new Worker(url)</code> (a web worker reports through <code>onmessage</code> and <code>event.data</code>, not <code>on("message")</code>, and Node has no global <code>Worker</code>), and keep <code>Bun.sleepSync</code> off deadline paths.</p>
 
 <h2>Before and after</h2>
 <p>Before: running an untrusted pattern on the main thread blocks the deadline timer if the pattern backtracks.</p>
@@ -159,9 +159,11 @@ footer {
   return new RegExp(pattern).test(text);
 }</code></pre>
 
-<p>After: bound both lengths up front, run the check in a worker, and terminate it from an external timer.</p>
-<pre><code>function matchesBounded(
-  workerUrl: string,
+<p>After: bound both lengths up front, run the check in a <code>node:worker_threads</code> worker (the same import runs on Bun), and terminate it from an external timer. Inside the worker file, read the request with <code>parentPort.on("message", ...)</code> and answer with <code>parentPort.postMessage(...)</code>.</p>
+<pre><code>import { Worker } from "node:worker_threads";
+
+function matchesBounded(
+  workerUrl: URL,
   pattern: string,
   text: string,
   budgetMs: number,
@@ -180,8 +182,8 @@ footer {
       resolve(result);
     };
     const timer = setTimeout(() =&gt; finish({ kind: "budget" }), budgetMs);
-    worker.onmessage = (event) =&gt; finish({ kind: "matched", value: Boolean(event.data) });
-    worker.onerror = () =&gt; finish({ kind: "budget" });
+    worker.on("message", (value: unknown) =&gt; finish({ kind: "matched", value: Boolean(value) }));
+    worker.on("error", () =&gt; finish({ kind: "budget" }));
     worker.postMessage({ pattern, text });
   });
 }</code></pre>

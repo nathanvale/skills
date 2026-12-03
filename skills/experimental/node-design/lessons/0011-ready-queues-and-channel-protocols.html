@@ -147,7 +147,7 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson you can handle calls to async-starting components and multiplex messages over child pipes without hanging waiters or untyped packets.</p>
 
 <h2>The idea in two sentences</h2>
-<p>When a component starts asynchronously, model its phases as an explicit state, cap its pre-initialisation queue with a stated overflow rule, and reject every queued waiter if initialisation fails. When sharing one duplex channel between parent and child, tag every message with a closed kind (command, event, document) and a correlation ID, give each request a timeout, and reject all pending waiters when the channel closes.</p>
+<p>When a component starts asynchronously, model its phases as an explicit state, cap its pre-initialisation queue with a stated overflow rule, and reject every queued waiter if initialisation fails. When sharing one duplex channel between parent and child, tag every message with a closed kind (command, event, document) and a correlation ID minted by the client, settle the waiter when its reply arrives, give each request a timeout, and reject all pending waiters when the channel closes.</p>
 
 <h2>Why it matters</h2>
 <p>An unbounded pre-initialisation queue grows without limit if a connection stalls, and leaves callers hanging forever when startup rejects. On a multiplexed pipe or IPC channel, clearing the pending map only on reply and timeout strands every waiter until timeout when the child crashes or closes the channel.</p>
@@ -164,10 +164,14 @@ function sendRequest(channel: Channel, id: string, payload: unknown): Promise&lt
   });
 }</code></pre>
 
-<p>After: every message carries a closed kind and correlation ID, requests time out, and channel close rejects and clears every pending waiter.</p>
-<pre><code>type Envelope =
+<p>After: every message carries a closed kind and correlation ID, the client mints each ID so two requests never share a waiter, a reply document settles its waiter by ID (resolve, or reject for a handler error), requests time out, and channel close rejects and clears every pending waiter. A reply with no waiter arrived after its timeout and is dropped.</p>
+<pre><code>type Reply =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly message: string };
+
+type Envelope =
   | { readonly kind: "command"; readonly id: string; readonly payload: unknown }
-  | { readonly kind: "document"; readonly id: string; readonly payload: unknown }
+  | { readonly kind: "document"; readonly id: string; readonly reply: Reply }
   | { readonly kind: "event"; readonly name: string; readonly payload: unknown };
 
 type Waiter = {
@@ -178,6 +182,7 @@ type Waiter = {
 
 function createCorrelatedClient(channel: Channel, timeoutMs: number) {
   const pending = new Map&lt;string, Waiter&gt;();
+  let lastId = 0;
 
   const rejectAll = (reason: Error): void =&gt; {
     for (const [id, waiter] of pending) {
@@ -187,10 +192,22 @@ function createCorrelatedClient(channel: Channel, timeoutMs: number) {
     }
   };
 
+  channel.onMessage((message: Envelope) =&gt; {
+    if (message.kind !== "document") return;
+    const waiter = pending.get(message.id);
+    if (waiter === undefined) return;
+    clearTimeout(waiter.timer);
+    pending.delete(message.id);
+    if (message.reply.ok) waiter.resolve(message.reply.value);
+    else waiter.reject(new Error(message.reply.message));
+  });
+
   channel.onClose(() =&gt; rejectAll(new Error("Channel closed")));
 
   return {
-    send(id: string, payload: unknown): Promise&lt;unknown&gt; {
+    send(payload: unknown): Promise&lt;unknown&gt; {
+      lastId += 1;
+      const id = String(lastId);
       return new Promise((resolve, reject) =&gt; {
         const timer = setTimeout(() =&gt; {
           pending.delete(id);
