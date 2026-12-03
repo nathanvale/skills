@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Result unions for expected failures</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>TypeScript design, lesson 4 · Source: TypeScript Handbook, narrowing</p>
+  <h1>Result unions for expected failures</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can make expected failures visible in a function's return type so callers cannot forget to handle them.</p>
+
+<h2>The idea in two sentences</h2>
+<p>When a function can fail in a normal, expected way, return a <strong>result union</strong> that holds either the success value or a typed failure reason. Reserve <code>throw</code> for programmer bugs and impossible states where the program cannot safely continue.</p>
+
+<h2>Why it matters</h2>
+<p>TypeScript does not track thrown errors in function signatures. A caller looking at <code>findUser(email: string): User</code> has no clue that a missing user throws an exception.</p>
+<p>Returning a result union puts the failure right in the type signature. TypeScript forces the caller to check <code>result.ok</code> before reading the value, so expected failures never turn into surprise crashes.</p>
+
+<h2>Before and after</h2>
+<p>Before: the signature hides that a missing or invalid coupon throws an error.</p>
+<pre><code>function applyCoupon(code: string): number {
+  const discount = coupons.get(code);
+  if (discount === undefined) {
+    throw new Error("Coupon not found.");
+  }
+  return discount;
+}</code></pre>
+
+<p>After: the return type names both outcomes, and callers must narrow on <code>ok</code>.</p>
+<pre><code>type CouponResult =
+  | { readonly ok: true; readonly discount: number }
+  | { readonly ok: false; readonly reason: "not-found" | "expired" };
+
+function applyCoupon(code: string): CouponResult {
+  const entry = coupons.get(code);
+  if (!entry) return { ok: false, reason: "not-found" };
+  if (entry.expired) return { ok: false, reason: "expired" };
+  return { ok: true, discount: entry.discount };
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>A user types a bad password on a login form. Throw or return a result union?</summary>
+  <p>Return a result union. A wrong password is a normal, expected outcome that the caller needs to display clearly.</p>
+</details>
+<details>
+  <summary>An internal array index is out of bounds because of a logic mistake. Throw or return a result union?</summary>
+  <p>Throw. That is a bug in the program, not an expected domain outcome for callers to handle.</p>
+</details>
+<details>
+  <summary>Why use a literal <code>reason</code> union instead of a plain error message string?</summary>
+  <p>A literal union lets callers branch reliably on the exact failure cause, while a free-form message string is brittle to match against.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: <a href="https://www.typescriptlang.org/docs/handbook/2/narrowing.html">TypeScript Handbook, narrowing</a>. Read the section on discriminated unions to see how TypeScript narrows <code>ok: true</code> and <code>ok: false</code>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

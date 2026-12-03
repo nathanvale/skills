@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branded types for identifiers</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>TypeScript design, lesson 2 · Source: TypeScript Handbook</p>
+  <h1>Branded types for identifiers</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can stop callers from accidentally passing an account identifier where an order identifier belongs.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Give every kind of identifier its own branded string type, such as <code>AccountId</code> and <code>OrderId</code>. Because each brand has a unique tag, TypeScript refuses to mix them up even though both are strings at runtime.</p>
+
+<h2>Why it matters</h2>
+<p>Functions that take two or three string identifiers invite argument-order bugs. If someone swaps <code>accountId</code> and <code>orderId</code>, the call still compiles and quietly looks up the wrong record.</p>
+<p>Branded identifiers turn those silent lookups into immediate compile errors. They also make function signatures self-documenting without extra comments.</p>
+
+<h2>Before and after</h2>
+<p>Before: both arguments are plain strings, so reversing them passes type checking.</p>
+<pre><code>function archiveOrder(accountId: string, orderId: string): void {
+  store.archive(accountId, orderId);
+}
+
+const account = "acc_12";
+const order = "ord_99";
+archiveOrder(order, account);</code></pre>
+
+<p>After: each identifier has a distinct brand, so passing them in the wrong order fails to compile.</p>
+<pre><code>type AccountId = string &amp; { readonly __brand: "AccountId" };
+type OrderId = string &amp; { readonly __brand: "OrderId" };
+
+function accountId(raw: string): AccountId {
+  if (raw.trim() === "") throw new Error("Empty account identifier.");
+  return raw as AccountId;
+}
+
+function archiveOrder(account: AccountId, order: OrderId): void {
+  store.archive(account, order);
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>If you write <code>type AccountId = string;</code> without a brand, does it stop argument swaps?</summary>
+  <p>No. A plain type alias is just another name for <code>string</code>. TypeScript treats two aliases of <code>string</code> as interchangeable.</p>
+</details>
+<details>
+  <summary>Can a branded string still be used in a template literal or map key?</summary>
+  <p>Yes. Because <code>AccountId</code> is intersected with <code>string</code>, it works anywhere a normal string is read.</p>
+</details>
+<details>
+  <summary>Where should raw strings from a database or request be turned into branded identifiers?</summary>
+  <p>At the outer boundary when you read or parse the data. Inside your core logic, functions should accept and return the branded type directly.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: <a href="https://www.typescriptlang.org/docs/handbook/intro.html">TypeScript Handbook</a>. Review how structural typing works and why two identical shapes are treated as compatible.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

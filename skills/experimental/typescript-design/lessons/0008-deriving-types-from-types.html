@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deriving types from types</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>TypeScript design, lesson 8 · Source: TypeScript Handbook, creating types from types</p>
+  <h1>Deriving types from types</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can keep related shapes in sync automatically instead of copying field lists by hand.</p>
+
+<h2>The idea in two sentences</h2>
+<p>When two types describe views of the same data, define one source of truth and derive the other with built-in tools like <code>Pick</code>, <code>Omit</code>, or <code>typeof</code>. Keep derived types plain enough that any reader can understand them at a glance.</p>
+
+<h2>Why it matters</h2>
+<p>Copying a type into two files guarantees they will drift apart the next time a field is renamed or tightened. One half of the codebase updates while the other half quietly accepts stale data.</p>
+<p>Deriving the narrower view from the primary type links them together. A single rename updates every dependent signature, and the compiler flags any caller that falls out of date.</p>
+
+<h2>Before and after</h2>
+<p>Before: <code>MemberSummary</code> duplicates fields from <code>Member</code>, so changes to <code>Member</code> can drift.</p>
+<pre><code>type Member = {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+  readonly joinedAt: Date;
+};
+
+type MemberSummary = {
+  readonly id: string;
+  readonly name: string;
+};</code></pre>
+
+<p>After: <code>MemberSummary</code> is derived directly from <code>Member</code> using <code>Pick</code>.</p>
+<pre><code>type Member = {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+  readonly joinedAt: Date;
+};
+
+type MemberSummary = Pick&lt;Member, "id" | "name"&gt;;</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>When is <code>Pick</code> safer than <code>Omit</code>?</summary>
+  <p><code>Pick</code> lists only the fields you explicitly want. If someone adds a sensitive field like <code>passwordHash</code> to the base type later, <code>Omit</code> accidentally includes it while <code>Pick</code> keeps it out.</p>
+</details>
+<details>
+  <summary>When should you stop deriving a type and write a separate one instead?</summary>
+  <p>When the two concepts only look similar by coincidence and can evolve independently, or when nested conditional types become hard for a human to read.</p>
+</details>
+<details>
+  <summary>How does <code>typeof</code> help avoid duplicating a configuration object's shape?</summary>
+  <p>Writing <code>type Defaults = typeof DEFAULT_OPTIONS</code> extracts the type directly from the runtime value so the object and its type never disagree.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: <a href="https://www.typescriptlang.org/docs/handbook/2/types-from-types.html">TypeScript Handbook, creating types from types</a>. Browse the sections on <code>typeof</code>, indexed access types, and utility types.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

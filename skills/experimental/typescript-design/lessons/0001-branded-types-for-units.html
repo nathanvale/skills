@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branded types for units</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>TypeScript design, lesson 1 · Source: TypeScript Handbook, narrowing; Clausen, <em>Five Lines of Code</em>, 7.3</p>
+  <h1>Branded types for units</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can make the TypeScript compiler reject mixed-up units like seconds and milliseconds before your code ever runs.</p>
+
+<h2>The idea in two sentences</h2>
+<p>A <strong>branded type</strong> attaches a compile-time tag to a plain number so two values with different units cannot stand in for each other. You create branded values through one small constructor function that checks the rules once and applies the tag.</p>
+
+<h2>Why it matters</h2>
+<p>TypeScript checks types by shape, so any two plain numbers look identical to the compiler. Passing a timeout in seconds where a function expects milliseconds compiles cleanly and turns a five-second wait into five thousandths of a second.</p>
+<p>Putting a brand and a checking constructor on each unit moves that mistake from production into your editor. It also keeps negative or fractional numbers out of values like ports and byte counts.</p>
+
+<h2>Before and after</h2>
+<p>Before: both arguments are plain numbers, so swapping them or passing seconds instead of milliseconds compiles without warning.</p>
+<pre><code>function retryAfter(delayMs: number, maxBytes: number): void {
+  schedule(delayMs, maxBytes);
+}
+
+const fiveSeconds = 5;
+retryAfter(fiveSeconds, -10);</code></pre>
+
+<p>After: each unit has its own branded type and checking constructor, so only valid, matching values compile.</p>
+<pre><code>type Milliseconds = number &amp; { readonly __brand: "Milliseconds" };
+type Bytes = number &amp; { readonly __brand: "Bytes" };
+
+function milliseconds(value: number): Milliseconds {
+  if (!Number.isInteger(value) || value &lt; 0) {
+    throw new Error("Expected a non-negative integer.");
+  }
+  return value as Milliseconds;
+}
+
+function retryAfter(delay: Milliseconds, limit: Bytes): void {
+  schedule(delay, limit);
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Does a branded type add extra memory or runtime overhead?</summary>
+  <p>No. The brand property exists only at compile time. At runtime the value is still a plain JavaScript number.</p>
+</details>
+<details>
+  <summary>Why should the type assertion live only inside the constructor function?</summary>
+  <p>If callers write <code>as Milliseconds</code> anywhere they like, they skip the validation checks and can brand a negative number or a value in seconds.</p>
+</details>
+<details>
+  <summary>Should you brand a local loop counter like <code>i</code>?</summary>
+  <p>No. Brand domain units that cross function boundaries, such as timeouts, sizes, ports, and prices. Local arithmetic does not benefit from branding.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: <a href="https://www.typescriptlang.org/docs/handbook/2/narrowing.html">TypeScript Handbook, narrowing</a>. See how TypeScript tracks refined types once you check a value.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>
