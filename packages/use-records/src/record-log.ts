@@ -64,7 +64,7 @@ const tempSuffix = ".tmp";
 const folderMode = 0o700;
 const fileMode = 0o600;
 
-function errorCode(error: unknown): string {
+export function errorCode(error: unknown): string {
   const code: unknown =
     typeof error === "object" && error !== null
       ? Reflect.get(error, "code")

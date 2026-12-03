@@ -19,6 +19,10 @@ export const causes = {
   DOMAIN_REPORT_STATE_ROOT_INVALID: refusedRow,
   DOMAIN_REPORT_WRITE_FAILED: refusedRow,
   DOMAIN_RETRO_STATE_ROOT_INVALID: refusedRow,
+  DOMAIN_RETRO_SIGNATURE_UNKNOWN: refusedRow,
+  DOMAIN_RETRO_PACK_MISSING: refusedRow,
+  DOMAIN_RETRO_CASE_EXISTS: refusedRow,
+  DOMAIN_RETRO_WRITE_FAILED: refusedRow,
   DOMAIN_RUNTIME_UNSUPPORTED: refusedRow,
 } as const satisfies CauseTable;
 

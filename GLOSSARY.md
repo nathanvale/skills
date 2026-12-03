@@ -158,3 +158,7 @@ _Avoid_: suite pattern, global pattern
 **Report step**:
 The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design and node-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
 _Avoid_: feedback step, self-report, closing survey
+
+**Eval case draft**:
+The folder `<skill>--<rule id>--<gap kind>` that `skills-retro draft-eval <signature> --pack <folder>` makes in an eval pack, holding `brief.md` (what the records say and the task still to write) and `answer-key.json` (the rule and gap kind a run must report). It never overwrites a case that exists. The case must go red on the current skill and green after the fix.
+_Avoid_: eval stub, test case

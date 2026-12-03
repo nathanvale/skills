@@ -23,7 +23,14 @@ bun <skill-dir>/dist/cli.mjs pattern list --json
 3. **Candidates** last: one session so far; name them and move on.
 4. **Refused records and missing folders:** name every refused record with its problem (unparseable, oversized or unknown-format) and every missing records folder. A missing folder means that skill has written no record here yet.
 5. **Agree actions** with the person, one pattern at a time.
+6. **Draft an eval case** for each pattern the person wants held, into the eval pack folder they name:
+
+   ```sh
+   bun <skill-dir>/dist/cli.mjs draft-eval <signature> --pack <absolute pack folder> --json
+   ```
+
+   It writes `<skill>--<rule id>--<gap kind>/brief.md` and `answer-key.json`, and refuses to overwrite a case that exists. Write the brief's task before the case runs; the case must go red on the current skill and green after the fix.
 
 Repeats in one session count once, and records with an unknown session never count toward a pattern.
 
-Done when your reply covers every pattern, cross-skill pattern, candidate, refused record and missing folder in the data, or says there were none.
+Done when your reply covers every pattern, cross-skill pattern, candidate, refused record and missing folder in the data, or says there were none, and names each case `draft-eval` wrote or refused.
