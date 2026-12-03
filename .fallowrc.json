@@ -8,6 +8,7 @@
     "config/platform-rules.mjs",
     "config/template-rules.mjs"
   ],
+  "ignoreDependencies": ["agent-gates"],
   "entry": [
     "packages/skills-cli/src/cli.ts",
     "hooks/coordinator/reground/src/main.ts",

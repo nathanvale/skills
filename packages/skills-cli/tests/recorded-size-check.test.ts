@@ -160,7 +160,7 @@ test("recorded-size check refuses an eslint suppression count that grows", () =>
   withRecordedBase((root, base) => {
     write(
       root,
-      "eslint-suppressions.json",
+      "recorded-hits/eslint-suppressions.json",
       `${JSON.stringify({ "src/a.ts": { "no-console": { count: 2 } } })}\n`,
     );
     commitAll(root, "suppress");
@@ -172,7 +172,7 @@ test("recorded-size check refuses an eslint suppression count that grows", () =>
           causeCode: "DOMAIN_RECORDED_SIZE_GREW",
           data: {
             grown: [
-              `eslint-suppressions.json: src/a.ts rule no-console suppression count grew from 0 at ${base} to 2 at HEAD. Repair: fix the lint error and remove the suppression, or make a reviewed change that gives its entry in eslint-suppressions.json a new "approved" field naming the ticket or pull request and its reason.`,
+              `recorded-hits/eslint-suppressions.json: src/a.ts rule no-console suppression count grew from 0 at ${base} to 2 at HEAD. Repair: fix the lint error and remove the suppression, or make a reviewed change that gives its entry in recorded-hits/eslint-suppressions.json a new "approved" field naming the ticket or pull request and its reason.`,
             ],
           },
         },
