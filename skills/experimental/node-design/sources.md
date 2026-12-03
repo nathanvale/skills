@@ -28,7 +28,7 @@ Name the book, chapter and section in a finding instead of restating its content
 
 These books are cited by chapter and section and never copied. A person who
 owns a PDF or EPUB can give its path once; it is kept in their local book
-library and checked when a claim needs it (see SKILL.md, "Owned copies").
+library and checked when a claim needs it (see [owned-copies.md](owned-copies.md)).
 
 ## Refresh
 
