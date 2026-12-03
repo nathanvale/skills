@@ -10,7 +10,6 @@ default: naming what a test proves, the decisions that keep a suite
 trustworthy, and the anti-patterns to catch in review. [situations.md](situations.md)
 maps what you see in the code to the technique and the book that backs it.
 [sources.md](sources.md) lists the books and people behind every rule.
-The `lessons/` folder is for people, not agents: do not read it.
 
 ## Before you edit a test
 
@@ -68,6 +67,14 @@ When asked to review tests, change nothing. Return one verdict, **sound**,
 **fix-first** or **rethink**, then each finding with its file, line, the
 anti-pattern or decision it breaks, and the smallest correction. Name what the
 tests leave unproved.
+
+## When a person asks what something means
+
+The rules above are written for you. When a person asks you to explain one, or
+says they do not understand a term, open the matching lesson for them instead
+of improvising an explanation. [lessons/README.md](lessons/README.md) lists the
+lessons by topic. Open the file in their browser (`open <path>` on macOS), then
+answer their follow-up questions. Do not read lessons for your own work.
 
 ## Vocabulary
 
