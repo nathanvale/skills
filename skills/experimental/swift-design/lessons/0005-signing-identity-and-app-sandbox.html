@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signing identity, designated requirements and App Sandbox</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Swift design, lesson 5 · Source: <a href="https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements">TN3127</a>; <a href="https://developer.apple.com/forums/thread/721745">Thread 721745</a>, <a href="https://developer.apple.com/forums/thread/794253">Thread 794253</a>; <a href="https://docs.swift.org/swiftpm/documentation/packagemanagerdocs">Swift Package Manager</a>; AeroSpace <code>dev-docs/architecture.md</code>; Swift 6.4.2 probe</p>
+  <h1>Signing identity, designated requirements and App Sandbox</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can keep Accessibility grants alive across rebuilds and structure a SwiftPM core inside an unsandboxed macOS app bundle.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Sign every build that holds macOS permissions with one stable Apple Development or Developer ID identity so its designated requirement stays constant across rebuilds. Remove App Sandbox from every target that calls the Accessibility API, keep the domain core in a SwiftPM library, and package the <code>.app</code> bundle with an Xcode project.</p>
+
+<h2>Why it matters</h2>
+<p>TCC remembers an app by its designated requirement, not by file path. A Swift 6.4.2 probe confirmed that a plain <code>swift build</code> output is ad hoc linker-signed (<code>codesign -dv</code> shows <code>adhoc,linker-signed</code>) and carries only <code>designated =&gt; cdhash H"..."</code>. Because the hash changes on every compile, TCC treats each rebuild as a brand-new binary and drops Accessibility permission. Separately, Quinn's accepted answer on Apple Developer Forums (Thread 794253) confirms that the Accessibility API is unsupported inside App Sandbox: <code>AXIsProcessTrusted()</code> can return <code>true</code> while attribute reads fail with <code>.cannotComplete</code>. Because SwiftPM builds libraries and command-line executables rather than <code>.app</code> bundles, keep domain code in SwiftPM and wrap the app target in an Xcode project (as AeroSpace does from <code>project.yml</code>).</p>
+
+<h2>Before and after</h2>
+<p>Before: ad hoc build whose designated requirement changes on every compile, plus App Sandbox left on in entitlements.</p>
+<pre><code># Ad hoc build: designated requirement is a per-build cdhash
+swift build
+codesign -d -r- .build/debug/HyperFlow
+# designated =&gt; cdhash H"9f2b..." (TCC drops grants after next build)
+
+# Entitlements with App Sandbox still on (breaks AXUIElementCopyAttributeValue)
+&lt;key&gt;com.apple.security.app-sandbox&lt;/key&gt;
+&lt;true/&gt;</code></pre>
+
+<p>After: signs consistently with a stable Developer ID or Apple Development identity, verifies the designated requirement matches across builds, and removes App Sandbox.</p>
+<pre><code># Inspect designated requirement across two builds: must be identical and not cdhash
+codesign -d -r- build-1/HyperFlow.app &gt; /tmp/dr-1.txt
+codesign -d -r- build-2/HyperFlow.app &gt; /tmp/dr-2.txt
+diff -u /tmp/dr-1.txt /tmp/dr-2.txt
+! grep -q "cdhash" /tmp/dr-2.txt
+
+# Confirm App Sandbox is absent from embedded entitlements
+codesign -d --entitlements :- build-2/HyperFlow.app | ! grep -q "com.apple.security.app-sandbox"</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why does Accessibility permission vanish every time you rebuild an ad hoc binary?</summary>
+  <p>An ad hoc binary has a <code>cdhash</code> designated requirement that changes with every build. TCC compares the designated requirement, so each rebuild looks like a different app.</p>
+</details>
+<details>
+  <summary>Why must App Sandbox be disabled on an Accessibility app?</summary>
+  <p>Apple DTS confirms the Accessibility API is unsupported inside App Sandbox; reads can fail with <code>.cannotComplete</code> even when <code>AXIsProcessTrusted()</code> returns <code>true</code>.</p>
+</details>
+<details>
+  <summary>How should you combine SwiftPM with a macOS <code>.app</code> bundle?</summary>
+  <p>Put the domain core and unit tests in a SwiftPM package, and build the signed <code>.app</code> bundle from an Xcode project that depends on that package.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements">TN3127 Inside Code Signing: Requirements</a>; <a href="https://developer.apple.com/forums/thread/721745">Apple Developer Forums 721745</a>; <a href="https://developer.apple.com/forums/thread/794253">Apple Developer Forums 794253</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. Examples are illustrative shell and plist excerpts (not run against a release certificate here).
+</footer>
+</main>
+</body>
+</html>

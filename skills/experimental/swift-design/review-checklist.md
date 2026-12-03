@@ -1,0 +1,44 @@
+# Review checklist
+
+Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md), in the same order. Name every line a finding or clean. Lines marked **Always** are the ones Steer checks on a one-function change, with each line the change touches.
+
+- **Always:** an `AXUIElement` or `AXObserver` used from more than one thread or actor;
+- **Always:** an `AXObserver` whose run loop source is not added to a running run loop;
+- an observer or notification set that is never removed on app termination;
+- window state obtained by polling instead of observing;
+- an Accessibility call made from `@MainActor` code;
+- **Always:** an Accessibility call with no messaging timeout in effect;
+- `kAXErrorCannotComplete` read as plain failure of an action;
+- an unbounded retry of a non-idempotent action;
+- `kAXErrorInvalidUIElement` not handled as a normal answer;
+- a press path with no Accessibility call budget or counting-wrapper test;
+- a window or app identified by title or display name instead of window number, pid and bundle identifier;
+- a private symbol (`_AX...`, `SLS...`) outside the one private-API target;
+- a feature that needs System Integrity Protection disabled, a scripting addition, or Dock injection;
+- hidden windows parked in a screen corner to fake workspaces instead of working with macOS windows and Spaces;
+- **Always:** a tap callback that allocates heavily, logs, awaits or touches the main actor;
+- a tap on the main run loop or an Accessibility worker thread;
+- a tap kind that does not match the job (`.listenOnly` that rewrites, `.defaultTap` that only observes);
+- `tapDisabledByTimeout` or `tapDisabledByUserInput` unhandled;
+- a tap re-enabled with no permission check or no retry cap;
+- a tap with no teardown on permission loss;
+- a C callback capturing context other than through its `userInfo` refcon (`Unmanaged`) or leaking the retained reference on teardown;
+- a permission asked for that no call uses (Input Monitoring beside Accessibility with no evidence);
+- a permission state read once and cached for the life of the process;
+- a prompt shown with no in-app explanation and no path to System Settings;
+- **Always:** an ad hoc or changing signing identity on a build that holds permissions;
+- **Always:** the App Sandbox enabled on a target that calls Accessibility;
+- hardened runtime off, `get-task-allow` present, non-XML entitlements, or an entitlement with no named caller;
+- a zip stapled directly or a notarisation log left unread;
+- `register()` called without reading `status`, or `requiresApproval` ignored or retried in a loop;
+- a hotkey registration whose error is dropped;
+- `MainActor.assumeIsolated` on a run loop not proven to be the main one;
+- `@unchecked Sendable` or `nonisolated(unsafe)` with no written reason;
+- a global `var` of shared mutable state instead of `Mutex` or an actor;
+- a raw `AXError` leaking out of the adapter;
+- a public API that throws a single concrete error type it may outgrow;
+- **Always:** a `withCheckedContinuation` that can resume zero or two times;
+- `import Testing` in an app or distributed target;
+- a test that moves real windows and is not serialised and gated behind the opt-in flag;
+- a parity case that fails for layout reasons with no `withKnownIssue`;
+- a decision enforced by hand whose gate in [gates.md](gates.md) the repository lacks.

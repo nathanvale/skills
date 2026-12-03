@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hardened runtime, notarisation failures, stapling and SIP</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Swift design, lesson 6 · Source: <a href="https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution">Notarizing macOS software</a>, <a href="https://developer.apple.com/documentation/security/resolving-common-notarization-issues">Resolving common notarization issues</a>, <a href="https://developer.apple.com/documentation/security/customizing-the-notarization-workflow">Customizing the notarization workflow</a>, <a href="https://developer.apple.com/documentation/security/hardened-runtime">Hardened Runtime</a>, <a href="https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution">Packaging Mac software</a>; yabai <code>README.md</code></p>
+  <h1>Hardened runtime, notarisation failures, stapling and SIP</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can sign, notarise, staple and verify a Developer ID macOS app with zero uncalled entitlements and zero System Integrity Protection compromises.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Ship with Developer ID Application signing, <code>--options=runtime</code>, <code>--timestamp</code>, XML entitlements with zero <code>get-task-allow</code> and zero uncalled entitlements, and never require disabling System Integrity Protection or injecting into the Dock. Always read <code>notarytool log</code> even on "Accepted", staple the app or signed dmg (never a zip), and gate every release on automated verification.</p>
+
+<h2>Why it matters</h2>
+<p>Apple's notary service rejects six recurring signing defects: modifying a binary after signing, signing with a non-Developer ID certificate, omitting a secure timestamp, leaving <code>com.apple.security.get-task-allow</code> in place, omitting hardened runtime, and embedding binary-plist or malformed entitlements instead of XML. Accessibility and event taps require no hardened-runtime exception; drop the Apple Events entitlement once any <code>osascript</code> fallback is removed. Unlike tools such as yabai that document an optional SIP-disabled Dock scripting addition, a signed and notarised macOS app must keep SIP intact.</p>
+
+<h2>Before and after</h2>
+<p>Before: signs without hardened runtime or timestamp, staples a zip directly, and ignores notary warnings.</p>
+<pre><code>codesign --force --sign "Developer ID Application: Example" HyperFlow.app
+ditto -c -k --keepParent HyperFlow.app HyperFlow.zip
+xcrun notarytool submit HyperFlow.zip --keychain-profile notary --wait
+xcrun stapler staple HyperFlow.zip   # Fails: zips cannot be stapled</code></pre>
+
+<p>After: verifies entitlements XML, signs with hardened runtime and timestamp, reads the notary log, staples the app or signed dmg, and runs <code>spctl</code>.</p>
+<pre><code>plutil -convert xml1 HyperFlow.entitlements
+plutil -lint HyperFlow.entitlements
+
+codesign --force --options runtime --timestamp \
+  --entitlements HyperFlow.entitlements \
+  --sign "Developer ID Application: Example" HyperFlow.app
+
+codesign --verify --deep --strict --verbose=2 HyperFlow.app
+codesign -dvv HyperFlow.app 2&gt;&amp;1 | grep -E "flags=.*runtime|Timestamp="
+
+xcrun notarytool submit HyperFlow.dmg --keychain-profile notary --wait
+xcrun notarytool log "&lt;submission-id&gt;" --keychain-profile notary
+
+xcrun stapler staple HyperFlow.dmg
+xcrun stapler validate HyperFlow.dmg
+spctl -vvv --assess --type exec HyperFlow.app
+spctl --assess --type open --context context:primary-signature HyperFlow.dmg</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Do Accessibility or <code>CGEventTap</code> require any hardened-runtime exception entitlement?</summary>
+  <p>No. Keep entitlements minimal; only keep the Apple Events entitlement while a legacy <code>osascript</code> or System Events fallback still runs, and drop it once removed.</p>
+</details>
+<details>
+  <summary>Why should you still run <code>xcrun notarytool log</code> after a submission returns "Accepted"?</summary>
+  <p>The notary log can carry warnings that will become rejections in future macOS releases; Apple's workflow guide advises inspecting the log on every submission.</p>
+</details>
+<details>
+  <summary>How do you staple when distributing as a zip archive?</summary>
+  <p>You cannot staple a zip directly. Staple the <code>.app</code> (and any inner binaries) first and then re-zip, or ship a signed and stapled <code>.dmg</code> or <code>.pkg</code>.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://developer.apple.com/documentation/security/resolving-common-notarization-issues">Resolving common notarization issues</a>; <a href="https://developer.apple.com/documentation/security/customizing-the-notarization-workflow">Customizing the notarization workflow</a>; <a href="https://developer.apple.com/documentation/security/hardened-runtime">Hardened Runtime</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. Examples are illustrative release commands (not run against a release certificate here).
+</footer>
+</main>
+</body>
+</html>
