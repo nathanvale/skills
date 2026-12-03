@@ -61,6 +61,13 @@ export const expectedPromotedSkills = [
     portableCli: null,
   },
   {
+    name: "typescript-design",
+    bucket: "experimental",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: null,
+  },
+  {
     name: "cv-tailor",
     bucket: "productivity",
     invocation: "model-invoked",

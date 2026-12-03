@@ -61,7 +61,7 @@ test("front-door CLI lists promoted skills, validates manifests, and runs greet"
       result: {
         commandIdentity: "skills.validate",
         causeCode: "SUCCESS_UNCHANGED",
-        data: { valid: true, skillCount: 13, promotedCount: 12, issues: [] },
+        data: { valid: true, skillCount: 14, promotedCount: 13, issues: [] },
       },
     });
 
@@ -88,7 +88,7 @@ test("front-door CLI lists promoted skills, validates manifests, and runs greet"
 test("portable skill CLI bundles exist and repository catalogs stay valid", () => {
   expect(helloWorldContract.cli).toBe("hello-world");
   const skills = discoverSkills();
-  expect(skills.length).toBe(13);
+  expect(skills.length).toBe(14);
   expect(skills.find((item) => item.name === "google-contacts")).toMatchObject({
     name: "google-contacts",
     bucket: "in-progress",
