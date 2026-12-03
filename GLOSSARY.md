@@ -57,7 +57,7 @@ Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nath
 _Avoid_: managed block, generated block, region, fence
 
 **Block marker**:
-Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nathanvale/agent-repo-template/blob/main/GLOSSARY.md#marked-blocks)); this entry only points there. Here, a shared skill text marker reads `<!-- BEGIN:skills-blocks-<block> -->` or `<!-- END:skills-blocks-<block> -->`, naming the block and `skills blocks`, the command that owns it.
+Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nathanvale/agent-repo-template/blob/main/GLOSSARY.md#marked-blocks)); this entry only points there. Here, a shared skill text marker reads `<!-- BEGIN:skills-blocks-<block> -->` or `<!-- END:skills-blocks-<block> -->`, naming the block and `skills blocks`, the command that owns it. A file that carries one source more than once names each copy `<source>@<place>`, such as `report-step@teach`.
 _Avoid_: anchor, fence, sentinel, delimiter, tag
 
 **Dependency advisory**:
@@ -154,3 +154,7 @@ _Avoid_: trend, recurring gap
 **Cross-skill pattern**:
 One gap kind on rules of one family (`decide`, `check` or `row`) seen with known sessions in two or more skills. It points at the shared pattern words, such as a **Marked block**, rather than one skill.
 _Avoid_: suite pattern, global pattern
+
+**Report step**:
+The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design and node-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
+_Avoid_: feedback step, self-report, closing survey

@@ -112,7 +112,11 @@ export const blocksCheckCommand = command({
       { commandIdentity: identity, causeCode: succeeded },
       {
         message: `${String(plan.files.length)} cop${plan.files.length === 1 ? "y holds" : "ies hold"} current Marked blocks.`,
-        data: { root: plan.root, checked: plan.files.map((file) => file.path) },
+        data: {
+          root: plan.root,
+          checked: plan.files.map((file) => file.path),
+          blocks: plan.blocks,
+        },
         effects: noEffects,
       },
     );

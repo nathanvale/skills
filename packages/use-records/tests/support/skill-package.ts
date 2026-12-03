@@ -53,8 +53,39 @@ function portableCopy(folder: string, into: string): string {
   return join(copy, "dist", "cli.mjs");
 }
 
+const modeHeadings = [
+  ["## Steer (default)", "steer"],
+  ["## Review", "review"],
+  ["## Teach", "teach"],
+] as const;
+
+function modeEndings(skillText: string): readonly string[] {
+  const lines = skillText.split("\n");
+  const headings = lines.flatMap((line, index) =>
+    line.startsWith("## ") ? [index] : [],
+  );
+  return modeHeadings.map(([heading]) => {
+    const start = lines.indexOf(heading);
+    const end = headings.find((index) => index > start) ?? lines.length;
+    return (
+      lines
+        .slice(start, end)
+        .filter((line) => line.trim() !== "")
+        .at(-1) ?? ""
+    );
+  });
+}
+
 export function testSkillPackage(folder: string, skill: SkillPackage): void {
   const name = basename(folder);
+
+  test(`${name}: every mode ends with its Report step block`, () => {
+    expect(modeEndings(readFileSync(join(folder, "SKILL.md"), "utf8"))).toEqual(
+      modeHeadings.map(
+        ([, mode]) => `<!-- END:skills-blocks-report-step@${mode} -->`,
+      ),
+    );
+  });
 
   test(`${name}: every rule line carries one active id from rule-ledger.json`, () => {
     const found = ruleFiles.flatMap((file) =>

@@ -24,6 +24,7 @@ type BlocksPlan =
       readonly root: string;
       readonly files: readonly BlockCopy[];
       readonly stale: readonly BlockCopy[];
+      readonly blocks: number;
     };
 
 export const syncRepair =
@@ -34,7 +35,11 @@ export const brokenRepair =
 
 export const sourcesRepair = `give each block in ${copiesFile} a source file ${sourcesFolder}/<block>.md and each source an entry, listing copy paths inside the repository, then run skills blocks check (bun run blocks:check).`;
 
-const blockName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const blockName = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:@[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
+
+function sourceOf(block: string): string {
+  return block.split("@")[0] ?? block;
+}
 
 function insideRepository(path: string): boolean {
   return (
@@ -72,7 +77,7 @@ function copiesOf(root: string): Copies | string {
       );
     else
       problems.push(
-        `${copiesFile} (${block}: needs a lowercase hyphenated name and a list of paths inside the repository)`,
+        `${copiesFile} (${block}: needs a lowercase hyphenated name, with an optional @place, and a list of paths inside the repository)`,
       );
   }
   return problems.length > 0 ? problems.join(", ") : copies;
@@ -83,15 +88,16 @@ function sourceProblems(root: string, copies: Copies): string[] {
   const sources = readdirSync(folder)
     .filter((name) => name.endsWith(".md"))
     .map((name) => name.slice(0, -".md".length));
+  const named = [...copies.keys()].map(sourceOf);
   return [
     ...[...copies.keys()]
-      .filter((block) => !sources.includes(block))
+      .filter((block) => !sources.includes(sourceOf(block)))
       .map(
         (block) =>
-          `${copiesFile} (${block}: has no source ${sourcesFolder}/${block}.md)`,
+          `${copiesFile} (${block}: has no source ${sourcesFolder}/${sourceOf(block)}.md)`,
       ),
     ...sources
-      .filter((block) => !copies.has(block))
+      .filter((block) => !named.includes(block))
       .map(
         (block) =>
           `${sourcesFolder}/${block}.md (${block}: no copies.json entry names it)`,
@@ -158,7 +164,7 @@ export function blocksPlan(rootOption: string | undefined): BlocksPlan {
   const sources = new Map(
     [...copies.keys()].map((block) => [
       block,
-      readFileSync(join(root, sourcesFolder, `${block}.md`), "utf8"),
+      readFileSync(join(root, sourcesFolder, `${sourceOf(block)}.md`), "utf8"),
     ]),
   );
   const paths = [...new Set([...copies.values()].flat())].toSorted();
@@ -184,6 +190,10 @@ export function blocksPlan(rootOption: string | undefined): BlocksPlan {
     root,
     files,
     stale: files.filter((file) => file.current !== file.wanted),
+    blocks: [...copies.values()].reduce(
+      (total, list) => total + list.length,
+      0,
+    ),
   };
 }
 
