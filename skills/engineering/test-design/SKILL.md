@@ -64,6 +64,8 @@ the test and how it goes red is enough.
   ignored must change the result when nothing blocks it.
 - **Prove "wrote nothing" at each write's target,** not from a later log line.
 - **Read durable state through an independent reader,** not the writer's reply.
+- **Never assert calls to a stub.** A stub supplies input; only what leaves the
+  process is worth asserting as a call or a message.
 - **Delete a test only when it is proven redundant:** same guard, same failure,
   nothing new for a reader.
 - **Select tests by changed files using the file paths written in test code,**
@@ -110,3 +112,6 @@ tests leave unproved.
 - **Fitness function:** an automated check that a design rule still holds.
 - **Positive control:** proof that an input can change the result, before
   claiming it does not.
+- **Managed dependency:** one only your program reads; use it for real.
+- **Unmanaged dependency:** one others observe; replace it and assert what leaves.
+- **Humble object:** a thin shell with no logic around a pure, testable core.

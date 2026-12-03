@@ -12,7 +12,7 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | Behaviour that depends on time: timeouts, deadlines, retries | Inject a clock; measure inside the process being timed | Freeman and Pryce, *Growing Object-Oriented Software*, chapter 27 | [0005](lessons/0005-testing-time-and-injecting-a-clock.html) |
 | A command's exit code, signals, streams | A real child process at the public entry | Freeman and Pryce, chapter 5 | [0006](lessons/0006-testing-command-line-processes.html) |
 | Logic that does not need a real process | An in-process test at the same public seam | Freeman and Pryce, chapter 1; Kent C. Dodds, Testing Trophy | [0007](lessons/0007-in-process-tests-at-the-public-seam.html) |
-| A tool you do not own: git, the network, a database | Run the real tool in an isolated environment when it is cheap and local; otherwise wrap it in your own adapter, fake the adapter, and test the adapter once against the real tool | Freeman and Pryce, chapter 8; Fowler, *Patterns of Enterprise Application Architecture*, Gateway | [0008](lessons/0008-wrapping-tools-you-do-not-own.html) |
+| A dependency outside your process | First ask who else sees it. Managed (only your program reads it, like your own files): use it for real and check final state. Unmanaged (others see it: output, exit status, network, files others read): replace it at the last link you own and assert exactly what leaves | Khorikov, *Unit Testing*, 8.2 and 9.1; Freeman and Pryce, chapter 8 | [0008](lessons/0008-wrapping-tools-you-do-not-own.html) |
 | Stored data whose layout may change | Read it through one reader seam, not the files. A frozen layout can be read directly | Freeman and Pryce, chapter 24; Fowler, Repository | [0009](lessons/0009-reading-stored-data-through-a-reader-seam.html) |
 | A new refusal or bound | A planted fault the test must catch | Fowler, *Refactoring*, chapter 4 | [0010](lessons/0010-fault-seeding-and-proving-red.html) |
 | "Are these tests good enough?" | Planted faults; then a coverage map to find code no test runs; then a sampled mutation run on covered lines only | Fowler, *Refactoring*, chapter 4; Google, State of Mutation Testing | [0011](lessons/0011-mutation-testing-and-suite-strength.html) |
@@ -34,6 +34,12 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | An executable model of the code | Check the model has every failure path the code has, no guard the code lacks, and no invariant that can never fail | Independent review of the state-journal model, 3 December 2026 |  |
 | A bug fixed in the past | Re-plant the old defect on today's code and confirm a test still catches it | Kernel bug replay: 3 of 23 old fixes had lost their test |  |
 | A server or listener in a test | Bind port 0 and read the chosen port back | Kent C. Dodds, Testing JavaScript, Node backends |  |
+| Code that both decides and does input or output | Split it: a pure decision core tested by its output, and a thin shell with a few real-process tests | Khorikov, *Unit Testing*, 6.3 and 7.1 (humble object) |  |
+| Logic that must cause side effects | Return the effects as values, apply them in the shell; test the values with no mocks | Khorikov, 7.4 |  |
+| A test that must call two methods to finish one operation | Fix the production API so one call completes it | Khorikov, 3.1 |  |
+| A private method that is hard to reach from a test | Extract the concept hiding there, or delete dead code; never widen visibility | Khorikov, 11.1 |  |
+| Tests against files, a database or locks | Clean at the start, not the end; a fresh handle per phase; never a lookalike in-memory store, which hides rename and lock behaviour | Khorikov, chapter 10 |  |
+| Deciding whether a test is worth keeping | Score it on catching regressions, surviving refactors, speed and upkeep; a zero on any one means drop it | Khorikov, 4.4 |  |
 
 ## By kind of boundary
 
