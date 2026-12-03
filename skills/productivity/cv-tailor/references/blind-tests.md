@@ -50,6 +50,7 @@ bun <skill-dir>/dist/cli.mjs pile make --tests "<work>/tests" --new "<work>/test
 ```
 
 This writes `piles/pile-1.txt` through `piles/pile-4.txt` (three runs with the new page at distinct positions, one with the old) and writes `pile-key.txt` beside `piles/`, never inside it.
+
 4. Launch four subagents, one per pile, each given `job-ad.md` and its single pile file only (never `pile-key.txt`). Role: a busy recruiter with about 10 seconds per CV. Ask for a shortlist of exactly three candidates in order, and a one-line reason for every skipped candidate.
 
 Record the new CV's shortlist rate across the three runs, the old CV's result, and every skip reason. Fix presentation reasons; report missing-experience reasons as Gaps for the candidate. Keep synthetic pages inside `tests/` as fictional test material only.

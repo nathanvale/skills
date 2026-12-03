@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
+import { knownFlakyLabels, knownFlakyReporterArgs } from "@repo/known-flaky";
 
 type TestRunEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -343,8 +344,12 @@ async function runTests(
   let marked: boolean;
   try {
     markFd = writeProcessMark(runFolder, process.pid);
-    child = startBunTest(args, options, runFolder);
+    const labelled = knownFlakyReporterArgs(args, runFolder);
+    child = startBunTest(labelled.args, options, runFolder);
     code = await finished(child, options);
+    if (code !== 0)
+      for (const label of knownFlakyLabels(options.cwd, labelled.report))
+        options.report(label);
   } finally {
     if (child !== undefined) stopProcess(child.pid, true);
     marked = existsSync(join(runFolder, teardownMark));

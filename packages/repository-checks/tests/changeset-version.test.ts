@@ -8,8 +8,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { repositoryRoot, testFolder } from "@repo/test-support";
-import { rootBin, toolEnv } from "./support/tool-env.ts";
+import { repositoryRoot, testFolder, toolEnv } from "@repo/test-support";
+import { rootBin } from "./support/tool-env.ts";
 import { workspaceManifests } from "./support/workspace-layout.ts";
 
 const toolTimeout = { timeout: 60_000, killSignal: "SIGKILL" } as const;

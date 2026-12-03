@@ -1,0 +1,115 @@
+#!/bin/sh
+set -eu
+
+if git diff --cached --name-only | grep -Eq '(^|/)(package|turbo)\.json$'; then
+  bun packages/skills-cli/src/cli.ts agents sync --stage
+fi
+
+bin=node_modules/.bin
+for tool in biome eslint fallow; do
+  if [ ! -x "$bin/$tool" ]; then
+    echo "pre-commit: node_modules/.bin/$tool is missing. Repair: run bun install --frozen-lockfile, then commit again." >&2
+    exit 1
+  fi
+done
+
+staged() {
+  git diff --cached --name-only --diff-filter=ACMR -z -- "$@"
+}
+
+scratch=$(mktemp -d)
+audit_tree="$scratch/fallow-audit"
+remove_scratch() {
+  if [ -d "$audit_tree" ]; then
+    find "$audit_tree" -name node_modules -type l -prune -exec rm -f {} +
+    (unset GIT_INDEX_FILE; git worktree remove "$audit_tree") ||
+      echo "pre-commit: could not remove the temporary worktree $audit_tree. Repair: run git worktree prune." >&2
+  fi
+  rm -rf "$scratch"
+}
+trap remove_scratch EXIT
+
+check_staged_blobs() {
+  unformatted=$(staged | BIOME="$bin/biome" SCRATCH="$scratch" xargs -0 sh -c '
+    for file do
+      case "$(git diff --cached --numstat -- "$file")" in
+        "-	-	"*) continue ;;
+      esac
+      git show ":$file" > "$SCRATCH/staged"
+      "$BIOME" format --stdin-file-path="$file" < "$SCRATCH/staged" > "$SCRATCH/formatted" 2>/dev/null || true
+      cmp -s "$SCRATCH/staged" "$SCRATCH/formatted" || printf " %s" "$file"
+    done
+  ' sh)
+  if [ -n "$unformatted" ]; then
+    echo "pre-commit: the staged copy of these files is not Biome-formatted:$unformatted. Some staged files also have unstaged edits, so the hook will not rewrite them. Repair: run bun run format, stage the rewritten files, and commit again. Done when bun run format:check passes." >&2
+    exit 1
+  fi
+}
+
+if [ -n "$(staged | tr -d '\0')" ]; then
+  if ! staged | xargs -0 git diff --quiet --; then
+    check_staged_blobs
+  else
+    "$bin/biome" format --staged --write --no-errors-on-unmatched --files-ignore-unknown=true --reporter=concise --colors=off
+    staged | xargs -0 git add --
+  fi
+fi
+
+eslint_args="--config eslint.config.mjs --max-warnings 0 --no-warn-ignored --suppressions-location recorded-hits/eslint-suppressions.json -f ./config/agent-formatter.mjs"
+staged '*.ts' '*.mts' '*.cts' '*.mjs' | SCRATCH="$scratch" xargs -0 sh -c '
+  for file do
+    if git diff --quiet -- "$file"; then
+      printf "%s\0" "$file" >> "$SCRATCH/whole"
+    else
+      printf "%s\0" "$file" >> "$SCRATCH/partial"
+    fi
+  done
+' sh
+lint_failed=0
+if [ -s "$scratch/whole" ]; then
+  xargs -0 "$bin/eslint" $eslint_args -- < "$scratch/whole" || lint_failed=1
+fi
+if [ -s "$scratch/partial" ]; then
+  ESLINT="$bin/eslint" ESLINT_ARGS="$eslint_args" xargs -0 sh -c '
+    failed=0
+    for file do
+      git show ":$file" | "$ESLINT" $ESLINT_ARGS --stdin --stdin-filename "$file" || failed=1
+    done
+    exit "$failed"
+  ' sh < "$scratch/partial" || lint_failed=1
+fi
+if [ "$lint_failed" -ne 0 ]; then
+  echo "pre-commit: lint errors above (staged copies). Repair: correct each one in code, stage the change, and commit again. Done when bun run lint passes." >&2
+  exit 1
+fi
+
+if ! git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' > /dev/null; then
+  echo "pre-commit: origin/main is missing, so the fallow gate has no merge base to compare the staged changes with. Repair: run git fetch origin main, then commit again." >&2
+  exit 1
+fi
+parents="-p HEAD"
+merge_heads=$(git rev-parse --git-path MERGE_HEAD)
+if [ -f "$merge_heads" ]; then
+  for merged in $(cat "$merge_heads"); do
+    parents="$parents -p $merged"
+  done
+fi
+staged_commit=$(git commit-tree $parents -m "pre-commit fallow audit" "$(git write-tree)")
+(unset GIT_INDEX_FILE; git worktree add --quiet --detach "$audit_tree" "$staged_commit")
+git ls-files -z -- package.json '*/package.json' | AUDIT_TREE="$audit_tree" xargs -0 sh -c '
+  for manifest do
+    folder=$(dirname "$manifest")
+    if [ ! -d "$folder/node_modules" ] || [ ! -d "$AUDIT_TREE/$folder" ]; then
+      continue
+    fi
+    if [ "$folder" = . ]; then
+      ln -s "$PWD/node_modules" "$AUDIT_TREE/node_modules"
+    else
+      cp -RP "$folder/node_modules" "$AUDIT_TREE/$folder/node_modules"
+    fi
+  done
+' sh
+(unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE; cd "$audit_tree" && "$bin/fallow" audit --base origin/main --quiet) || {
+  echo "pre-commit: fallow found new problems in the staged changes, compared with their merge base with origin/main (above). Repair: correct each one in code, stage the change, and commit again. Done when this hook passes on the same commit." >&2
+  exit 1
+}

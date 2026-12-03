@@ -58,6 +58,9 @@ export default {
     "no-in-operator": {
       meta: {
         type: "problem",
+        docs: {
+          url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-in-operator.md",
+        },
         schema: [],
         messages: {
           in: "{{key}} is not declared on this type, and {{how}} also finds inherited members such as toString, so a payload passes a check for a key it never had; check own data and read it into a place typed unknown. Repair: (Object.hasOwn({{target}}, {{key}}) ? Reflect.get({{target}}, {{key}}) : undefined)",

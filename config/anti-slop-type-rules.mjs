@@ -190,6 +190,7 @@ export const noUnknownTypeAliases = {
     docs: {
       description:
         "Disallow type aliases whose resolved type is unknown; unknown must remain visible at an allowed boundary.",
+      url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-unknown-type-aliases.md",
     },
     messages: {
       unknownAlias:
@@ -479,6 +480,7 @@ export const noWidenThenAssert = {
     docs: {
       description:
         "Disallow local const flows that explicitly widen a known value before asserting the widened binding to a narrower type.",
+      url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-widen-then-assert.md",
     },
     messages: {
       widenThenAssert:

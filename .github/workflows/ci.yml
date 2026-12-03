@@ -15,8 +15,6 @@ env:
   TURBO_TELEMETRY_DISABLED: "1"
   CACHE_PATHS: |
     .turbo/cache
-    .eslintcache
-    ~/.bun/install/cache
 
 jobs:
   check:
@@ -29,7 +27,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - name: Restore the Turborepo task cache, the ESLint cache and the Bun install cache
+      - name: Restore the Turborepo task cache
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CACHE_PATHS }}
@@ -38,10 +36,16 @@ jobs:
             hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
             hosted-${{ runner.os }}-
       - run: bun install --frozen-lockfile
+      - name: Fail on high or critical advisories
+        run: bun audit --audit-level=high
       - name: Install Poppler for PDF text and metadata tests
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
-      - name: Repository-wide checks (bundles, lint, format, types, boundaries, Fallow)
+      - name: Repository-wide checks (bundles, lint, Markdown lint, format, types, boundaries, Fallow)
+        env:
+          RUMDL_OUTPUT_FORMAT: github
         run: bun run check:static
+      - name: Package AGENTS.md facts are current
+        run: bun run agents:check
       - name: Build and test what this pull request can affect
         if: github.event_name == 'pull_request'
         run: bun run tasks build test --affected
@@ -66,7 +70,7 @@ jobs:
             exit 1
           fi
           bun run --silent quality:fallow -- --fail-on-baseline-growth --baseline-base "$BASE"
-          bun scripts/check-recorded-health-sizes.ts --base "$BASE"
+          bun packages/skills-cli/src/cli.ts recorded-size check --base "$BASE"
       - name: Save the caches from main only
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/cache/save@v4

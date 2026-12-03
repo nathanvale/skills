@@ -7,7 +7,9 @@
     "test": "test-run tests"
   },
   "devDependencies": {
+    "@repo/known-flaky": "workspace:*",
     "@repo/test-support": "workspace:*",
-    "@changesets/read": "1.0.1"
+    "@changesets/read": "1.0.1",
+    "eslint": "10.15.0"
   }
 }

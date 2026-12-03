@@ -11,7 +11,8 @@
         "$TURBO_ROOT$/skills/*/README.md",
         "$TURBO_ROOT$/skills/**/SKILL.md",
         "$TURBO_ROOT$/skills/*/*/agents/**",
-        "$TURBO_ROOT$/skills/*/*/dist/**"
+        "$TURBO_ROOT$/skills/*/*/dist/**",
+        "$TURBO_ROOT$/scripts/stop-gate.sh"
       ]
     }
   }

@@ -62,6 +62,7 @@ const noChainedTypeAssertions = {
     docs: {
       description:
         "Disallow a chain of type assertions that discards type evidence.",
+      url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-chained-type-assertions.md",
     },
     messages: { chained: chainedMessage },
   },
@@ -145,6 +146,7 @@ const noModuleMocking = {
     docs: {
       description:
         "Disallow Vitest and Jest module mocking; tests must replace dependencies through real interfaces.",
+      url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-module-mocking.md",
     },
     messages: {
       moduleMock:
@@ -356,6 +358,7 @@ const noReduceAccumulatorCopy = {
     docs: {
       description:
         "Disallow copying growing reducer accumulators with Object.assign, Array.from, or array copy methods.",
+      url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-reduce-accumulator-copy.md",
     },
     messages: {
       accumulatorCopy:
@@ -542,7 +545,7 @@ const noAccumulatingSpread = {
     docs: {
       description:
         "Prevents using object or array spreads on accumulators in `Array.prototype.reduce()` and in loops.",
-      url: "https://oxc.rs/docs/guide/usage/linter/rules/oxc/no-accumulating-spread.html",
+      url: "https://github.com/nathanvale/skills/blob/main/config/rule-docs/no-accumulating-spread.md",
     },
     messages: {
       reduceArray: `${reduceSummary} It looks like you're spreading an \`Array\`. Consider using the \`Array.push\` or \`Array.concat\` methods to mutate the accumulator instead. ${accumulatingNote}`,
