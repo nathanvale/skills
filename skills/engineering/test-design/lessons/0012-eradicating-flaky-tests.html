@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eradicating flaky tests</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Test design, lesson 12 · Source: Martin Fowler, Eradicating Non-Determinism in Tests</p>
+  <h1>Eradicating flaky tests</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you know how to respond to a flaky test without hiding the root cause behind retries or wider timeouts.</p>
+
+<h2>The idea in two sentences</h2>
+<p>A <strong>flaky</strong> test passes and fails on the exact same code because something outside the code under test varies, such as timing, shared mutable state, or network order. Remove the source of non-determinism directly; never widen a timing bound to hush it up, and quarantine the test only while you are actively fixing it.</p>
+
+<h2>Why it matters</h2>
+<p>A single flaky test poisons trust in the whole suite: people start clicking "rerun" on every red build, and real regressions slip into the main branch unnoticed. Retries can help you diagnose how often a failure happens, but they never turn a flaky test into a green one.</p>
+<p>If a test fails in continuous integration and passes on your laptop, reproduce the exact tested commit and environment first before changing the test.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>A test times out on 1 out of 20 runs. Your teammate suggests raising the timeout from 1 second to 10 seconds. Good fix?</summary>
+  <p>No. Widening the bound hides the real non-determinism and makes genuine hangs ten times slower to catch. Find what the test is waiting for and synchronize on the event or isolate its data.</p>
+</details>
+<details>
+  <summary>Your test runner has a retry flag that re-runs failed tests up to three times. Should you turn it on so builds stay green?</summary>
+  <p>No. Retries are for diagnosis, not for declaring a flaky suite green. A test that needed two tries is still broken.</p>
+</details>
+<details>
+  <summary>When is it acceptable to quarantine a flaky test out of the blocking suite?</summary>
+  <p>Only as a temporary measure while you are actively diagnosing and fixing the root cause, so it does not train the team to ignore red builds in the meantime.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Primary source: Martin Fowler, <a href="https://martinfowler.com/articles/nonDeterminism.html">Eradicating Non-Determinism in Tests</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>
