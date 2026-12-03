@@ -1,7 +1,8 @@
 # Situations
 
-Find the row that matches what you see in the code. Each row names its source;
-see [sources.md](sources.md).
+Find the row that matches what you see in the code.
+
+Each row names the book or source that backs it. [sources.md](sources.md) holds the full list; read it only to refresh it. Before you cite a book, chapter, item or section from a row, read [owned-copies.md](owned-copies.md).
 
 | You see | Reach for | Source | Lesson |
 | --- | --- | --- | --- |
@@ -21,7 +22,7 @@ see [sources.md](sources.md).
 | A persisted or wire format (journal record, JSON output) derived from a domain type with `Pick` or `Omit` | Write the format out on its own; it must change on its own schedule | Pocock, *Total TypeScript*, Deriving Types (deriving against decoupling) |  |
 | A value both annotated and `as const`, or a config that must be checked and stay literal | Decide in order: annotation, then `as const satisfies T`, then `as` last | Pocock, *Total TypeScript*, Annotations and Assertions; TypeScript 4.9 release notes | [0013](lessons/0013-annotation-satisfies-assertion.html) |
 | A lookup table over a fixed set typed `Record<string, V>` | `Record<TheUnion, V>`, so a missing or extra key fails to compile | Pocock, *Total TypeScript*, Objects |  |
-| An exported function, or one that builds an outward object, with no declared return type | Declare the return type; excess-property checks fire only against a declared target | Pocock, *Total TypeScript*, The Weird Parts; typescript-eslint `explicit-module-boundary-types` |  |
+| A function, exported or internal, whose result crosses a module or trust boundary with no declared return type | Declare the return type; see **Declare** in [SKILL.md](SKILL.md) | Pocock, *Total TypeScript*, The Weird Parts; typescript-eslint `explicit-module-boundary-types` |  |
 | A parsed value spread or serialised whole | Copy named fields; object types are open, so unknown runtime keys pass through | Pocock, *Total TypeScript*, The Weird Parts |  |
 | `Omit` or `Pick` applied to a union | A distributive helper that maps each member, or restate the members | Pocock, *Total TypeScript*, Designing Your Types |  |
 | An array parameter the function never mutates | `readonly T[]`; callers with either kind can pass | Pocock, *Total TypeScript*, Mutability |  |

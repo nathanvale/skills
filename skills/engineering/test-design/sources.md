@@ -44,7 +44,7 @@ Checked 2026-12-03. These sources inform rule families; reputation is not proof.
 
 These books are cited by chapter, item or section and never copied. A person
 who owns a PDF or EPUB can give its path once; it is kept in their book
-library and checked when a claim needs it (see SKILL.md, "Owned copies").
+library and checked when a claim needs it (see [owned-copies.md](owned-copies.md)).
 
 ## Refresh
 

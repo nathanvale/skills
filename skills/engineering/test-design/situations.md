@@ -2,7 +2,7 @@
 
 Find the row that matches what you see in the code.
 
-Each row names the book or source that backs it; see [sources.md](sources.md).
+Each row names the book or source that backs it. [sources.md](sources.md) holds the full list; read it only to refresh it. Before you cite a book, chapter, item or section from a row, read [owned-copies.md](owned-copies.md).
 
 | You see | Reach for | Source | Lesson |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | Code that writes durable state that must survive a crash | Kill the process before each storage call and check what is left | Kleppmann, *Designing Data-Intensive Applications*, chapter 7; Pillai et al., OSDI 2014 | [0003](lessons/0003-crash-consistency-and-durable-state.html) |
 | Two processes or threads racing on one resource | Force the bad order through a pause point the test controls; an executable model for every order | Vance, *Quality Code*, chapter 13; Goetz, *Java Concurrency in Practice*, chapter 12 | [0004](lessons/0004-testing-races-and-concurrency.html) |
 | Behaviour that depends on time: timeouts, deadlines, retries | Inject a clock or the budget; measure inside the process being timed | Freeman and Pryce, *Growing Object-Oriented Software*, chapter 27 | [0005](lessons/0005-testing-time-and-injecting-a-clock.html) |
-| A command's exit code, signals, streams | A real child process at the public entry | Freeman and Pryce, chapter 5 | [0006](lessons/0006-testing-command-line-processes.html) |
+| A command's exit code, signals, streams | A real child process at the public entry; assert its exit code, signal and error output as one result, so a failure shows the child's own message | Freeman and Pryce, chapter 5 | [0006](lessons/0006-testing-command-line-processes.html) |
 | Logic that does not need a real process | An in-process test at the same public seam | Freeman and Pryce, chapter 1; Kent C. Dodds, Testing Trophy | [0007](lessons/0007-in-process-tests-at-the-public-seam.html) |
 | A dependency outside your process | First ask who else sees it. Managed (only your program reads it, like your own files): use it for real and check final state. Unmanaged (others see it: output, exit status, network, files others read): replace it at the last link you own and assert exactly what leaves | Khorikov, *Unit Testing*, 8.2 and 9.1; Freeman and Pryce, chapter 8 | [0008](lessons/0008-wrapping-tools-you-do-not-own.html) |
 | Stored data whose layout may change | Read it through one reader seam, not the files. A frozen layout can be read directly | Freeman and Pryce, chapter 24; Fowler, Repository | [0009](lessons/0009-reading-stored-data-through-a-reader-seam.html) |
@@ -26,8 +26,7 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | A structural rule kept in prose or review: layers, imports, cycles | An automated check (a fitness function); legitimate exceptions in a reviewed exclusion file, never a loosened check | Ford et al., *Software Architecture: The Hard Parts*, chapters 1 and 5 |  |
 | An invariant written in a comment | typescript-design owns this row; follow its situations.md | Clausen, *Five Lines of Code*, 7.3 |  |
 | A stateful module: a journal, lease or state machine | Check its invariant after construction and after every public operation | Meyer, *Object-Oriented Software Construction*, 11.8 |  |
-| A check that rejects a record when any of several fields is bad | One test per field, each broken alone | Kernel mutation run, 3 December 2026 |  |
-| A refusal with several guards that could fire | Shape the input so only the named guard can refuse, and assert its message | agent-cli-kernel `docs/standards/test-proof.md` |  |
+| Several guards or conditions that could refuse one input, or a list of bad values run through them | One case per condition, broken alone with the rest passing, asserting its message; see the guard decision in SKILL.md | Kernel mutation run, 3 December 2026; agent-cli-kernel `docs/standards/test-proof.md` |  |
 | A test claiming code ignores an input | First show the input changes the result when nothing blocks it | agent-cli-kernel commit 315de28 |  |
 | A claim that something wrote nothing | Inspect each write's target; a later journal line proves nothing | agent-cli-kernel commits f754f36, 8cbec55 |  |
 | A write whose call can fail after its bytes land | Inject the failure after the write, and check the records still agree | Independent review of the state-journal model, 3 December 2026 |  |
@@ -79,3 +78,5 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 - **The runner itself:** confirm the selector ran the expected number of tests.
   Treat file isolation, file concurrency and in-file concurrency as separate
   settings. Measure before changing workers, isolation or shards.
+- **Test selection and shared helpers:** select tests by changed files using the file paths written in test code, as well as imports. Ask "is this a git checkout?" in one shared helper that fails with a repair line.
+- **Timeouts:** keep a test's own timeout (its watchdog) apart from the bound it asserts. Raise the timeout when children need longer; the bound under test stays as it is.

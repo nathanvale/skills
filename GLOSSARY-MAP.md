@@ -3,8 +3,8 @@
 ## Contexts
 
 - [Skills plugin](./GLOSSARY.md): Claude Code coordinator session hooks, shared coordination state, and pattern words shared by skills
-- [Test design](./skills/engineering/test-design/SKILL.md#vocabulary): what a test proves, test doubles, dependencies and suite strength
-- [TypeScript design](./skills/experimental/typescript-design/SKILL.md#vocabulary): branded types, unions, trust boundaries and type assertions
+- [Test design](./skills/engineering/test-design/vocabulary.md): what a test proves, test doubles, dependencies and suite strength
+- [TypeScript design](./skills/experimental/typescript-design/vocabulary.md): branded types, unions, trust boundaries and type assertions
 - [Node design](./skills/experimental/node-design/vocabulary.md): async timing, buffers and backpressure, cancellation, child processes and shutdown on Node or Bun
 - [Google Contacts](./skills/in-progress/google-contacts/GLOSSARY.md): address book auditing, evidence-backed enrichment, duplicate merging, and safe mutation planning for Google Contacts
 - [CV Tailor](./skills/productivity/cv-tailor/GLOSSARY.md): evidence-backed CV tailoring, Gap tracking, recruiter Boolean screening, and blind Pile testing with Synthetic pages
