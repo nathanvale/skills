@@ -26,7 +26,7 @@ Name the book, chapter and section in a finding instead of restating its content
 
 ## Your own copy
 
-If the person owns a PDF or EPUB of *Node.js Design Patterns* in their book library, read the cited chapter and section before resting a finding on it, and open the copy at that section in teach mode (see [SKILL.md](SKILL.md)).
+If the person owns a PDF or EPUB of *Node.js Design Patterns* in their book library, cite from memory by chapter and open the copy only when unsure, resting on a specific detail or edge case, pushed back on, or in teach mode (see [SKILL.md](SKILL.md)).
 Never copy book text or code listings into a repository, commit, pull request or lesson, and never search for a copy.
 
 ## Refresh

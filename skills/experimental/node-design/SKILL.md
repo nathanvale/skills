@@ -57,27 +57,28 @@ Report each finding with file, line, rule and smallest fix:
 - module-level `let`, import side effect, patched global, or leaked lifecycle control;
 - unbounded pre-init queue or shared channel missing correlation ID or close cleanup.
 
-## Your own copy
+## Owned copies
 
 Books in [sources.md](sources.md) are cited, never copied. Read the person's
 book library once per session, before your first citation:
-`cat "${XDG_CONFIG_HOME:-$HOME/.config}/my-agent-dojo/book-library/books.json"`
+`cat "${NATHANVALE_SKILLS_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/nathanvale-skills}/book-library.json"`
 (`{"offer": "ask" | "never", "books": [{"title": "...", "path": "..."}]}`).
 No file means nothing owned and `offer` is `ask`.
 
-- **Owned, steer:** before a finding that rests on the book, read the cited
-  section in the copy and cite its PDF page index. Where the copy disagrees
-  with this skill, the copy wins; say so.
-- **Owned, teach:** open the copy where the cited section starts, and say you
+- **Cite from memory by chapter.** Open an owned copy only when you are unsure,
+  when the claim rests on a specific detail or an uncommon edge case, when
+  the person pushes back, or in teach mode. Then cite its PDF page index; where
+  the copy disagrees with this skill, the copy wins and you say so.
+- **Teach, owned:** open the copy where the cited section starts, and say you
   did. PDF: find the page index with `pdftotext` (pages split on form feeds),
   then `osascript -e 'tell application "Google Chrome" to open location "file://<path>#page=<n>"'`.
   EPUB: `open -a Books "<path>"`, then name the chapter and section heading.
 - **Not owned, `offer` is `ask`:** end your first reply that cites a book with
   one line: "Own this book as a PDF or EPUB? Give me its path and I'll use it
-  from now on (or say never)." Save the answer to the library, creating it
-  (folder 0700, file 0600) if missing; "never" sets `offer` to `never`.
+  from now on (or say never)." Save the answer to the book library, creating
+  it (folder 0700, file 0600) if missing; "never" sets `offer` to `never`.
 - Never write book text into a repository, commit, pull request or lesson;
-  quote at most one sentence to the owner. Never search for a copy.
+  quote at most one sentence to the person. Never search for a copy.
 
 ## Vocabulary
 
