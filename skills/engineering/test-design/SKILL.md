@@ -105,6 +105,20 @@ When asked to review tests, change nothing. Return one verdict, **sound**,
 anti-pattern or decision it breaks, and the smallest correction. Name what the
 tests leave unproved.
 
+## Your own copy
+
+The books in [sources.md](sources.md) are cited, never copied. The first time
+in a session that you cite a book, add one line: "If you own this book as a PDF
+or EPUB, give me its path and I'll check it as we go."
+
+- **Steer:** before a finding that rests on the book, read the cited section in
+  the user's copy (`pdftotext`, or unzip the EPUB and search its XHTML). Where
+  it disagrees with this skill, the copy wins; say so.
+- **Teach:** tell them where to open it beside the lesson: the page for a PDF,
+  the chapter and section heading for an EPUB.
+- Never write book text into a file, commit, pull request or lesson; quote at
+  most one sentence to the owner. Never search the disk or the cloud for a copy.
+
 ## Vocabulary
 
 - **Seam:** the public boundary a test crosses.
