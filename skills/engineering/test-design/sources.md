@@ -37,6 +37,7 @@ Checked 2026-12-03. These sources inform rule families; reputation is not proof.
 - J.B. Rainsberger, interview in Kent C. Dodds' Testing JavaScript: contract tests for test doubles.
 - agent-cli-kernel: `docs/standards/` (test proof, test harness, planted faults, single-witness lessons), its planted-fault records, and the evidence gathered on 3 December 2026 (mutation run, bug replay, flaky-test reruns, repair drill).
 - Vladimir Khorikov, *Unit Testing: Principles, Practices, and Patterns* (2020): the four pillars, managed and unmanaged dependencies, humble objects, testing the database.
+- Maurício Aniche, *Effective Software Testing* (2022): specification-based and structural testing, contracts, property-based testing, test doubles, test code quality.
 
 ## Refresh
 

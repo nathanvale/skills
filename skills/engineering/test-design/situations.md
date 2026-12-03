@@ -40,6 +40,14 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | A private method that is hard to reach from a test | Extract the concept hiding there, or delete dead code; never widen visibility | Khorikov, 11.1 |  |
 | Tests against files, a database or locks | Clean at the start, not the end; a fresh handle per phase; never a lookalike in-memory store, which hides rename and lock behaviour | Khorikov, chapter 10 |  |
 | Deciding whether a test is worth keeping | Score it on catching regressions, surviving refactors, speed and upkeep; a zero on any one means drop it | Khorikov, 4.4 |  |
+| A function with several inputs and outputs to test | Derive cases from the spec first: partitions per input and per interacting pair, each boundary from both sides, each exceptional input once; then check coverage; then read the code | Aniche, *Effective Software Testing*, chapter 2 |  |
+| A guard with several joined conditions | One case per condition showing it alone flips the result (N plus one cases); a condition that never can is redundant | Aniche, chapter 3 |  |
+| A line that no test covers | Decide whether it is a missed case, a gap in the spec, or deliberate, and record the decision | Aniche, chapter 3 |  |
+| A change to a command's flags or output shape | Accepting fewer inputs or promising less output breaks callers; the reverse is safe | Aniche, chapter 4 |  |
+| A method that both returns a value and changes the world | Split it: stub the query, check the command's effect | Aniche, chapter 6 |  |
+| A covered method you suspect is never really checked | Replace its body with a trivial value; if the suite stays green it was covered but not tested | Aniche, chapter 9 |  |
+| Parts each unit-tested on their own | One test that builds them the way production wires them, with a few realistic inputs | Aniche, chapter 9 |  |
+| A test that needs many doubles, a huge file, or an urge to test a private function | Treat it as design feedback and change the production code | Aniche, chapter 7 |  |
 
 ## By kind of boundary
 

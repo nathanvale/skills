@@ -64,6 +64,9 @@ the test and how it goes red is enough.
   ignored must change the result when nothing blocks it.
 - **Prove "wrote nothing" at each write's target,** not from a later log line.
 - **Read durable state through an independent reader,** not the writer's reply.
+- **Derive cases from the spec before reading the code:** partitions,
+  both sides of every boundary, each exceptional input once.
+- **Assert every output the operation changes,** comparing whole results.
 - **Never assert calls to a stub.** A stub supplies input; only what leaves the
   process is worth asserting as a call or a message.
 - **Delete a test only when it is proven redundant:** same guard, same failure,
@@ -83,7 +86,7 @@ the test and how it goes red is enough.
   work, or a sleep standing in for an event.
 - **Hidden boundary:** a lower layer's pass reported as proof of a public one.
 - **Silent zero:** a selector, scan or list that found nothing and passed;
-  a missing input read as empty.
+  a missing input read as empty; a required test skipped quietly.
 - **Prose invariant:** a rule a type or a check could enforce, kept in a
   comment.
 - **Test-only accessor:** production code that exposes state or a method only
