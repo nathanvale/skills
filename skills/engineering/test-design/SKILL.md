@@ -57,19 +57,19 @@ A person asks for help understanding, for example "how should we test this?" or 
 
 ## Decide
 
-- **Inject a clock; measure time inside the process being timed.** Code that sets its own timer takes the clock or budget as a parameter, since a test cannot control a literal timer; a parent timing a child's work reads late on a busy machine, and the test flakes.
-- **Wait on an event, or poll with a stated timeout,** in place of a sleep.
-- **Make every failure name its cause and the command to rerun it.**
-- **Give each test its own data.** Share only immutable fixtures.
-- **Give a seam only to volatile dependencies:** input and output, the clock, randomness, the environment. Inject them from one wiring point; use stable logic and the code under test as they are.
-- **Break each condition of a guard alone; watch for masking.** Each refusal case fails one condition, passes the rest and asserts its message. A list of bad values that all fail one check proves only that check, and `||` swapped for `&&` survives.
-- **Show a positive control before a negative claim:** the input you claim is ignored must change the result when nothing blocks it.
-- **Keep a changed oracle honest:** when you change a rule mirror, a model or a fake, show a planted bug in the code under test still goes red.
-- **Read durable state through an independent reader,** not the writer's reply.
-- **Derive cases from the spec before reading the code:** partitions, both sides of every boundary value, each exceptional input once.
-- **Assert every output the operation changes,** comparing whole results. Pin one the spec leaves silent as current behaviour, and name it in Unproved.
-- **Assert calls only on what leaves the process;** a stub supplies input.
-- **Delete a test only when it is proven redundant:** same guard, same failure, nothing new for a reader.
+- `decide.inject-clock` **Inject a clock; measure time inside the process being timed.** Code that sets its own timer takes the clock or budget as a parameter, since a test cannot control a literal timer; a parent timing a child's work reads late on a busy machine, and the test flakes.
+- `decide.wait-on-event` **Wait on an event, or poll with a stated timeout,** in place of a sleep.
+- `decide.failure-names-cause` **Make every failure name its cause and the command to rerun it.**
+- `decide.own-data` **Give each test its own data.** Share only immutable fixtures.
+- `decide.seam-volatile-only` **Give a seam only to volatile dependencies:** input and output, the clock, randomness, the environment. Inject them from one wiring point; use stable logic and the code under test as they are.
+- `decide.guard-condition-alone` **Break each condition of a guard alone; watch for masking.** Each refusal case fails one condition, passes the rest and asserts its message. A list of bad values that all fail one check proves only that check, and `||` swapped for `&&` survives.
+- `decide.positive-control` **Show a positive control before a negative claim:** the input you claim is ignored must change the result when nothing blocks it.
+- `decide.honest-oracle` **Keep a changed oracle honest:** when you change a rule mirror, a model or a fake, show a planted bug in the code under test still goes red.
+- `decide.independent-reader` **Read durable state through an independent reader,** not the writer's reply.
+- `decide.cases-from-spec` **Derive cases from the spec before reading the code:** partitions, both sides of every boundary value, each exceptional input once.
+- `decide.assert-every-output` **Assert every output the operation changes,** comparing whole results. Pin one the spec leaves silent as current behaviour, and name it in Unproved.
+- `decide.calls-leaving-process` **Assert calls only on what leaves the process;** a stub supplies input.
+- `decide.delete-when-redundant` **Delete a test only when it is proven redundant:** same guard, same failure, nothing new for a reader.
 
 ## Done
 

@@ -294,16 +294,29 @@ test("each former tests/ file keeps main's test declarations in its package", ()
   expect(formerTests).toHaveLength(40);
 });
 
-test("the test-design skill is prose and lessons only: no package, tests or evals", () => {
-  const folder = "skills/engineering/test-design";
-  expect(
-    workspaceManifests(root).some((manifest) => manifest.folder === folder),
-  ).toBe(false);
-  expect(
-    readdirSync(join(root, folder)).filter(
-      (name) => !name.endsWith(".md") && name !== "lessons",
-    ),
-  ).toEqual([]);
+test("test-design, typescript-design and node-design hold prose, lessons and their report CLI package only: no evals", () => {
+  const reportPackage = [
+    ".turbo",
+    "bunfig.toml",
+    "dist",
+    "lessons",
+    "node_modules",
+    "package.json",
+    "rule-ledger.json",
+    "src",
+    "tests",
+  ];
+  for (const folder of [
+    "skills/engineering/test-design",
+    "skills/experimental/node-design",
+    "skills/experimental/typescript-design",
+  ])
+    expect({
+      folder,
+      extra: readdirSync(join(root, folder)).filter(
+        (name) => !name.endsWith(".md") && !reportPackage.includes(name),
+      ),
+    }).toEqual({ folder, extra: [] });
 });
 
 test("a planted package without private, a misnamed package and a top-level src/ are each refused", () => {

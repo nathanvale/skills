@@ -122,3 +122,11 @@ _Avoid_: Guard (a check inside the code under test)
 **Finding**:
 One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding is part of a **Review mode** report; a Doctor finding such as **Dependency advisory** comes from the repository doctor.
 _Avoid_: Issue; correction (for the smallest fix)
+
+**Rule id**:
+The short stable id, such as `decide.tag`, `check.masked-guard` or `row.child-process-cost`, that opens each Decide line, review checklist line and **Situations table** row of test-design, typescript-design and node-design. Its first word is its family: `decide`, `check` or `row`. A **Use record** names rules by it.
+_Avoid_: rule number, anchor, rule key
+
+**Rule ledger**:
+A skill's `rule-ledger.json`: its active **Rule id**s, which its rule lines carry exactly once, and its retired ones, which never come back. The skill's tests refuse a duplicate, dangling, silently removed or malformed id. Removing a rule moves its id from active to retired.
+_Avoid_: rule registry, id list

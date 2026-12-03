@@ -74,6 +74,25 @@ export default tseslint.config(
   }),
   ...kernelLint({
     rootDir: import.meta.dirname,
+    srcDir: "packages/use-records/src",
+    testDirs: [
+      "packages/use-records/tests",
+      "skills/engineering/test-design/tests",
+      "skills/experimental/node-design/tests",
+      "skills/experimental/typescript-design/tests",
+    ],
+    addons: [],
+    plugin: repository,
+  }),
+  {
+    files: ["packages/use-records/src/**/*.ts"],
+    plugins: { "@typescript-eslint": tseslint.plugin },
+    rules: {
+      "@typescript-eslint/explicit-module-boundary-types": "error",
+    },
+  },
+  ...kernelLint({
+    rootDir: import.meta.dirname,
     srcDir: "hooks/coordinator/reground/src",
     testDirs: ["hooks/coordinator/reground/tests"],
     addons: [],

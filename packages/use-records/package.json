@@ -1,0 +1,19 @@
+{
+  "name": "@repo/use-records",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./tests/support/skill-package.ts"
+  },
+  "scripts": {
+    "test": "test-run tests"
+  },
+  "dependencies": {
+    "agent-cli-kernel": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/test-support": "workspace:*"
+  }
+}

@@ -14,6 +14,7 @@ export const helloWorld = {
   build: "@repo/hello-world#build",
   test: "@repo/hello-world#test",
 } as const;
+const useRecordsTest = "@repo/use-records#test";
 export const agentEvalsTest = "@repo/agent-evals#test";
 export const repositoryChecksTest = "@repo/repository-checks#test";
 export const skillsCliTest = "@repo/skills-cli#test";
@@ -29,8 +30,20 @@ export const bundledPackageTasks: readonly string[] = [
   helloWorld.test,
 ];
 
+const reportingSkillTasks: readonly string[] = [
+  "@repo/test-design#test",
+  "@repo/typescript-design#test",
+  "@repo/node-design#test",
+];
+
+export const useRecordsDependents: readonly string[] = [
+  useRecordsTest,
+  ...reportingSkillTasks,
+];
+
 export const everyCommandTask: readonly string[] = [
   ...bundledPackageTasks,
+  ...useRecordsDependents,
   agentEvalsTest,
   repositoryChecksTest,
   skillsCliTest,
