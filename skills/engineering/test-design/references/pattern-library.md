@@ -44,6 +44,8 @@ Use the Core Pattern Set for every repository-test artifact change. Add only pro
 
 ## Specialist Profile Index
 
+- Fixtures, custom matchers, equality testers, eventual-state polling, soft assertions, or failure detail: [fixtures-and-assertions](fixtures-and-assertions.md).
+- Test doubles, spying, freezing time, globals or environment variables, network interception, module mocks, or type-safe mocks: [mocking-discipline](mocking-discipline.md).
 - Public executables, streams, exit status, signals, timeouts, or process ownership: [process-and-cli](process-and-cli.md).
 - Rendered UI, browser navigation, accessibility, extensions, or browser identity: [browser-and-ui](browser-and-ui.md).
 - Durable state, concurrency, ownership, idempotency, crash injection, or recovery: [state-concurrency-recovery](state-concurrency-recovery.md).
