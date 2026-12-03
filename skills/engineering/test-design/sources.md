@@ -38,6 +38,7 @@ Checked 2026-12-03. These sources inform rule families; reputation is not proof.
 - agent-cli-kernel: `docs/standards/` (test proof, test harness, planted faults, single-witness lessons), its planted-fault records, and the evidence gathered on 3 December 2026 (mutation run, bug replay, flaky-test reruns, repair drill).
 - Vladimir Khorikov, *Unit Testing: Principles, Practices, and Patterns* (2020): the four pillars, managed and unmanaged dependencies, humble objects, testing the database.
 - Maurício Aniche, *Effective Software Testing* (2022): specification-based and structural testing, contracts, property-based testing, test doubles, test code quality.
+- Michael C. Feathers, *Working Effectively with Legacy Code* (2004): characterization tests, effect sketches and pinch points, sprout and wrap, dependency-breaking techniques (those that need a test-only setter or override are not followed here).
 
 ## Refresh
 

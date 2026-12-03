@@ -30,7 +30,8 @@ Write five lines in the conversation first:
 - **Seam:** the public boundary the test crosses, and why that layer is the
   lowest one that honestly reaches the claim.
 - **Oracle:** where the expected result comes from. It must not share code with
-  the thing under test.
+  the thing under test. For untested legacy code, it may be today's recorded
+  behaviour, labelled as such.
 - **Red:** the smallest change to the code that must make this test fail. Make
   it, watch it fail, restore it.
 - **Unproved:** what this evidence does not cover: platforms, skipped cases,
@@ -93,7 +94,9 @@ the test and how it goes red is enough.
   so a test can reach it. Test through a public seam, or inject the
   dependency.
 - **Leaking override:** a test that overwrites a shared module-level clock or
-  provider instead of passing one in.
+  provider, or a test-only setter on any state, instead of passing one in.
+- **Faking the unit under test:** a subclass that overrides part of the thing
+  being tested.
 
 ## Audit
 
@@ -118,3 +121,5 @@ tests leave unproved.
 - **Managed dependency:** one only your program reads; use it for real.
 - **Unmanaged dependency:** one others observe; replace it and assert what leaves.
 - **Humble object:** a thin shell with no logic around a pure, testable core.
+- **Characterization test:** a test that records current behaviour before a change.
+- **Substitution point:** a place where behaviour can be swapped without editing it there.

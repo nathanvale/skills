@@ -48,6 +48,14 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | A covered method you suspect is never really checked | Replace its body with a trivial value; if the suite stays green it was covered but not tested | Aniche, chapter 9 |  |
 | Parts each unit-tested on their own | One test that builds them the way production wires them, with a few realistic inputs | Aniche, chapter 9 |  |
 | A test that needs many doubles, a huge file, or an urge to test a private function | Treat it as design feedback and change the production code | Aniche, chapter 7 |  |
+| Code you must change that has no tests | Characterization tests first: record what it does now, label it current behaviour (not correct), flag anything suspicious, then change it | Feathers, *Working Effectively with Legacy Code*, chapter 13 |  |
+| Deciding where to test a change | Trace its effects forward and test at the narrowest point where the difference shows; then edit the change point and watch that test go red | Feathers, chapters 11 and 12 |  |
+| A passing test that might not run the line you change | Check it cannot pass through another branch with the same answer | Feathers, chapter 13 |  |
+| New behaviour needed inside untested code | Put it in a new tested function or a wrapper; make only mechanical edits to the old code; test the call into the new code too | Feathers, chapters 2 and 6 |  |
+| A module that cannot load in a test | Move the pure logic into a module that never imports the troublesome one | Feathers, Part III, adapted to ES modules |  |
+| Something you cannot build in a test | Write a test that only constructs it, to list the blockers; then use it real, pass a stand-in that throws if touched, or narrow the type it needs | Feathers, chapter 9 |  |
+| A dependency to swap in TypeScript | Pass a function, or a small record of functions, in from the wiring point; a narrow type alias or `Pick` instead of a big interface | Feathers, Part III, adapted |  |
+| Refactoring code before any test exists | Extract the smallest nameable pieces, one change per edit; keep automated edits in separate commits; a green type check is not a behaviour check | Feathers, chapters 22 and 23 |  |
 
 ## By kind of boundary
 
