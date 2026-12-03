@@ -1,2 +1,0 @@
-[test]
-preload = ["@repo/test-support/preload"]

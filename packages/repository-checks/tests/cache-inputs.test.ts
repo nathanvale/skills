@@ -20,7 +20,6 @@ import {
   reground,
   repositoryChecksTest,
   skillsCliTest,
-  testDesignTest,
 } from "./support/task-ids.ts";
 
 type InputChange =
@@ -177,11 +176,6 @@ const packageInputs: readonly InputRow[] = [
     input: "$TURBO_ROOT$ prose-only skill SKILL.md",
     change: { file: "skills/engineering/xdg/SKILL.md" },
     invalidates: [repositoryChecksTest, skillsCliTest],
-  },
-  {
-    input: "test-design SKILL.md",
-    change: { file: "skills/engineering/test-design/SKILL.md" },
-    invalidates: [testDesignTest, repositoryChecksTest, skillsCliTest],
   },
   {
     input: "$TURBO_ROOT$ .changeset",

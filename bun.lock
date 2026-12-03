@@ -98,13 +98,6 @@
         "@repo/test-support": "workspace:*",
       },
     },
-    "skills/engineering/test-design": {
-      "name": "@repo/test-design",
-      "version": "0.0.0",
-      "devDependencies": {
-        "@repo/test-support": "workspace:*",
-      },
-    },
     "skills/in-progress/google-contacts": {
       "name": "@repo/google-contacts",
       "version": "0.0.0",
@@ -276,8 +269,6 @@
     "@repo/repository-checks": ["@repo/repository-checks@workspace:packages/repository-checks"],
 
     "@repo/skills-cli": ["@repo/skills-cli@workspace:packages/skills-cli"],
-
-    "@repo/test-design": ["@repo/test-design@workspace:skills/engineering/test-design"],
 
     "@repo/test-support": ["@repo/test-support@workspace:packages/test-support"],
 

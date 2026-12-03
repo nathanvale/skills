@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { repositoryRoot, testFolder } from "@repo/test-support";
 import {
@@ -294,20 +294,14 @@ test("each former tests/ file keeps main's test declarations in its package", ()
   expect(formerTests).toHaveLength(40);
 });
 
-test("the test-design suite runs as its own package test task", () => {
-  const testDesign = workspaceManifests(root).find(
-    (manifest) => manifest.folder === "skills/engineering/test-design",
-  );
-  expect(testDesign).toMatchObject({
-    name: "@repo/test-design",
-    testScript: "test-run tests",
-  });
+test("the test-design skill is prose only: no package, tests or evals", () => {
+  const folder = "skills/engineering/test-design";
   expect(
-    testDeclarations(
-      root,
-      "skills/engineering/test-design/tests/skill-contract.test.ts",
-    ),
-  ).toBeGreaterThan(0);
+    workspaceManifests(root).some((manifest) => manifest.folder === folder),
+  ).toBe(false);
+  expect(
+    readdirSync(join(root, folder)).filter((name) => !name.endsWith(".md")),
+  ).toEqual([]);
 });
 
 test("a planted package without private, a misnamed package and a top-level src/ are each refused", () => {
