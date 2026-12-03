@@ -150,7 +150,7 @@ footer {
 <p>Depend on a narrow <code>WindowSystem</code> protocol backed by one <code>FakeWindowSystem</code> and recorded AX tree dumps (AeroSpace's implementation pattern), keeping Swift Testing out of app targets. Run the same scenario table against the real macOS adapter behind <code>@Suite(.serialized)</code> and <code>.enabled(if:)</code>, wrap known layout-dependent failures in <code>withKnownIssue</code>, and prove every new guard red with a disposable one-line planted fault.</p>
 
 <h2>Why it matters</h2>
-<p>Swift Testing runs tests in parallel by default, so unsynchronised tests that focus or move real macOS windows collide with each other and with the developer's desktop. Gating the real suite behind an explicit environment flag (mirroring HyperFlow's <code>HYPERFLOW_REAL_WINDOWS=1</code>) and asserting <code>AXIsProcessTrusted()</code> first avoids silent skips and sandbox XPC failures (HyperFlow #25). Below the port, capturing real AX tree dumps (for example full-screen windows with subrole <code>AXUnknown</code>) lets adapter tests prove real macOS quirks deterministically without touching live windows. Whenever you change an oracle or add a guard (like an AX call budget), apply a one-line perturbation in a throwaway edit, watch <code>swift test --filter</code> go red with the named failure, and restore with <code>git restore</code>; never leave <code>#if PLANTED_FAULT</code> switches in production code.</p>
+<p>Swift Testing runs tests in parallel by default, so unsynchronised tests that focus or move real macOS windows collide with each other and with the developer's desktop. Gating the real suite behind an explicit environment flag (mirroring HyperFlow's <code>HYPERFLOW_REAL_WINDOWS=1</code>) and requiring <code>AXIsProcessTrusted()</code> inside each real-Mac test before touching windows avoids silent skips and sandbox XPC failures (HyperFlow #25). Below the port, capturing real AX tree dumps (for example full-screen windows with subrole <code>AXUnknown</code>) lets adapter tests prove real macOS quirks deterministically without touching live windows. Whenever you change an oracle or add a guard (like an AX call budget), apply a one-line perturbation in a throwaway edit, watch <code>swift test --filter</code> go red with the named failure, and restore with <code>git restore</code>; never leave <code>#if PLANTED_FAULT</code> switches in production code.</p>
 
 <h2>Before and after</h2>
 <p>Before: calls live Accessibility directly in a default parallel test with no opt-in gate or call-budget check.</p>
@@ -162,7 +162,7 @@ footer {
   #expect(try await system.frontmost()?.bundleId == "com.google.Chrome")
 }</code></pre>
 
-<p>After: shares one scenario table across the fake and a serialised opt-in real-Mac parity suite, asserts trust first, and counts calls through a wrapper.</p>
+<p>After: shares one scenario table across the fake and a serialised opt-in real-Mac parity suite, requires trust before touching windows in each test, and counts calls through a wrapper.</p>
 <pre><code>import ApplicationServices
 import Foundation
 import Testing
@@ -180,8 +180,8 @@ struct PressScenario: Sendable {
 
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["HYPERFLOW_REAL_WINDOWS"] == "1"))
 struct RealMacParityTests {
-  @Test func accessibilityTrustIsGranted() {
-    #expect(
+  private func requireAccessibilityTrust() throws {
+    try #require(
       AXIsProcessTrusted(),
       "Grant Accessibility permission to the test host before running HYPERFLOW_REAL_WINDOWS=1."
     )
@@ -191,6 +191,7 @@ struct RealMacParityTests {
     PressScenario(name: "raise-front-slot", target: WindowNumber(rawValue: 101), maxAxReads: 2),
   ])
   func parityScenarioMatchesBudget(_ scenario: PressScenario) async throws {
+    try requireAccessibilityTrust()
     let counter = CountingWindowSystem(wrapping: RealWindowSystem())
     _ = try await counter.snapshot()
     try await counter.raise(windowNumber: scenario.target)

@@ -167,14 +167,18 @@ codesign -d -r- .build/debug/HyperFlow
 &lt;true/&gt;</code></pre>
 
 <p>After: signs consistently with a stable Developer ID or Apple Development identity, verifies the designated requirement matches across builds, and removes App Sandbox.</p>
-<pre><code># Inspect designated requirement across two builds: must be identical and not cdhash
-codesign -d -r- build-1/HyperFlow.app &gt; /tmp/dr-1.txt
-codesign -d -r- build-2/HyperFlow.app &gt; /tmp/dr-2.txt
-diff -u /tmp/dr-1.txt /tmp/dr-2.txt
-! grep -q "cdhash" /tmp/dr-2.txt
+<pre><code>set -euo pipefail
 
-# Confirm App Sandbox is absent from embedded entitlements
-! codesign -d --entitlements :- build-2/HyperFlow.app | grep -q "com.apple.security.app-sandbox"</code></pre>
+# Inspect designated requirement across two builds: must be identical, non-empty and not cdhash
+# codesign -d writes display lines to stderr, so capture stderr and extract the requirement line
+codesign -d -r- build-1/HyperFlow.app 2&gt;&amp;1 | grep '^designated =&gt;' &gt; /tmp/dr-1.txt
+codesign -d -r- build-2/HyperFlow.app 2&gt;&amp;1 | grep '^designated =&gt;' &gt; /tmp/dr-2.txt
+diff -u /tmp/dr-1.txt /tmp/dr-2.txt
+if grep -q "cdhash" /tmp/dr-2.txt; then exit 1; fi
+
+# Confirm App Sandbox is absent from embedded entitlements (fail if codesign itself fails)
+codesign -d --entitlements :- build-2/HyperFlow.app &gt; /tmp/entitlements.plist
+if grep -q "com.apple.security.app-sandbox" /tmp/entitlements.plist; then exit 1; fi</code></pre>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>

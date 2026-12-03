@@ -147,10 +147,10 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson you can run a <code>CGEventTap</code> on its own run-loop thread that never stalls typing, recovers safely from timeouts, and tears down cleanly when permission is lost.</p>
 
 <h2>The idea in two sentences</h2>
-<p>Put <code>CGEventTap</code> on a dedicated run-loop thread (never the main thread or an Accessibility worker) and keep the callback a pure lookup over an immutable table with zero awaits, logging I/O or main-actor hops. Choose <code>.defaultTap</code> only when rewriting or dropping events (use <code>hidutil</code> for system remaps like Caps Lock to Control), pass state via <code>Unmanaged</code> in <code>userInfo</code>, and check permission with a retry cap before re-enabling after a disabled event.</p>
+<p>Put <code>CGEventTap</code> on a dedicated <code>.userInteractive</code> run-loop thread (never the main thread or an Accessibility worker) and keep the callback a pure lookup over an immutable table with zero awaits, logging I/O or main-actor hops. Choose <code>.defaultTap</code> only when rewriting or dropping events (use <code>hidutil</code> for system remaps like Caps Lock to Control), pass state via <code>Unmanaged</code> in <code>userInfo</code>, and tear down conservatively on disabled events rather than treating <code>AXIsProcessTrusted()</code> as a live permission test.</p>
 
 <h2>Why it matters</h2>
-<p>Apple documents that a tap callback runs on whichever run loop owns its source. Sharing the main run loop means any UI stall freezes every keystroke across macOS, until macOS disables the tap and delivers <code>tapDisabledByTimeout</code>. Blindly re-enabling inside the callback creates an infinite loop when Accessibility was revoked (Apple Forums 744440). Worse, open Apple report FB24619068 (Apple Forums 844416) describes all input hanging when Accessibility is revoked while a <code>.defaultTap</code> is active, so create the tap late, check permission before re-enable, cap retries, and tear down on any permission doubt.</p>
+<p>Apple documents that a tap callback runs on whichever run loop owns its source. Sharing the main run loop means any UI stall freezes every keystroke across macOS, until macOS disables the tap and delivers <code>tapDisabledByTimeout</code>. Blindly re-enabling inside the callback creates an infinite loop when Accessibility was revoked, and <code>AXIsProcessTrusted()</code> can stay <code>true</code> after revocation rather than updating live (Apple Forums 744440). Worse, open Apple report FB24619068 (Apple Forums 844416) describes all input hanging when Accessibility is revoked while a <code>.defaultTap</code> is active. Create the tap late, tear down immediately on <code>tapDisabledByUserInput</code>, gate any timeout re-enable behind a watchdog and tight retry cap, and treat this mitigation for FB24619068 as unproven.</p>
 
 <h2>Before and after</h2>
 <p>Before: logs inside the callback, attaches to the main run loop, and blindly re-enables on timeout.</p>
@@ -170,7 +170,7 @@ footer {
 )
 // Attached to CFRunLoopGetMain() and cannot rewrite with .listenOnly</code></pre>
 
-<p>After: splits pure decision logic from the thin C callback, passes <code>self</code> through <code>Unmanaged</code>, checks trust with a retry cap on disabled events, and releases after <code>CFMachPortInvalidate</code>. The port, run loop and retry count sit behind a <code>Mutex</code>, so <code>stop()</code> is safe from any thread and the class is plain <code>Sendable</code>; key events never take the lock.</p>
+<p>After: splits pure decision logic from the thin C callback, runs the tap thread at <code>.userInteractive</code> QoS, passes <code>self</code> through <code>Unmanaged</code>, returns <code>nil</code> for disabled control events without touching <code>event</code>, tears down immediately on <code>tapDisabledByUserInput</code> or when the watchdog or retry cap fails (marking FB24619068 mitigation unproven), and releases after <code>CFMachPortInvalidate</code>. The port, run loop and retry count sit behind a <code>Mutex</code>, so <code>stop()</code> is safe from any thread and the class is plain <code>Sendable</code>; key events never take the lock.</p>
 <pre><code>import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -201,14 +201,28 @@ final class EventTapController: Sendable {
 
   private let table: KeyRewriteTable
   private let maxReenableAttempts = 3
+  private let watchdogPermitsReenable: @Sendable () -&gt; Bool
   // stop() may run on any thread while the tap thread sets up or re-enables, so this state
   // sits behind a lock. Key events read only the immutable table and never take it.
   private let state = Mutex(TapState())
 
-  init(table: KeyRewriteTable) { self.table = table }
+  init(
+    table: KeyRewriteTable,
+    watchdogPermitsReenable: @escaping @Sendable () -&gt; Bool
+  ) {
+    self.table = table
+    self.watchdogPermitsReenable = watchdogPermitsReenable
+  }
 
-  func handleDisabledEvent() -&gt; Bool {
-    let trusted = AXIsProcessTrusted()
+  // AXIsProcessTrusted() can stay true after revocation (Thread 744440), so it is not a live
+  // permission test. Tear down on user-input disable or whenever the watchdog doubts the grant
+  // (FB24619068: re-enabling a revoked .defaultTap can hang input; mitigation is unproven).
+  func handleDisabledEvent(reason: CGEventType) -&gt; Bool {
+    guard reason == .tapDisabledByTimeout else {
+      stop()
+      return false
+    }
+    let trusted = AXIsProcessTrusted() &amp;&amp; watchdogPermitsReenable()
     let reenabled = state.withLock { state in
       guard trusted, state.reenableAttempts &lt; maxReenableAttempts, let port = state.machPort else {
         return false
@@ -234,12 +248,15 @@ final class EventTapController: Sendable {
           options: .defaultTap,
           eventsOfInterest: mask,
           callback: { _, type, event, userInfo in
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+              if let userInfo {
+                let controller = Unmanaged&lt;EventTapController&gt;.fromOpaque(userInfo).takeUnretainedValue()
+                _ = controller.handleDisabledEvent(reason: type)
+              }
+              return nil
+            }
             guard let userInfo else { return Unmanaged.passUnretained(event) }
             let controller = Unmanaged&lt;EventTapController&gt;.fromOpaque(userInfo).takeUnretainedValue()
-            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-              _ = controller.handleDisabledEvent()
-              return Unmanaged.passUnretained(event)
-            }
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             let ctrl = event.flags.contains(.maskControl)
             switch controller.table.decide(keyCode: code, controlHeld: ctrl) {
@@ -266,6 +283,7 @@ final class EventTapController: Sendable {
       if live { CFRunLoopRun() }
     }
     thread.name = "event-tap-runloop"
+    thread.qualityOfService = .userInteractive
     thread.start()
   }
 
@@ -290,8 +308,8 @@ final class EventTapController: Sendable {
   <p>The pure decision function is fast, lock-free and fully unit-testable with a timing budget, while the thin <code>@convention(c)</code> shim stays small and does no I/O or actor hopping.</p>
 </details>
 <details>
-  <summary>Why check permission and cap retries on <code>tapDisabledByTimeout</code>?</summary>
-  <p>macOS can deliver repeated timeout events after Accessibility is revoked; checking trust and capping retries prevents a tight re-enable loop and triggers clean teardown.</p>
+  <summary>Why use a watchdog and retry cap on <code>tapDisabledByTimeout</code> instead of trusting <code>AXIsProcessTrusted()</code> alone?</summary>
+  <p><code>AXIsProcessTrusted()</code> can stay <code>true</code> after Accessibility is revoked (Apple Forums 744440), and macOS can deliver repeated timeout events. Tearing down on <code>tapDisabledByUserInput</code> and gating timeout re-enable behind a watchdog and tight retry cap prevents a tight loop and avoids re-enabling a revoked tap, though mitigation for FB24619068 remains unproven.</p>
 </details>
 <details>
   <summary>Why use <code>.defaultTap</code> instead of <code>.listenOnly</code> for key rewriting?</summary>

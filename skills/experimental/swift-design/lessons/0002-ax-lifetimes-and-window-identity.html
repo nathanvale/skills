@@ -218,7 +218,7 @@ final class ThreadConfinedAx {
 <p>Answer before you open each one.</p>
 <details>
   <summary>Will Swift 6 strict concurrency stop you from passing an <code>AXUIElement</code> into a detached <code>Task</code>?</summary>
-  <p>No. A Swift 6.4.2 probe showed <code>AXUIElement</code> and <code>AXObserver</code> cross <code>Task</code> boundaries with zero compiler diagnostics, so confinement must be enforced by a wrapper and runtime thread check.</p>
+  <p>Only in a full build (or <code>-emit-sil</code>), and only for data-race safety: a Swift 6.4.2 probe showed <code>swiftc -typecheck</code> misses region-based isolation completely, while a full build rejects reusing <code>AXUIElement</code> or <code>AXObserver</code> after sending it into a <code>Task</code> (and rejects sending a nonisolated parameter) with <code>RegionIsolation::SendingRisksDataRace</code>. A local sent once and never reused still compiles, and <code>@preconcurrency import</code> silences the check for the whole file, so confinement to the worker run-loop thread still needs an owning wrapper and runtime thread check.</p>
 </details>
 <details>
   <summary>Why avoid reading <code>kCGWindowName</code> when matching Core Graphics windows?</summary>
