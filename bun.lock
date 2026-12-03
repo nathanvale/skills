@@ -111,25 +111,37 @@
     "skills/engineering/test-design": {
       "name": "@repo/test-design",
       "version": "0.0.0",
-      "devDependencies": {
-        "@repo/test-support": "workspace:*",
+      "dependencies": {
         "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
       },
     },
     "skills/experimental/node-design": {
       "name": "@repo/node-design",
       "version": "0.0.0",
-      "devDependencies": {
-        "@repo/test-support": "workspace:*",
+      "dependencies": {
         "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
       },
     },
     "skills/experimental/typescript-design": {
       "name": "@repo/typescript-design",
       "version": "0.0.0",
-      "devDependencies": {
-        "@repo/test-support": "workspace:*",
+      "dependencies": {
         "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
       },
     },
     "skills/in-progress/google-contacts": {

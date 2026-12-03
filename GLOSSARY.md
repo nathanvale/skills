@@ -130,3 +130,11 @@ _Avoid_: rule number, anchor, rule key
 **Rule ledger**:
 A skill's `rule-ledger.json`: its active **Rule id**s, which its rule lines carry exactly once, and its retired ones, which never come back. The skill's tests refuse a duplicate, dangling, silently removed or malformed id. Removing a rule moves its id from active to retired.
 _Avoid_: rule registry, id list
+
+**Use record**:
+One JSON file a skill's `report add` writes about one use of that skill: its mode, task kind, **Rule id**s used, files opened, outcome (clean or a gap), pushback and a short note, stamped by the CLI with time, session and repository. Records live one per file under `<state root>/<skill>/records/`, where the state root is `$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`. Only `report add` writes one.
+_Avoid_: feedback entry, log line, sighting
+
+**Record log**:
+The store behind **Use record**s in `@repo/use-records`: `recordLog({ root, format, parse, maxBytes, files })` gives `append`, which writes a temp file in the folder and renames it into place, and `list`, which reads every record and counts the oversized, unparseable and unknown-format ones and the leftover temp files. It is shaped so it can move into agent-cli-kernel as an add-on.
+_Avoid_: ledger (the Google Contacts word), journal, state add-on

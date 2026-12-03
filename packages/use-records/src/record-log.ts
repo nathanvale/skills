@@ -1,0 +1,177 @@
+import {
+  chmodSync,
+  closeSync,
+  fstatSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  renameSync,
+  writeSync,
+} from "node:fs";
+import { join } from "node:path";
+import type { ParsedRecord, RecordProblem } from "./use-record.ts";
+
+type CappedRead =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "oversized" };
+
+export type RecordFiles = {
+  readonly makeFolder: (folder: string) => void;
+  readonly writeNew: (path: string, text: string) => void;
+  readonly rename: (from: string, to: string) => void;
+  readonly names: (folder: string) => readonly string[] | null;
+  readonly readCapped: (path: string, maxBytes: number) => CappedRead;
+};
+
+type AppendResult =
+  | { readonly kind: "appended"; readonly path: string }
+  | { readonly kind: "failed"; readonly detail: string };
+
+type ListedRecord<T> = { readonly name: string; readonly record: T };
+
+type RefusedRecord = {
+  readonly name: string;
+  readonly problem: RecordProblem | "oversized";
+};
+
+type RecordListing<T> =
+  | { readonly kind: "missing"; readonly folder: string }
+  | {
+      readonly kind: "listed";
+      readonly folder: string;
+      readonly records: readonly ListedRecord<T>[];
+      readonly refused: readonly RefusedRecord[];
+      readonly temps: number;
+    };
+
+type RecordLog<T> = {
+  readonly append: (record: T, name: string) => AppendResult;
+  readonly list: () => RecordListing<T>;
+};
+
+type RecordLogOptions<T> = {
+  readonly root: string;
+  readonly format: (record: T) => string;
+  readonly parse: (text: string) => ParsedRecord<T>;
+  readonly maxBytes: number;
+  readonly files: RecordFiles;
+};
+
+const recordSuffix = ".json";
+const tempSuffix = ".tmp";
+const folderMode = 0o700;
+const fileMode = 0o600;
+
+function errorCode(error: unknown): string {
+  const code: unknown =
+    typeof error === "object" && error !== null
+      ? Reflect.get(error, "code")
+      : undefined;
+  return typeof code === "string" ? code : String(error);
+}
+
+function readAtMost(descriptor: number, limit: number): Buffer {
+  const buffer = Buffer.alloc(limit);
+  let filled = 0;
+  while (filled < limit) {
+    const read = readSync(descriptor, buffer, filled, limit - filled, null);
+    if (read === 0) break;
+    filled += read;
+  }
+  return buffer.subarray(0, filled);
+}
+
+export const nodeRecordFiles: RecordFiles = {
+  makeFolder: (folder) => {
+    mkdirSync(folder, { recursive: true, mode: folderMode });
+    chmodSync(folder, folderMode);
+  },
+  writeNew: (path, text) => {
+    const descriptor = openSync(path, "wx", fileMode);
+    try {
+      writeSync(descriptor, text);
+      fsyncSync(descriptor);
+    } finally {
+      closeSync(descriptor);
+    }
+  },
+  rename: (from, to) => {
+    renameSync(from, to);
+  },
+  names: (folder) => {
+    try {
+      return readdirSync(folder);
+    } catch (error) {
+      if (errorCode(error) === "ENOENT") return null;
+      throw error;
+    }
+  },
+  readCapped: (path, maxBytes) => {
+    const descriptor = openSync(path, "r");
+    try {
+      if (fstatSync(descriptor).size > maxBytes) return { kind: "oversized" };
+      const bytes = readAtMost(descriptor, maxBytes + 1);
+      return bytes.length > maxBytes
+        ? { kind: "oversized" }
+        : { kind: "text", text: bytes.toString("utf8") };
+    } finally {
+      closeSync(descriptor);
+    }
+  },
+};
+
+type Reading<T> =
+  | { readonly kind: "read"; readonly item: ListedRecord<T> }
+  | { readonly kind: "refused"; readonly item: RefusedRecord };
+
+function readOne<T>(options: RecordLogOptions<T>, name: string): Reading<T> {
+  let read: CappedRead;
+  try {
+    read = options.files.readCapped(join(options.root, name), options.maxBytes);
+  } catch {
+    return { kind: "refused", item: { name, problem: "unparseable" } };
+  }
+  if (read.kind === "oversized")
+    return { kind: "refused", item: { name, problem: "oversized" } };
+  const parsed = options.parse(read.text);
+  return parsed.ok
+    ? { kind: "read", item: { name, record: parsed.value } }
+    : { kind: "refused", item: { name, problem: parsed.problem } };
+}
+
+export function recordLog<T>(options: RecordLogOptions<T>): RecordLog<T> {
+  const { root, files } = options;
+  return {
+    append: (record, name) => {
+      const final = join(root, `${name}${recordSuffix}`);
+      const temp = join(root, `.${name}${recordSuffix}${tempSuffix}`);
+      try {
+        files.makeFolder(root);
+        files.writeNew(temp, options.format(record));
+        files.rename(temp, final);
+        return { kind: "appended", path: final };
+      } catch (error) {
+        return { kind: "failed", detail: errorCode(error) };
+      }
+    },
+    list: () => {
+      const names = files.names(root);
+      if (names === null) return { kind: "missing", folder: root };
+      const read = names
+        .filter((name) => name.endsWith(recordSuffix) && !name.startsWith("."))
+        .toSorted()
+        .map((name) => readOne(options, name));
+      return {
+        kind: "listed",
+        folder: root,
+        records: read.flatMap((one) => (one.kind === "read" ? [one.item] : [])),
+        refused: read.flatMap((one) =>
+          one.kind === "refused" ? [one.item] : [],
+        ),
+        temps: names.filter((name) => name.endsWith(tempSuffix)).length,
+      };
+    },
+  };
+}

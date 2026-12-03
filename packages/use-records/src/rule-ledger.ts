@@ -1,6 +1,5 @@
-type Parsed<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly reason: string };
+import type { Parsed } from "./use-record.ts";
+import { ruleId } from "./use-record.ts";
 
 type RuleLedger = {
   readonly active: readonly string[];
@@ -12,8 +11,6 @@ export type RuleIdProblem = {
   readonly id: string;
 };
 
-const ruleIdPattern = /^(?:decide|check|row)\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const ruleIdMaxLength = 64;
 const ruleLinePattern = /^(?:- |\| )`([^`\s]*\.[^`\s]*)`/;
 
 const ruleIdShape =
@@ -23,7 +20,7 @@ const ledgerShape =
   "The rule ledger must be an object with active and retired lists of rule ids.";
 
 function wellFormedRuleId(text: string): boolean {
-  return text.length <= ruleIdMaxLength && ruleIdPattern.test(text);
+  return ruleId(text).ok;
 }
 
 export function ruleIdsIn(markdown: string): readonly string[] {

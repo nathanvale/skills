@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "bundle src/main.ts dist/cli.mjs",
     "test": "test-run tests"
   },
   "devDependencies": {
-    "@repo/test-support": "workspace:*",
+    "@repo/bundler": "workspace:*",
+    "@repo/test-support": "workspace:*"
+  },
+  "dependencies": {
+    "agent-cli-kernel": "catalog:",
     "@repo/use-records": "workspace:*"
   }
 }

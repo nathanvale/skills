@@ -1,17 +1,30 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { cpSync, readFileSync, rmSync } from "node:fs";
+import { basename, join, relative, sep } from "node:path";
+import { testFolder } from "@repo/test-support";
 import {
   parseRuleLedger,
   ruleIdsIn,
   ruleLedgerProblems,
   ruleLedgerReport,
 } from "../../src/index.ts";
+import {
+  baseEnv,
+  envelopeOf,
+  matching,
+  recordsIn,
+  runCli,
+} from "./report-cli.ts";
 
-export type RuleCounts = {
+type RuleCounts = {
   readonly decide: number;
   readonly check: number;
   readonly row: number;
+};
+
+type SkillPackage = {
+  readonly counts: RuleCounts;
+  readonly taskKind: string;
 };
 
 const ruleFiles = ["SKILL.md", "review-checklist.md", "situations.md"];
@@ -22,10 +35,28 @@ function idsByFamily(ids: readonly string[]): RuleCounts {
   return { decide: count("decide"), check: count("check"), row: count("row") };
 }
 
-export function testSkillPackage(folder: string, counts: RuleCounts): void {
-  const skill = basename(folder);
+function activeIds(folder: string): readonly string[] {
+  const ledger = parseRuleLedger(
+    JSON.parse(readFileSync(join(folder, "rule-ledger.json"), "utf8")),
+  );
+  if (!ledger.ok) throw new Error(ledger.reason);
+  return ledger.value.active;
+}
 
-  test(`${skill}: every rule line carries one active id from rule-ledger.json`, () => {
+function portableCopy(folder: string, into: string): string {
+  const copy = join(into, basename(folder));
+  cpSync(folder, copy, {
+    recursive: true,
+    filter: (path) =>
+      !relative(folder, path).split(sep).includes("node_modules"),
+  });
+  return join(copy, "dist", "cli.mjs");
+}
+
+export function testSkillPackage(folder: string, skill: SkillPackage): void {
+  const name = basename(folder);
+
+  test(`${name}: every rule line carries one active id from rule-ledger.json`, () => {
     const found = ruleFiles.flatMap((file) =>
       ruleIdsIn(readFileSync(join(folder, file), "utf8")),
     );
@@ -39,6 +70,108 @@ export function testSkillPackage(folder: string, counts: RuleCounts): void {
         `${folder}/rule-ledger.json`,
       ),
     ).toBe("");
-    expect(idsByFamily(found)).toEqual(counts);
+    expect(idsByFamily(found)).toEqual(skill.counts);
+  });
+
+  test(`${name}: a copy without node_modules records one use from an unrelated folder`, () => {
+    const sterile = testFolder(`portable-${name}-`);
+    const elsewhere = testFolder("unrelated-cwd-");
+    const state = testFolder("state-");
+    try {
+      const cli = portableCopy(folder, sterile);
+      const [rule] = activeIds(folder);
+      const ran = runCli(
+        cli,
+        [
+          "report",
+          "add",
+          "--mode",
+          "review",
+          "--task-kind",
+          skill.taskKind,
+          "--rule",
+          rule ?? "",
+          "--outcome",
+          "clean",
+          "--pushback",
+          "disagreed",
+          "--json",
+        ],
+        {
+          cwd: elsewhere,
+          env: { ...baseEnv(state), CLAUDE_CODE_SESSION_ID: "portable-1" },
+        },
+      );
+      expect({
+        exitCode: ran.exitCode,
+        envelope: envelopeOf(ran),
+      }).toMatchObject({
+        exitCode: 0,
+        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+      });
+      expect(
+        recordsIn(join(state, name, "records")).map((file) => file.body),
+      ).toEqual([
+        {
+          format: 1,
+          time: matching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+          session: { kind: "known", id: "portable-1" },
+          skill: name,
+          mode: "review",
+          taskKind: skill.taskKind,
+          rulesUsed: [rule],
+          filesOpened: [],
+          outcome: { kind: "clean" },
+          pushback: "disagreed",
+          repository: { kind: "unknown" },
+          note: "",
+        },
+      ]);
+    } finally {
+      for (const path of [sterile, elsewhere, state])
+        rmSync(path, { recursive: true, force: true });
+    }
+  });
+
+  test(`${name}: an undefined rule id is refused with the list of valid ids, and nothing is written`, () => {
+    const state = testFolder("state-");
+    try {
+      const ran = runCli(
+        join(folder, "dist", "cli.mjs"),
+        [
+          "report",
+          "add",
+          "--mode",
+          "steer",
+          "--task-kind",
+          skill.taskKind,
+          "--rule",
+          "decide.never-defined",
+          "--outcome",
+          "clean",
+          "--pushback",
+          "none",
+          "--json",
+        ],
+        { cwd: state, env: baseEnv(state) },
+      );
+      expect({
+        exitCode: ran.exitCode,
+        envelope: envelopeOf(ran),
+      }).toMatchObject({
+        exitCode: 2,
+        envelope: {
+          message: `The option --rule must be one of: ${activeIds(folder).join(", ")}.`,
+          result: {
+            causeCode: "USAGE_INVALID_INVOCATION",
+            repairAction:
+              "Correct the invocation using this command's discovery.",
+          },
+        },
+      });
+      expect(recordsIn(join(state, name, "records"))).toEqual([]);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
   });
 }
