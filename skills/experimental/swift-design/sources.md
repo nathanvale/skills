@@ -57,6 +57,15 @@ Empirical checks executed on Apple Swift 6.4.2, Xcode 27.2, arm64, macOS 27.2 (c
 - **Terminal trust inheritance probe:** `AXIsProcessTrusted()` returned `true` in a `swiftc`-built binary run from a terminal session holding Accessibility trust.
 - **Toolchain formatter check:** `swift format --version` printed `6.4.4`.
 
+## Apple's Xcode agent skills (exported 3 December 2026)
+
+Xcode ships agent skills (`xcrun agent skills export`). None covers the Accessibility API, event taps, hotkeys, login items, signing or notarisation (`audit-xcode-security-settings` says it skips code signing). Where one is installed, prefer it for its topic over restating it here:
+
+- `modernize-tests`: moving tests to Swift Testing or migrating from XCTest.
+- `xctrace`: profiling with Instruments from the command line, for example measuring event-tap latency.
+- `audit-xcode-security-settings`: compiler warnings, static analysis and Enhanced Security build settings.
+- `swiftui-specialist`: SwiftUI, if the app grows a settings window.
+
 ## Refresh
 
 Re-run the Swift 6.4.2 probes (`AXUIElement`/`AXObserver` Sendable diagnostics under Swift 6 mode, `_AXUIElementGetWindow` link check, `codesign -d -r-` on `swift build` output, `swift format --version`), re-check Apple DocC endpoints for Accessibility, Core Graphics taps, `SMAppService` and notarisation, and check whether open Apple reports (such as FB24619068) have changed behaviour on newer macOS releases. Remove any claim you cannot confirm, then update the checked date.
