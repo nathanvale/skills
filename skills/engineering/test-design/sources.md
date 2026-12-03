@@ -28,6 +28,14 @@ Checked 2026-12-03. These sources inform rule families; reputation is not proof.
 - Titus Winters, Tom Manshreck and Hyrum Wright (editors), *Software Engineering at Google* (2020), chapter 23.
 - Thanumalayan Sankaranarayana Pillai et al., [All File Systems Are Not Created Equal](https://www.usenix.org/conference/osdi14/technical-sessions/presentation/pillai), OSDI 2014.
 - Goran Petrović and Marko Ivanković, [State of Mutation Testing at Google](https://research.google/pubs/state-of-mutation-testing-at-google/), ICSE 2018.
+- Neal Ford, Mark Richards, Pramod Sadalage and Zhamak Dehghani, *Software Architecture: The Hard Parts* (2021), chapters 1 and 5: fitness functions.
+- Mark Seemann and Steven van Deursen, *Dependency Injection Principles, Practices, and Patterns* (2019), chapters 1, 5 and 10: volatile dependencies, composition root, narrow interfaces.
+- Bertrand Meyer, *Object-Oriented Software Construction*, 2nd edition (1997), chapter 11: design by contract and class invariants.
+- Christian Clausen, *Five Lines of Code* (2021), chapter 7: teaching the compiler invariants.
+- Robert C. Martin, *Clean Code* (2008), chapter 9: unit tests.
+- Len Bass, Paul Clements and Rick Kazman, *Software Architecture in Practice*, 4th edition (2021): testability. Its advice on test-only accessors is not followed here.
+- J.B. Rainsberger, interview in Kent C. Dodds' Testing JavaScript: contract tests for test doubles.
+- agent-cli-kernel: `docs/standards/` (test proof, test harness, planted faults, single-witness lessons), its planted-fault records, and the evidence gathered on 3 December 2026 (mutation run, bug replay, flaky-test reruns, repair drill).
 
 ## Refresh
 

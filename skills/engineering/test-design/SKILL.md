@@ -51,9 +51,18 @@ the test and how it goes red is enough.
   repair line, never ad hoc in each test.
 - **Make every failure name its cause and the command to rerun it.**
 - **Give each test its own data.** Share only immutable fixtures.
-- **Fake only what you do not own or cannot control:** time, network, other
-  processes. Inject a clock rather than patching globals. Never fake the unit
-  under test.
+- **Give a seam only to volatile dependencies:** input and output, the clock,
+  randomness, the environment. Inject them from one wiring point; use stable
+  logic directly. Never fake the unit under test.
+- **Keep a test's own timeout apart from the bound it asserts.** Raise the
+  watchdog when children need longer; never raise the bound under test.
+- **Test each field of a multi-field check broken alone,** so swapping `||` for
+  `&&` cannot survive.
+- **Shape refusal inputs so only the named guard can refuse,** then assert its
+  message.
+- **Show a positive control before a negative claim:** the input you claim is
+  ignored must change the result when nothing blocks it.
+- **Prove "wrote nothing" at each write's target,** not from a later log line.
 - **Read durable state through an independent reader,** not the writer's reply.
 - **Delete a test only when it is proven redundant:** same guard, same failure,
   nothing new for a reader.
@@ -65,12 +74,21 @@ the test and how it goes red is enough.
 - **Tautological:** the expected value is computed the way the code computes it,
   so the test cannot disagree with the code.
 - **Implementation-coupled:** the test breaks on a refactor that changed no
-  behaviour.
+  behaviour. For an agent-facing tool, the exact error message is the contract,
+  not an implementation detail.
 - **Unproven sensitivity:** nobody has seen the test fail.
 - **Timing by luck:** an assertion on elapsed time measured from outside the
   work, or a sleep standing in for an event.
 - **Hidden boundary:** a lower layer's pass reported as proof of a public one.
-- **Silent zero:** a selector or filter that ran no tests and passed.
+- **Silent zero:** a selector, scan or list that found nothing and passed;
+  a missing input read as empty.
+- **Prose invariant:** a rule a type or a check could enforce, kept in a
+  comment.
+- **Test-only accessor:** production code that exposes state or a method only
+  so a test can reach it. Test through a public seam, or inject the
+  dependency.
+- **Leaking override:** a test that overwrites a shared module-level clock or
+  provider instead of passing one in.
 
 ## Audit
 
@@ -89,3 +107,6 @@ tests leave unproved.
 - **Fault seeding:** planting a known defect to show a test catches it.
 - **Mutation score:** the share of generated small defects the tests catch.
 - **Structure-insensitive:** the result changes only when behaviour changes.
+- **Fitness function:** an automated check that a design rule still holds.
+- **Positive control:** proof that an input can change the result, before
+  claiming it does not.

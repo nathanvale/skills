@@ -12,13 +12,28 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | Behaviour that depends on time: timeouts, deadlines, retries | Inject a clock; measure inside the process being timed | Freeman and Pryce, *Growing Object-Oriented Software*, chapter 27 |
 | A command's exit code, signals, streams | A real child process at the public entry | Freeman and Pryce, chapter 5 |
 | Logic that does not need a real process | An in-process test at the same public seam | Freeman and Pryce, chapter 1; Kent C. Dodds, Testing Trophy |
-| A tool you do not own: git, the network, a database | Wrap it in your own adapter; fake the adapter; test the adapter once against the real tool | Freeman and Pryce, chapter 8; Fowler, *Patterns of Enterprise Application Architecture*, Gateway |
-| Stored data whose layout may change | Read it through one reader seam, not the files | Freeman and Pryce, chapter 24; Fowler, Repository |
+| A tool you do not own: git, the network, a database | Run the real tool in an isolated environment when it is cheap and local; otherwise wrap it in your own adapter, fake the adapter, and test the adapter once against the real tool | Freeman and Pryce, chapter 8; Fowler, *Patterns of Enterprise Application Architecture*, Gateway |
+| Stored data whose layout may change | Read it through one reader seam, not the files. A frozen layout can be read directly | Freeman and Pryce, chapter 24; Fowler, Repository |
 | A new refusal or bound | A planted fault the test must catch | Fowler, *Refactoring*, chapter 4 |
-| "Are these tests good enough?" | Planted faults, then a sampled mutation run | Fowler, *Refactoring*, chapter 4; Google, State of Mutation Testing |
-| A test that sometimes fails | Remove the non-determinism; never widen the bound; quarantine only while fixing | Fowler, Eradicating Non-Determinism in Tests |
+| "Are these tests good enough?" | Planted faults; then a coverage map to find code no test runs; then a sampled mutation run on covered lines only | Fowler, *Refactoring*, chapter 4; Google, State of Mutation Testing |
+| A test that sometimes fails | Measure its margin first; remove the non-determinism; never widen the bound under test; fix or delete it | Fowler, Eradicating Non-Determinism in Tests; Clausen, *Five Lines of Code* |
 | A test that may be redundant | Delete only if it adds no confidence and tells a reader nothing new | Beck, *Test-Driven Development by Example*, chapter 32 |
 | A slow suite | Presubmit runs fast hermetic tests; slower ones run after merge | *Software Engineering at Google*, chapter 23 |
+| Code that reads the clock, randomness, environment or files directly | Inject it from the one place the program is wired; give stable logic no seam | van Deursen and Seemann, *Dependency Injection*, 1.3 and 5.1 |
+| A module-level "current" clock or provider that tests overwrite | Pass the dependency in; overrides leak between parallel tests | van Deursen and Seemann, 5.2 and 5.3 |
+| A fake that stubs members the code never calls | Narrow the interface to what the consumer uses | van Deursen and Seemann, 10.3 |
+| A fake standing in for a real collaborator | A contract test that the fake and the real thing both pass | J.B. Rainsberger, Testing JavaScript interview |
+| A structural rule kept in prose or review: layers, imports, cycles | An automated check (a fitness function); legitimate exceptions in a reviewed exclusion file, never a loosened check | Ford et al., *Software Architecture: The Hard Parts*, chapters 1 and 5 |
+| An invariant written in a comment | Remove it by design; else make the type system enforce it; else a test; prose last | Clausen, *Five Lines of Code*, 7.3 |
+| A stateful module: a journal, lease or state machine | Check its invariant after construction and after every public operation | Meyer, *Object-Oriented Software Construction*, 11.8 |
+| A check that rejects a record when any of several fields is bad | One test per field, each broken alone | Kernel mutation run, 3 December 2026 |
+| A refusal with several guards that could fire | Shape the input so only the named guard can refuse, and assert its message | agent-cli-kernel `docs/standards/test-proof.md` |
+| A test claiming code ignores an input | First show the input changes the result when nothing blocks it | agent-cli-kernel commit 315de28 |
+| A claim that something wrote nothing | Inspect each write's target; a later ledger line proves nothing | agent-cli-kernel commits f754f36, 8cbec55 |
+| A write whose call can fail after its bytes land | Inject the failure after the write, and check the records still agree | Independent review of the state-journal model, 3 December 2026 |
+| An executable model of the code | Check the model has every failure path the code has, no guard the code lacks, and no invariant that can never fail | Independent review of the state-journal model, 3 December 2026 |
+| A bug fixed in the past | Re-plant the old defect on today's code and confirm a test still catches it | Kernel bug replay: 3 of 23 old fixes had lost their test |
+| A server or listener in a test | Bind port 0 and read the chosen port back | Kent C. Dodds, Testing JavaScript, Node backends |
 
 ## By kind of boundary
 
