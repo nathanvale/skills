@@ -24,10 +24,11 @@ Name the book, chapter and section in a finding instead of restating its content
 - The 2020 edition predates `AbortSignal` in Node core APIs and web streams on child processes. Cooperative cancellation uses `AbortController`/`AbortSignal`, and Bun notes mark where a rule **holds**, must be **adapted** (for example `Bun.spawn`, web `ReadableStream`, `import.meta.main`, `mock.module`), or is **not applicable** (such as `UV_THREADPOOL_SIZE` and CLI `cluster`).
 - Lint and compiler gates name standard ESLint, typescript-eslint (`return-await`, `no-floating-promises`, `no-misused-promises`), and TypeScript compiler options (`verbatimModuleSyntax`, `noUncheckedSideEffectImports`, `allowImportingTsExtensions`).
 
-## Your own copy
+## Owned copies
 
-If the person owns a PDF or EPUB of *Node.js Design Patterns* in their book library, cite from memory by chapter and open the copy only when unsure, resting on a specific detail or edge case, pushed back on, or in teach mode (see [SKILL.md](SKILL.md)).
-Never copy book text or code listings into a repository, commit, pull request or lesson, and never search for a copy.
+These books are cited by chapter and section and never copied. A person who
+owns a PDF or EPUB can give its path once; it is kept in their local book
+library and checked when a claim needs it (see SKILL.md, "Owned copies").
 
 ## Refresh
 
