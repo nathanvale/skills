@@ -10,6 +10,8 @@
         "$TURBO_ROOT$/.claude-plugin/**",
         "$TURBO_ROOT$/skills/*/README.md",
         "$TURBO_ROOT$/skills/**/SKILL.md",
+        "$TURBO_ROOT$/skills/marked-blocks/**",
+        "$TURBO_ROOT$/skills/*/*/owned-copies.md",
         "$TURBO_ROOT$/skills/*/*/agents/**",
         "$TURBO_ROOT$/skills/*/*/dist/**",
         "$TURBO_ROOT$/scripts/stop-gate.sh"

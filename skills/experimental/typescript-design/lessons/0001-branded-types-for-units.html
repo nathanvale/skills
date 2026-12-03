@@ -162,34 +162,25 @@ footer {
 const fiveSeconds = 5;
 retryAfter(fiveSeconds, -10);</code></pre>
 
-<p>After: each unit has its own branded type and checking constructor. The constructor returns a result union, so a bad number is a value the caller handles, and only valid, matching values reach <code>retryAfter</code>.</p>
+<p>After: each unit has its own branded type and a verifying type guard, so only checked, matching values compile, with no <code>as</code> anywhere.</p>
 <pre><code>type Milliseconds = number &amp; { readonly __brand: "Milliseconds" };
 type Bytes = number &amp; { readonly __brand: "Bytes" };
-type Parsed&lt;T&gt; = { ok: true; value: T } | { ok: false; reason: string };
 
-function milliseconds(value: number): Parsed&lt;Milliseconds&gt; {
-  if (!Number.isInteger(value) || value &lt; 0) return { ok: false, reason: "Invalid milliseconds." };
-  return { ok: true, value: value as Milliseconds };
+function isMilliseconds(value: number): value is Milliseconds {
+  return Number.isInteger(value) &amp;&amp; value &gt;= 0;
 }
 
-function bytes(value: number): Parsed&lt;Bytes&gt; {
-  if (!Number.isInteger(value) || value &lt; 0) return { ok: false, reason: "Invalid bytes." };
-  return { ok: true, value: value as Bytes };
+function isBytes(value: number): value is Bytes {
+  return Number.isInteger(value) &amp;&amp; value &gt;= 0;
 }
 
 function retryAfter(delay: Milliseconds, limit: Bytes): void {
   schedule(delay, limit);
 }
 
-const delay = milliseconds(5000);
-const limit = bytes(1024);
-if (!delay.ok) {
-  report(delay.reason);
-} else if (!limit.ok) {
-  report(limit.reason);
-} else {
-  retryAfter(delay.value, limit.value);
-}</code></pre>
+const delay = 5000;
+const limit = 1024;
+if (isMilliseconds(delay) &amp;&amp; isBytes(limit)) retryAfter(delay, limit);</code></pre>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>

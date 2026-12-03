@@ -1,0 +1,44 @@
+# Review checklist
+
+Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md), in the same order. Name every line a finding or clean. Lines marked **Always** are the ones Steer checks on a one-function change, with each line the change touches.
+
+- **Always:** a function that is synchronous on some paths and asynchronous on others (`T | Promise<T>`, a synchronous cache hit);
+- an `instanceof Promise` check on a value that may be any thenable;
+- **Always:** `return promise` inside `try` without `await`;
+- **Always:** an `async` function passed to `forEach` or any other void callback;
+- **Always:** a `void` on a promise with no stated rejection policy;
+- **Always:** a stream or per-task error swallowed into clean output;
+- **Always:** a buffer with no byte cap (`proc.text()`, `readFile`, an array that grows per chunk);
+- a cap that stops draining its source;
+- a text cut that can split a UTF-8 character;
+- a `write()` whose return value or callback is ignored;
+- a bare `.pipe()`;
+- a decode per chunk (`chunk.toString()`) instead of a streaming or joined decode;
+- a tail buffer never flushed at end of input;
+- a merge without `end: false`;
+- **Always:** a check-then-act across an `await`;
+- fan-out with no single shared limit (unbounded `Promise.all`, per-call limits that multiply);
+- a cached rejection;
+- an in-flight promise evicted before it settles;
+- a cache with no size cap;
+- a pre-init queue with no bound;
+- waiters left pending when init fails;
+- a shared-channel request with no correlation ID;
+- a shared-channel request with no timeout;
+- waiters left pending when the channel closes;
+- a `Promise.race` timeout that abandons its loser: no abort on its timeout path and the loser is not kept and awaited again (read the caller);
+- a sleep or timer helper that takes no signal (`new Promise(r => setTimeout(r, n))`);
+- blocking work (sync I/O, whole-file parse, unbounded regex) on a deadline or user-driven path;
+- a `process.nextTick` loop;
+- **Always:** a listener, timer, iterator or child handle not released in `finally`;
+- an emitter with no `error` policy;
+- a `process.exit` that can cut off pending writes;
+- a stop wait with no bound;
+- a respawn that does not classify the exit first;
+- an `uncaughtException` handler that keeps running;
+- top-level mutable state (`let`);
+- an import-time side effect;
+- a patched global or import (`process`, `console`, a module);
+- owner controls (settle, kill) handed to callers;
+- TypeScript `private` where `#private` or a closure belongs;
+- a host (clock, `process`) read directly instead of injected.

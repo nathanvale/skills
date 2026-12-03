@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stateless modules, runtime privacy and owned seams</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 10 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 2, "The module cache"; ch. 7, "Decoupling object creation and implementation" and "Revealing Constructor"; ch. 8, "A comparison of the different proxying techniques"</p>
+  <h1>Stateless modules, runtime privacy and owned seams</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can isolate tests, keep private state truly unreachable, and wrap runtime APIs without monkey-patching globals.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Importing a module must do nothing observable and hold no shared mutable top-level state: inject hosts from one wiring point, export factories whose state lives in closures or <code>#private</code> fields, and separate user capabilities from lifecycle controls like <code>settle</code> or <code>kill</code>. Wrap an external object at one seam you own rather than patching <code>process</code>, <code>console</code>, or another module's exports, and treat <code>Proxy</code> as a last resort.</p>
+
+<h2>Why it matters</h2>
+<p>Because ESM caches modules by resolved path, top-level <code>let</code> variables leak state across every caller and test, while a second resolved copy of a package silently creates a second singleton. TypeScript <code>private</code> is erased at runtime, whereas closures and <code>#private</code> enforce encapsulation genuinely. Returning an inert null-object twin from a factory also removes repeated <code>if (enabled)</code> checks across call sites.</p>
+<p>On Bun (adapt), guard executable scripts with <code>import.meta.main</code> (on Node guard that <code>process.argv[1]</code> is defined and compare <code>import.meta.url</code> with <code>pathToFileURL(process.argv[1]).href</code>), avoid non-portable <code>__dirname</code> or <code>import.meta.dir</code> in shared code, and if a test genuinely must mock a module, isolate it in a child process with <code>mock.module</code> from <code>bun:test</code> rather than mutating globals.</p>
+
+<h2>Before and after</h2>
+<p>Before: module-level mutable state leaks across tests, and the returned object hands callers both safe writes and privileged shutdown controls.</p>
+<pre><code>let activeSink: NodeJS.WritableStream = process.stdout;
+
+export class Runner {
+  private closed = false;
+  write(line: string): void {
+    if (!this.closed) activeSink.write(`${line}\n`);
+  }
+  killAll(): void {
+    this.closed = true;
+  }
+}</code></pre>
+
+<p>After: a factory receives its host, hides state in a closure, and returns the user capability separately from the owner's lifecycle controls.</p>
+<pre><code>type WriterHost = { readonly writeLine: (line: string) =&gt; void };
+
+export function createRunner(host: WriterHost) {
+  let closed = false;
+  const capability = Object.freeze({
+    write(line: string): void {
+      if (!closed) host.writeLine(line);
+    },
+  });
+  const killAll = (): void =&gt; {
+    closed = true;
+  };
+  return { capability, killAll };
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why avoid patching a method on <code>process.stdout</code> or an imported module in place?</summary>
+  <p>Mutating a shared object changes behaviour for every other holder in the process, and patching an ESM default export diverges from named bindings. Wrap at one host seam you own instead.</p>
+</details>
+<details>
+  <summary>Why is a <code>Proxy</code> a last resort for wrapping three known methods in TypeScript?</summary>
+  <p><code>Proxy</code> hides behaviour from the type checker, runs traps on every property access, breaks methods that access <code>#private</code> fields, and cannot be structured-cloned. Plain object composition is safer and clearer.</p>
+</details>
+<details>
+  <summary>Why keep import graphs free of cycles and dynamic computed <code>import(variable)</code>?</summary>
+  <p>Cycles expose half-built modules whose live bindings fail only on first use, and computed specifiers blind static analysers and dead-code gates.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 2, The Module System ("The module cache", "Modifying other modules or the global scope", "Async imports", "Circular dependencies", "Missing references in ESM"); Chapter 7, Creational Design Patterns ("Decoupling object creation and implementation", "A mechanism to enforce encapsulation", "Building a simple code profiler", "Revealing Constructor", "Singleton", "Dependency Injection"); Chapter 8, Structural Design Patterns ("A comparison of the different proxying techniques", "Additional capabilities and limitations of the Proxy object", "Creating a logging Writable stream", "Using LevelUP through the filesystem API"); Chapter 9, Behavioral Design Patterns ("Strategy", "Template").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

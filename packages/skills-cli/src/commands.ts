@@ -32,6 +32,8 @@ import { pruneCommand } from "./prune/prune.ts";
 import { stopGateCommand } from "./stop-gate/stop-gate.ts";
 import { agentsCheckCommand } from "./agents/check.ts";
 import { agentsSyncCommand } from "./agents/sync.ts";
+import { blocksCheckCommand } from "./blocks/check.ts";
+import { blocksSyncCommand } from "./blocks/sync.ts";
 import { setupCommand } from "./setup/setup.ts";
 import { flakyTestsCommand } from "./flaky-tests/flaky.ts";
 import { flakyTestsRecordCommand } from "./flaky-tests/record.ts";
@@ -459,6 +461,8 @@ export function skillsContract(environment: Environment = process.env) {
       stopGateCommand(state, home, pathBoundary.parse),
       agentsCheckCommand,
       agentsSyncCommand(state, pathBoundary.parse),
+      blocksCheckCommand,
+      blocksSyncCommand(state),
       flakyTestsCommand(pathBoundary.parse),
       flakyTestsRecordCommand(state, pathBoundary.parse),
       pendingCommand(state, home),

@@ -1,0 +1,68 @@
+---
+name: node-design
+description: "Write, change or review Node-style TypeScript on Node or Bun: apply the runtime and architecture decisions agents skip by default (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a lint or test gate over prose, and teach the ideas to a person who asks."
+---
+
+# Node Design
+
+- **Situations:** scan [situations.md](situations.md) before a review, new code or tests, or when no decision below settles the case.
+- **Citing a book, chapter, item or section** (any mode): first follow [owned-copies.md](owned-copies.md).
+- **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate that would hold it.
+
+## Steer (default)
+
+You were asked to design, write or change Node or Bun TypeScript.
+
+1. **Apply** every decision under Decide to the code, with the Bun note of each situations row you use.
+2. **Update** every reader of what you changed, tests included: search for the old names; list any you cannot see. Test edits follow test-design.
+3. **Check** your change against every line of [review-checklist.md](review-checklist.md); for a one-function change, its **Always** lines and each line the change touches.
+
+<!-- BEGIN:skills-blocks-steer-mode-done -->
+
+Steer is done when your final reply gives the result of every line of Done and names the gate you added or proposed.
+
+<!-- END:skills-blocks-steer-mode-done -->
+
+## Review
+
+You were asked to review Node or Bun TypeScript.
+
+<!-- BEGIN:skills-blocks-review-mode -->
+
+Change nothing. Open [review-checklist.md](review-checklist.md) and walk every line of it, one at a time.
+
+Trace each finding through the code before you report it. A defect visible in the code itself, such as a timer not cleared in `finally`, is traced; label as a guess only a claim that needs runtime behaviour you could not check.
+
+Report each finding with its file, line, traced or guess, the checklist line it hits, the smallest fix and any gate that would hold it. Then give one verdict: **sound**, **fix-first** or **rethink**.
+
+Review is done when your reply names every line of review-checklist.md as a finding or as clean.
+
+<!-- END:skills-blocks-review-mode -->
+
+## Teach
+
+A person asks to understand a decision or a term.
+
+1. **Name** the decision and its situations row.
+2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it yourself; a row with no lesson has none.
+3. **Cite** the row's source.
+4. **Answer** their questions, with terms from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
+
+## Decide
+
+- **Timing: one timing per function (Zalgo).** Put sync or async in the return type, the same on every path, cache hits included. Treat foreign async values as thenables (`await` or `Promise.resolve`).
+- **Timing: one failure channel.** Use `return await` inside `try`. Await async callbacks (`for...of`, `Promise.all`); `forEach` and void callbacks drop rejections. Give every `void` promise a stated rejection policy. Surface stream and per-task errors as failures, distinct from clean EOF. Choose `Promise.all` or `Promise.allSettled` on purpose.
+- **Bound buffers; respect backpressure.** Cap child output, stdin and unknown-size files with a byte limit and a `truncated` flag; keep draining past the cap or children deadlock. Trim a text cut to a whole UTF-8 character; test with a multibyte character at the cap. Await `write()` callbacks or `drain`.
+- **Bound streams with `pipeline()`,** which destroys every stage on error. Decode with a streaming `TextDecoder` or joined bytes, flush held tails at EOF, and pass `end: false` when merging.
+- **Bound concurrency.** Set guards before the first `await`, or share the in-flight promise (single flight): never evict it, and delete it only while the map still holds it. Cache fulfilled values separately with a cap, never a rejection. Release "seen" keys on completion. Put fan-out under one shared queue with a stated failure policy.
+- **Bound readiness and channels.** Model readiness as explicit states; bound pre-init queues and reject waiters if init fails. Give duplex channels client-minted correlation IDs, a reply path that settles the waiter, timeouts and reject-all-on-close.
+- **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work without stopping it: aborting on timeout is not proof the work stopped, so observe settlement (or wait a bounded grace and state a policy for work that outlives the timeout) or keep and await the loser again; read the caller first. Pass an `AbortSignal`, check it at await boundaries, and give it to every sleep or timer helper. Share one bounded-wait helper that takes the signal; ban `Promise.race` outside it.
+- **Cancel needs a free event loop.** Keep sync I/O, unbounded regexes and whole-file parses off deadline or user-driven paths: slice rare loops with `setImmediate`, or offload to a `Worker` or detached child with an external timer.
+- **Release every keep-alive handle** in `finally`: listeners, timers and async iterators (`return()`). `unref` non-essential handles, set an `error` policy per emitter, and test that finished commands exit alone.
+- **Release on shutdown; fail fast on crashes.** Set `process.exitCode` after writes, not `process.exit`. Stop child groups in two stages (`SIGTERM`, bounded grace, `SIGKILL`), classify exits before respawn, and on uncaught errors do bounded cleanup then exit non-zero.
+- **Own state and seams.** Importing a module only defines things. Inject hosts (clock, `process`) from one wiring point, hide state in closures or `#private`, keep settle and kill with the owner, and wrap at one seam, never patch `process` or imports.
+
+## Done
+
+- Every buffer, fan-out, queue and shutdown wait has an explicit bound and failure path.
+- Every listener, timer, stream, iterator and child is released on normal and error exits.

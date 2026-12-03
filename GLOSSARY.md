@@ -49,8 +49,16 @@ The Claude Code Stop hook that keeps an agent working while `turbo run build tes
 _Avoid_: Stop hook (names the Claude Code event, not this gate), edit gate, pre-stop check
 
 **Package facts block**:
-The generated part of a workspace package's `AGENTS.md`, between `<!-- BEGIN:agent-repo-template-package-facts -->` and `<!-- END:agent-repo-template-package-facts -->`: the package's name, path, build and test commands, dependencies and Turborepo task settings, rewritten from `package.json` and `turbo.json`. Everything outside the markers is hand-written. See also **Workspace package**.
+The generated part of a workspace package's `AGENTS.md`, between `<!-- BEGIN:agent-repo-template-package-facts -->` and `<!-- END:agent-repo-template-package-facts -->`: the package's name, path, build and test commands, dependencies and Turborepo task settings, rewritten from `package.json` and `turbo.json`. Everything outside the markers is hand-written. It is a kind of **Marked block**. See also **Workspace package**.
 _Avoid_: Generated section, facts header, AGENTS.md template
+
+**Marked block**:
+Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nathanvale/agent-repo-template/blob/main/GLOSSARY.md#marked-blocks)); this entry only points there. Here, each skill's copy of shared text is one, written by `skills blocks sync` from `skills/marked-blocks/<block>.md`, and so is the **Package facts block**.
+_Avoid_: managed block, generated block, region, fence
+
+**Block marker**:
+Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nathanvale/agent-repo-template/blob/main/GLOSSARY.md#marked-blocks)); this entry only points there. Here, a shared skill text marker reads `<!-- BEGIN:skills-blocks-<block> -->` or `<!-- END:skills-blocks-<block> -->`, naming the block and `skills blocks`, the command that owns it.
+_Avoid_: anchor, fence, sentinel, delimiter, tag
 
 **Dependency advisory**:
 Doctor finding `dependency-advisory`. A high or critical advisory that `bun audit --json` reports for an installed package, named with every direct dependency that brings it in: each package, walking up `bun why <package>` past peer edges, that the root package or a workspace package declares. The finding is advisory: it never changes the doctor's exit code or cause. Moderate and low advisories are ignored. See also **Finding**.

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graceful shutdown, child exit classification and fail-fast crashes</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 9 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 3, "Uncaught exceptions"; ch. 12, "Resiliency and availability with the cluster module" and "Zero-downtime restart"</p>
+  <h1>Graceful shutdown, child exit classification and fail-fast crashes</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can stop processes and child groups cleanly, never truncate final output, and fail fast after uncaught errors.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Set <code>process.exitCode</code> so buffered writes flush before exit, and handle shutdown in bounded stages: first signal aborts in-flight work and waits a bounded grace (sending <code>SIGTERM</code> then <code>SIGKILL</code> to detached child groups), while a second signal exits immediately with <code>128 + signal</code>. On uncaught exceptions or unhandled rejections, do bounded cleanup, write one crash record, and exit non-zero; never keep running.</p>
+
+<h2>Why it matters</h2>
+<p>Calling <code>process.exit(2)</code> right after <code>process.stderr.write</code> can drop the diagnostic message when stderr is a pipe. Waiting forever for a stuck child turns Ctrl+C into a hang, and respawning a child without recording whether you asked it to stop creates restart storms.</p>
+<p>On Bun (adapt), an error thrown inside an <code>uncaughtException</code> listener is treated as fatal, so wrap cleanup defensively and test the crash path on the pinned Bun. Node's <code>cluster</code> module is not applicable for CLIs; apply the same exit-classification rule to <code>Bun.spawn</code> using <code>exitCode</code>, <code>signalCode</code>, and your own <code>requestedStop</code> flag, and spawn children <code>detached: true</code> so <code>process.kill(-pid, signal)</code> stops the whole group.</p>
+
+<h2>Before and after</h2>
+<p>Before: immediate <code>process.exit</code> risks losing stderr output, and an uncaught handler logs and carries on with corrupted state.</p>
+<pre><code>process.on("uncaughtException", (error) =&gt; {
+  console.error("Ignored crash:", error);
+});
+
+function fail(message: string): never {
+  process.stderr.write(`${message}\n`);
+  process.exit(2);
+}</code></pre>
+
+<p>After: normal failures set <code>process.exitCode</code>; shutdown escalates from <code>SIGTERM</code> to <code>SIGKILL</code> with a bound and classifies exits cleanly.</p>
+<pre><code>type ChildExit =
+  | { kind: "requested"; code: number | null; signal: string | null }
+  | { kind: "ok" }
+  | { kind: "failed"; code: number | null; signal: string | null };
+
+function classifyExit(
+  requestedStop: boolean,
+  code: number | null,
+  signal: string | null,
+): ChildExit {
+  if (requestedStop) return { kind: "requested", code, signal };
+  if (code === 0 &amp;&amp; signal === null) return { kind: "ok" };
+  return { kind: "failed", code, signal };
+}
+
+function fail(message: string): void {
+  process.stderr.write(`${message}\n`);
+  process.exitCode = 2;
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why prefer <code>process.exitCode = 2</code> over <code>process.exit(2)</code>?</summary>
+  <p><code>process.exitCode</code> lets the event loop drain pending writes and close handles cleanly before terminating, whereas <code>process.exit()</code> can cut off unflushed pipe output.</p>
+</details>
+<details>
+  <summary>Why run a child process with <code>detached: true</code> when stopping it with signals?</summary>
+  <p>Detaching puts the child at the head of its own process group, so <code>process.kill(-pid, "SIGTERM")</code> (and then <code>SIGKILL</code> after the grace period) reaches grandchildren too instead of leaving orphans.</p>
+</details>
+<details>
+  <summary>What should happen when a user presses Ctrl+C a second time during graceful shutdown?</summary>
+  <p>Skip the remaining grace wait, terminate children immediately, and exit with <code>128 + signalNumber</code> (130 for <code>SIGINT</code>, 143 for <code>SIGTERM</code>).</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 1, The Node.js Platform ("The reactor pattern"); Chapter 3, Callbacks and Events ("Uncaught exceptions"); Chapter 12, Scalability and Architectural Patterns ("Resiliency and availability with the cluster module", "Zero-downtime restart").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

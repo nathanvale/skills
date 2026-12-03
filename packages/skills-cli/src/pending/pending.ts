@@ -28,7 +28,7 @@ export function pendingCommand(state: SkillsState, home: string) {
     identity: pendingIdentity,
     route: ["pending"],
     summary:
-      "List the changes (prune, stop-gate, agents sync) that started and never finished.",
+      "List the changes (prune, stop-gate, agents sync, blocks sync) that started and never finished.",
     input: {
       arguments: [],
       options: [],

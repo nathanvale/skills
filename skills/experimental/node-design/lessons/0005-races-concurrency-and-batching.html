@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Races without threads, bounded concurrency and promise caching</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 5 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 4, "Fixing race conditions with concurrent tasks" and "Globally limiting concurrency"; ch. 11, "Caching requests"</p>
+  <h1>Races without threads, bounded concurrency and promise caching</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can close interleaving races across <code>await</code>, deduplicate concurrent work in a few lines, and keep fan-out under one shared limit.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Single-threaded JavaScript still races whenever an <code>await</code> sits between a check and the state change it guards: set the guard or store the in-flight promise synchronously before awaiting, and evict rejected promises at once. Bound parallel fan-out through one shared limiter queue with a drained signal and an explicit failure policy, never an uncapped <code>Promise.all(items.map(...))</code>.</p>
+
+<h2>Why it matters</h2>
+<p>Populating a cache only after <code>await</code> lets ten simultaneous callers launch ten identical fetches, and caching a rejected promise makes one transient error stick forever. Putting a concurrency limit inside a recursive function multiplies across callers instead of capping total open files or sockets.</p>
+<p>Both patterns hold on Node and Bun. Note that Node's <code>UV_THREADPOOL_SIZE</code> knob is not applicable on Bun (which uses its own I/O layer), but bounding file and network fan-out yourself still applies equally on both runtimes.</p>
+
+<h2>Before and after</h2>
+<p>Before: two concurrent callers both miss the cache before the first fetch resolves, and a failure poisons later callers if cached carelessly.</p>
+<pre><code>const values = new Map&lt;string, string&gt;();
+
+async function fetchProfile(id: string): Promise&lt;string&gt; {
+  const cached = values.get(id);
+  if (cached !== undefined) return cached;
+  const loaded = await loadRemoteProfile(id);
+  values.set(id, loaded);
+  return loaded;
+}</code></pre>
+
+<p>After: store the pending promise synchronously before any <code>await</code> (single flight), delete it when it settles only if the map still holds that same promise, so a rejection is never cached, and cap the cache of fulfilled values. The cap never evicts an in-flight promise: evicting one lets a second identical call start, and the old call's cleanup then deletes the newer entry.</p>
+<pre><code>const inflight = new Map&lt;string, Promise&lt;string&gt;&gt;();
+const cached = new Map&lt;string, string&gt;();
+
+function fetchProfile(id: string, maxEntries: number): Promise&lt;string&gt; {
+  const value = cached.get(id);
+  if (value !== undefined) return Promise.resolve(value);
+  const existing = inflight.get(id);
+  if (existing !== undefined) return existing;
+  const pending = loadRemoteProfile(id)
+    .then((loaded) =&gt; {
+      if (maxEntries &gt; 0) {
+        if (cached.size &gt;= maxEntries) {
+          const oldest = cached.keys().next().value;
+          if (oldest !== undefined) cached.delete(oldest);
+        }
+        cached.set(id, loaded);
+      }
+      return loaded;
+    })
+    .finally(() =&gt; {
+      if (inflight.get(id) === pending) inflight.delete(id);
+    });
+  inflight.set(id, pending);
+  return pending;
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why must <code>inflight.set(id, pending)</code> run before any <code>await</code>?</summary>
+  <p>Because JavaScript yields only at <code>await</code>. Storing the promise in the same synchronous turn guarantees a second caller sees it before the first call suspends.</p>
+</details>
+<details>
+  <summary>Why is a per-call concurrency limit of 4 still unsafe when tasks spawn subtasks?</summary>
+  <p>Four top-level tasks each starting four subtasks produce sixteen concurrent operations, and the multiplier grows with depth. One shared queue caps the whole program.</p>
+</details>
+<details>
+  <summary>When should you remove an id from a "seen" set or in-flight map?</summary>
+  <p>Remove it in <code>finally</code> (or on rejection for a cache) once the work ends, unless forever-deduplication over a bounded run is explicitly intended; otherwise memory grows without limit.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 1, The Node.js Platform ("Libuv, the I/O engine of Node.js"); Chapter 4, Asynchronous Control Flow Patterns with Callbacks ("Fixing race conditions with concurrent tasks", "Globally limiting concurrency", "Refining the TaskQueue"); Chapter 6, Coding with Streams ("Unordered limited parallel execution"); Chapter 11, Advanced Recipes ("Batching and caching with promises", "Caching requests", "Notes about implementing caching mechanisms").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

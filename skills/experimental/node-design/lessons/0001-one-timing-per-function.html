@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One timing per function (no Zalgo)</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 1 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 3, "Unleashing Zalgo"; ch. 5, "Promises/A+ and thenables"</p>
+  <h1>One timing per function (no Zalgo)</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can keep every function on one predictable timing so cached paths never break callers that expect asynchronous ordering.</p>
+
+<h2>The idea in two sentences</h2>
+<p>A function must be either always synchronous or always asynchronous, never both depending on cache state or input. Put that single timing in the return type (never <code>T | Promise&lt;T&gt;</code>), and treat any foreign async value as a thenable rather than testing <code>instanceof Promise</code>.</p>
+
+<h2>Why it matters</h2>
+<p>When a cache hit returns synchronously while a cache miss returns a promise, callers silently take two different event-loop orders. Code that registers a follow-up listener or updates state on the next line works on a miss and races on a hit, failing only under load.</p>
+<p>Checking <code>instanceof Promise</code> adds a second trap: custom or cross-realm thenables fail the check even though <code>await</code> and <code>Promise.resolve</code> assimilate them cleanly. Both rules hold unchanged on Node and Bun.</p>
+
+<h2>Before and after</h2>
+<p>Before: callers face a timing fork on every call, and an <code>instanceof Promise</code> branch misses non-native thenables.</p>
+<pre><code>const settingsCache = new Map&lt;string, string&gt;();
+
+function readSetting(key: string): string | Promise&lt;string&gt; {
+  const hit = settingsCache.get(key);
+  if (hit !== undefined) return hit;
+  return loadFromDisk(key).then((value) =&gt; {
+    settingsCache.set(key, value);
+    return value;
+  });
+}
+
+const raw = readSetting("theme");
+const value = raw instanceof Promise ? await raw : raw;</code></pre>
+
+<p>After: the function always returns a promise, and any foreign value is assimilated through <code>await</code> or <code>Promise.resolve</code> at one seam.</p>
+<pre><code>const settingsCache = new Map&lt;string, string&gt;();
+
+async function readSetting(key: string): Promise&lt;string&gt; {
+  const hit = settingsCache.get(key);
+  if (hit !== undefined) return hit;
+  const value = await loadFromDisk(key);
+  settingsCache.set(key, value);
+  return value;
+}
+
+const value = await readSetting("theme");</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why does making the function <code>async</code> fix a synchronous cache hit?</summary>
+  <p>An <code>async</code> function wraps even an immediate <code>return hit</code> in a resolved promise, so every caller resumes on a microtask in the same order whether the value was cached or loaded.</p>
+</details>
+<details>
+  <summary>Why is <code>value instanceof Promise</code> unreliable in Node and Bun?</summary>
+  <p>Any object with a callable <code>then</code> method is a valid Promises/A+ thenable, including promises from another realm or wrapper libraries. Use <code>await</code> or <code>Promise.resolve(value)</code> instead.</p>
+</details>
+<details>
+  <summary>What if you must call a third-party helper that really returns <code>T | Promise&lt;T&gt;</code>?</summary>
+  <p>Normalise it once at the adapter seam with <code>Promise.resolve(fn())</code> inside an <code>async</code> wrapper so the rest of the codebase sees only <code>Promise&lt;T&gt;</code>.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 3, Callbacks and Events ("An unpredictable function", "Unleashing Zalgo", "Guaranteeing asynchronicity with deferred execution"); Chapter 5, Asynchronous Control Flow Patterns with Promises and Async/Await ("Promises/A+ and thenables"); Chapter 11, Advanced Recipes ("Optimal asynchronous request caching").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

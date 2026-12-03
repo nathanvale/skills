@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handles, listeners and clean process exit</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Node design, lesson 8 · Source: Casciaro and Mammino, <em>Node.js Design Patterns</em>, ch. 1, "The reactor pattern"; ch. 3, "EventEmitter and memory leaks"; ch. 9, "Async iterators"</p>
+  <h1>Handles, listeners and clean process exit</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can make finished commands exit on their own without hanging handles or leaking event listeners.</p>
+
+<h2>The idea in two sentences</h2>
+<p>A Node or Bun process stays alive as long as any timer, open stream, or listener handle remains referenced, so pair every <code>on</code>, <code>addEventListener</code>, and timer with its release in <code>finally</code> (and in an async iterator's <code>return()</code>). Choose an explicit <code>error</code> listener policy for every emitter, <code>unref()</code> handles that must not pin the process, and test both listener counts and self-exit.</p>
+
+<h2>Why it matters</h2>
+<p>Using <code>once</code> on a signal or abort event that never fires still leaks the listener and everything its closure captures. Leaving a timer or stream referenced forces developers to reach for <code>process.exit(0)</code>, which hides leaks and cuts off buffered output.</p>
+<p>An emitter with no <code>error</code> listener turns the first emitted error into an uncaught crash, while a blanket no-op listener hides real faults; decide deliberately per emitter (especially on <code>stdout</code>/<code>stderr</code> for <code>EPIPE</code>). This holds on Bun too, though TTY stream ref quirks mean you should always verify self-exit on the pinned Bun version.</p>
+
+<h2>Before and after</h2>
+<p>Before: <code>once</code> leaves the unused listener attached if the other path fires first, and an already-aborted signal hangs forever.</p>
+<pre><code>function waitForKey(
+  source: NodeJS.EventEmitter,
+  signal: AbortSignal,
+): Promise&lt;string&gt; {
+  return new Promise((resolve, reject) =&gt; {
+    source.once("key", resolve);
+    signal.addEventListener("abort", () =&gt; reject(signal.reason), { once: true });
+  });
+}</code></pre>
+
+<p>After: an already-aborted signal rejects immediately, and whichever path settles first removes both listeners.</p>
+<pre><code>function waitForKey(
+  source: NodeJS.EventEmitter,
+  signal: AbortSignal,
+): Promise&lt;string&gt; {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) =&gt; {
+    const cleanup = () =&gt; {
+      source.off("key", onKey);
+      signal.removeEventListener("abort", onAbort);
+    };
+    const onKey = (key: string) =&gt; {
+      cleanup();
+      resolve(key);
+    };
+    const onAbort = () =&gt; {
+      cleanup();
+      reject(signal.reason);
+    };
+    source.on("key", onKey);
+    signal.addEventListener("abort", onAbort);
+    if (signal.aborted) onAbort();
+  });
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why is <code>{ once: true }</code> on an <code>AbortSignal</code> not enough to prevent a leak?</summary>
+  <p>If the normal path finishes and the signal never aborts, the <code>abort</code> listener stays attached for the lifetime of the signal, holding its closure in memory.</p>
+</details>
+<details>
+  <summary>When a caller runs <code>break</code> inside <code>for await (const item of source)</code>, what runs to clean up?</summary>
+  <p>The loop invokes the iterator's <code>return()</code> method (or runs the <code>finally</code> block of an <code>async function*</code> generator). Put listener and stream teardown there, and test breaking after one item.</p>
+</details>
+<details>
+  <summary>What are the two best tests for handle and listener discipline?</summary>
+  <p>Run the command twice in one process and assert <code>process.listenerCount</code> stays constant; spawn the CLI and assert it exits on its own within a bound without <code>process.exit(0)</code>.</p>
+</details>
+
+<h2>Read next</h2>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 1, The Node.js Platform ("The reactor pattern"); Chapter 3, Callbacks and Events ("EventEmitter and memory leaks", "Propagating errors", "EventEmitter versus callbacks"); Chapter 9, Behavioral Design Patterns ("Async iterators").</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

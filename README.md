@@ -64,6 +64,7 @@ Experimental skills that load with the plugin but are not yet stable.
 #### Model-invoked
 
 - **[delivery-slice](./skills/experimental/delivery-slice/SKILL.md)**: Turn an accepted Wayfinder branch outcome into a reviewable spec draft and dependency-linked vertical-slice ticket drafts using to-spec and to-tickets. Use after a bounded outcome is agreed; unresolved planning belongs with Wayfinder.
+- **[node-design](./skills/experimental/node-design/SKILL.md)**: Write, change or review Node-style TypeScript on Node or Bun: apply the runtime and architecture decisions agents skip by default (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a lint or test gate over prose, and teach the ideas to a person who asks.
 - **[test-runner](./skills/experimental/test-runner/SKILL.md)**: Run Bun tests: pass/fail gates, coverage, repair of failures in files you are editing, and triage of broader suite failures. Also proves and benchmarks the runner itself.
 - **[typescript-design](./skills/experimental/typescript-design/SKILL.md)**: Write, refactor, or review TypeScript: strict compiler contracts, domain type modelling, untrusted boundaries, typed errors and async, module structure, restrained type-level code, and diff anti-pattern checks.
 
@@ -140,6 +141,7 @@ Each skill or hook that ships code is a private Bun workspace package named `@re
 | Copy one package with its runtime dependencies only | `bun run prune @repo/<package> --out-dir=<folder>` |
 | Get a fresh worktree ready | `bun install --frozen-lockfile && bun run setup` |
 | Rewrite or check the package-facts block in package `AGENTS.md` files | `bun run agents:sync` / `bun run agents:check` |
+| Rewrite or check the skills' shared text from `skills/marked-blocks/` | `bun run blocks:sync` / `bun run blocks:check` |
 | Run the repository CLI | `bun run start -- <command>` |
 
 `bun run tasks` runs `skills tasks run`. It shows only the turbo totals on success. After a failure, its one-line refusal names each failed package and task, the path of the log that holds the error, and the end of the errors-only output (`--json` carries the full list).
@@ -159,7 +161,8 @@ The repository CLI has these commands. Add `--json` for one machine-readable res
 - `prune <package> --out-dir <dir>`: write one workspace package and its runtime dependencies to a new or empty out-dir (run by `bun run prune`).
 - `stop-gate`: the Claude Code Stop hook (`scripts/stop-gate.sh`, registered in `.claude/settings.json`). It runs `turbo run build test --affected`, exits 2 through the hook while tasks fail, and steps aside after three blocked stops in a row.
 - `agents check` and `agents sync`: check or rewrite the generated package-facts block in each workspace package `AGENTS.md` (run by `bun run agents:check` and `bun run agents:sync`, and by the pre-commit hook in `.githooks/`, which runs `agents sync --stage` when a commit stages a `package.json` or `turbo.json`; `--stage` stages exactly the files it rewrote). Sync never creates a file and refuses a broken block.
-- `pending`: list changes from `prune`, `stop-gate` or `agents sync` that started and never finished. State lives in `$SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills/skills-cli`.
+- `blocks check` and `blocks sync`: check or rewrite each copy of shared skill text, a Marked block between `<!-- BEGIN:skills-blocks-<block> -->` and `<!-- END:skills-blocks-<block> -->`, from its source `skills/marked-blocks/<block>.md`; `skills/marked-blocks/copies.json` lists the files that carry each block (run by `bun run blocks:check`, which `bun run check` runs, and `bun run blocks:sync`). Sync never creates a file and refuses a missing or doubled marker.
+- `pending`: list changes from `prune`, `stop-gate`, `agents sync` or `blocks sync` that started and never finished. State lives in `$SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills/skills-cli`.
 - `recorded-size check --base <revision>`: exit 3 when a function, file or eslint suppression count recorded in `recorded-hits/fallow-health.json` or `recorded-hits/eslint-suppressions.json` grows from base to head (default `HEAD`) without a new `approved` reason (run by `bun run check:recorded-health-sizes` and CI). Fallow measures both revisions under the base revision's settings. `--root <path>` and `--fallow <path>` check another checkout.
 
 ### Add a skill with a portable kernel CLI

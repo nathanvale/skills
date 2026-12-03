@@ -12,6 +12,7 @@
     "./skills/engineering/weekly-hardening",
     "./skills/engineering/xdg",
     "./skills/experimental/delivery-slice",
+    "./skills/experimental/node-design",
     "./skills/experimental/test-runner",
     "./skills/experimental/typescript-design",
     "./skills/productivity/cv-tailor",
