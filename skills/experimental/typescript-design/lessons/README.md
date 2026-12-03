@@ -17,3 +17,4 @@ them for their own work.
 | Injecting volatile dependencies | [0010](0010-injecting-volatile-dependencies.html) | Seemann and van Deursen, *Dependency Injection*, chapters 1 and 5 |
 | Invariants in types, not comments | [0011](0011-invariants-in-types-not-comments.html) | Clausen, *Five Lines of Code*, 7.3 |
 | Compiler and lint gates | [0012](0012-compiler-and-lint-gates.html) | typescript-eslint rules; Ford et al., *The Hard Parts*, fitness functions |
+| Annotation, then `satisfies`, then `as` | [0013](0013-annotation-satisfies-assertion.html) | Pocock, *Total TypeScript*, Annotations and Assertions; TypeScript 4.9 release notes |

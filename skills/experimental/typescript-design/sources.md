@@ -7,12 +7,20 @@ Name them in a finding instead of restating their content.
   [narrowing and discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html),
   [creating types from types](https://www.typescriptlang.org/docs/handbook/2/types-from-types.html),
   [TSConfig reference](https://www.typescriptlang.org/tsconfig/),
-  [TypeScript 4.9 release notes (`satisfies`)](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html).
+  [TypeScript 4.9 release notes (`satisfies`)](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html),
+  [TypeScript 5.8 release notes (`erasableSyntaxOnly`)](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-8.html).
 - Alexis King: [Parse, don't validate](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/).
 - The typescript-eslint team: [no-explicit-any](https://typescript-eslint.io/rules/no-explicit-any/),
   [no-non-null-assertion](https://typescript-eslint.io/rules/no-non-null-assertion/),
   [consistent-type-assertions](https://typescript-eslint.io/rules/consistent-type-assertions/),
-  [switch-exhaustiveness-check](https://typescript-eslint.io/rules/switch-exhaustiveness-check/).
+  [switch-exhaustiveness-check](https://typescript-eslint.io/rules/switch-exhaustiveness-check/),
+  [ban-ts-comment](https://typescript-eslint.io/rules/ban-ts-comment/),
+  [no-floating-promises](https://typescript-eslint.io/rules/no-floating-promises/),
+  [no-misused-promises](https://typescript-eslint.io/rules/no-misused-promises/),
+  [no-unnecessary-type-parameters](https://typescript-eslint.io/rules/no-unnecessary-type-parameters/).
+- Matt Pocock: [*Total TypeScript*, the book's public repository](https://github.com/mattpocock/total-typescript-book)
+  (CC BY-NC-SA 4.0), cited by chapter title. Cite it; do not copy its text or
+  exercises.
 
 ## Books
 

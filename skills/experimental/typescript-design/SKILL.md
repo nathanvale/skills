@@ -49,6 +49,12 @@ those sources.
   `never` check, never optional fields or boolean flags that can contradict
   each other. A boolean parameter becomes a named option or a union.
 - **Literal unions over `enum`.** Use `as const` objects or string unions.
+- **Annotate, then `satisfies`, then `as`.** Annotate by default. Use
+  `as const satisfies T` when a value must be checked and stay literal; an
+  annotation on an `as const` value silently wins. `as` comes last.
+- **Derive within one concern; decouple across layers.** A journal record or
+  wire format is written out, never `Pick`ed from a domain type, so it changes
+  on its own schedule.
 - **Named exports and `import type`.** No default exports; no internal barrel
   files.
 - **Inject volatile dependencies.** The clock, randomness, environment and
@@ -65,11 +71,14 @@ repository lacks one of these, propose adding it instead of relying on review:
 
 - Compiler options: `strict`, `noUncheckedIndexedAccess`,
   `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `noImplicitOverride`,
-  `noUncheckedSideEffectImports`.
+  `noUncheckedSideEffectImports`, `noImplicitReturns`,
+  `noFallthroughCasesInSwitch`, and `erasableSyntaxOnly` (refuses `enum`,
+  `namespace` and parameter properties in one flag).
 - typescript-eslint rules: `no-explicit-any`, `no-non-null-assertion`,
   `consistent-type-assertions` (assertions forbidden outside brand
-  constructors), `switch-exhaustiveness-check`, and the type-checked
-  `no-unsafe-*` rules.
+  constructors), `switch-exhaustiveness-check`, `ban-ts-comment` (only a
+  described `@ts-expect-error`), `no-floating-promises`, `no-misused-promises`,
+  `no-unnecessary-type-parameters`, and the type-checked `no-unsafe-*` rules.
 
 Brands, parsed boundaries and result types cannot be fully gated. They stay
 here.
@@ -86,6 +95,10 @@ and smallest fix:
 - optional fields or booleans standing in for a state;
 - an `enum`, a default export, or an internal barrel;
 - a volatile dependency read directly inside logic;
+- an annotation on an `any`-returning call such as `JSON.parse`;
+- a type guard or assertion function that checks less than it claims;
+- an outward object built with no declared return type, or a parsed value
+  spread whole;
 - a type that needs a comment to be understood.
 
 ## Vocabulary
