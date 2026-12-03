@@ -95,22 +95,20 @@ Done when it confirms or refuses. On a refusal, fix the named field once if the 
 
 ## Decide
 
-- `decide.brand` **Brand** every unit of measure (`Milliseconds`, `Bytes`) and identifier (`OperationId`), so swapping two of them fails to compile (_Effective TypeScript_, Item 64); two fields of one unit stay apart by name. Give each brand one checking constructor, called once at the trust boundary; it returns a result union and is the one place `as` creates the brand (hidden `as`: Item 45). Follow the repository's brand pattern if it has one; otherwise:
+- `decide.brand` **Brand** every unit of measure (`Milliseconds`, `Bytes`) and identifier (`OperationId`), so swapping two of them fails to compile (_Effective TypeScript_, Item 64); two fields of one unit stay apart by name. A brand comes only from a verifying type guard, called once at the trust boundary; never from `as`. Follow the repository's brand pattern if it has one; otherwise:
 
   ```ts
   type Milliseconds = number & { readonly __brand: "Milliseconds" };
-  type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
-  function milliseconds(value: number): Parsed<Milliseconds> {
-    if (!Number.isInteger(value) || value < 0) return { ok: false, reason: "Invalid milliseconds." };
-    return { ok: true, value: value as Milliseconds };
+  function isMilliseconds(value: number): value is Milliseconds {
+    return Number.isInteger(value) && value >= 0;
   }
   ```
 
-- `decide.parse` **Parse** at the trust boundary, where arguments, environment, files and network enter: they arrive as `unknown` and become a readonly domain type in one place. Past it, trust the type. Copy named fields out of a parsed value.
+- `decide.parse` **Parse** at the trust boundary, where arguments, environment, files and network enter: they arrive as `unknown` and become a readonly domain type in one place, through the repository's schema library if it has one, inferring the type. Past it, trust the type. Copy named fields out of a parsed value.
 - `decide.return-failures` **Return** expected failures; throw only bugs. An expected failure is one a caller can act on: a refusal or a bad input is returned as a value in a result union.
-- `decide.tag` **Tag** every state: a discriminated union, each member carrying only its own fields; every `switch` on the tag ends in `default: { const unhandled: never = value; }`, so a new member fails to compile. Only the tag carries state; an optional or `| undefined` field, a sentinel or a boolean hides one. A boolean parameter becomes a named option or a union, and a fixed set of strings a literal union or an `as const` object in place of an `enum`.
+- `decide.tag` **Tag** every state: a discriminated union, each member carrying only its own fields; every `switch` on the tag ends in `default: { const unhandled: never = value; }`, so a new member fails to compile. Only the tag carries state, never an optional field, sentinel or boolean. Build shapes so an illegal value cannot exist (`[T, ...T[]]` for non-empty, `start` plus `duration` for a range), but keep `T[]` until the loose type forces a `!`, a cast or a "never happens" throw. Pass an options object, not positional arguments, off hot paths; a boolean parameter becomes a named option, and a fixed string set a literal union or `as const` object, never an `enum`.
 - `decide.declare-returns` **Declare** return types at module and trust boundaries, including internal helpers whose results cross them: excess-property checks fire only against a declared target. Annotate by default; write `as const satisfies T` for a value that must be checked and stay literal, since an annotation widens it; `as` comes last.
-- `decide.inject` **Inject** volatile dependencies: input and output (files, network, processes), the clock, randomness and the environment come in as parameters from one wiring point, typed by a narrow alias or `Pick` of what is used.
+- `decide.inject` **Inject** volatile dependencies: input and output (files, network, processes), the clock, randomness and the environment come in as parameters from one wiring point, typed by a narrow `Pick` of what is used.
 - `decide.plain-types` **Plain** types a reader follows at a glance: a conditional or mapped type only where it removes real duplication across a public interface. Derive within one concern; spell a storage or wire format out in full, so it changes alone. Use named exports and `import type`, imported from the defining module.
 
 ## Done
