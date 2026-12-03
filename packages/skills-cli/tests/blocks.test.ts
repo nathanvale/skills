@@ -382,6 +382,7 @@ test("each skill that carries shared text, copied alone out of the repository, h
       [...new Set(Object.values(copies).flat().map(skillFolderOf))].toSorted(),
     ).toEqual([
       "skills/engineering/test-design",
+      "skills/experimental/bun-design",
       "skills/experimental/node-design",
       "skills/experimental/typescript-design",
     ]);

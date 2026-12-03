@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bun Shell ($) boundaries, escaping and globals</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Bun design, lesson 2 · Source: <a href="https://bun.com/docs/runtime/shell">Bun Shell docs</a> ("Security in the Bun shell", "Argument injection", "Error handling", "Builtin Commands") and Bun 1.4.4 runs</p>
+  <h1>Bun Shell (<code>$</code>) boundaries, escaping and globals</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you know when to keep Bun Shell <code>$</code> for small scripts, when to switch to <code>Bun.spawn</code>, and how to avoid argument injection and global shell mutation.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Keep Bun Shell <code>$</code> for short trusted scripts with fixed templates, because it has no <code>kill</code>, <code>signal</code>, <code>timeout</code>, <code>detached</code> or output byte cap. Guard option-like interpolated values with <code>--</code>, ban <code>{ raw }</code> on non-literals, expand globs in JS with <code>Bun.Glob</code>, and chain <code>.nothrow()</code>, <code>.env()</code> and <code>.cwd()</code> per command rather than mutating global <code>$</code> defaults.</p>
+
+<h2>Why it matters</h2>
+<p>On Bun 1.4.4, a running <code>$`sleep 5`</code> cannot be stopped from JavaScript, and <code>$</code> buffered 50 MB of stdout without any limit. Racing <code>$</code> against a timeout abandons the running command. Even where <code>$</code> fits, automatic escaping only protects argv boundaries: spawning <code>sh -c</code> inside <code>$</code> or passing a user string starting with <code>-</code> (such as <code>--upload-pack=...</code>) still injects shell or flag behaviour.</p>
+<p><code>$</code> also differs from <code>/bin/sh</code>: interpolated strings never glob-expand (arrays expand into separate arguments), backticks do not run command substitution (use <code>$(...)</code>), pipelines return the last command's exit code with no pipefail, a missing command exits 1 rather than 127, and builtins like <code>rm</code> and <code>ls</code> implement only a subset of GNU/BSD flags. Calling <code>$.nothrow()</code> or <code>$.cwd()</code> mutates global process state for every later command.</p>
+
+<h2>Before and after</h2>
+<p>Before: mutates global <code>$</code>, allows flag injection on <code>branch</code>, expects an interpolated glob to expand, and races <code>$</code> against a timeout.</p>
+<pre><code>import { $ } from "bun";
+
+$.nothrow();
+$.cwd("/tmp/repo");
+
+async function inspectBranch(branch: string, pattern: string): Promise&lt;string&gt; {
+  await $`rm ${pattern}`;
+  return await $`git ls-remote origin ${branch}`.text();
+}</code></pre>
+
+<p>After: keeps per-command options, expands globs with <code>Bun.Glob</code>, places untrusted values after <code>--</code>, and uses <code>Bun.spawn</code> whenever a timeout or cap is needed.</p>
+<pre><code>import { $ } from "bun";
+
+async function cleanLogs(dir: string): Promise&lt;void&gt; {
+  const matches = [...new Bun.Glob("*.log").scanSync({ cwd: dir })];
+  if (matches.length === 0) return;
+  await $`rm -- ${matches}`.cwd(dir).env({ ...process.env }).quiet();
+}
+
+async function listRemoteRef(dir: string, branch: string, signal: AbortSignal): Promise&lt;string&gt; {
+  const proc = Bun.spawn(["git", "ls-remote", "origin", "--", branch], {
+    cwd: dir,
+    env: { ...process.env },
+    stdout: "pipe",
+    stderr: "pipe",
+    signal,
+  });
+  const text = await new Response(proc.stdout).text();
+  await proc.exited;
+  if (proc.exitCode !== 0) {
+    throw new Error(`git ls-remote failed with exit ${String(proc.exitCode)}`);
+  }
+  return text;
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Does <code>$`git ls-remote origin ${branch}`</code> prevent option injection if <code>branch</code> is <code>"--help"</code>?</summary>
+  <p>No. Bun Shell passes <code>--help</code> as one literal argv token without spawning a shell, and <code>git</code> still parses that token as a flag. Put user values after <code>--</code>, use <code>--flag=value</code>, or validate the input first.</p>
+</details>
+<details>
+  <summary>Why is <code>$.nothrow()</code> unsafe inside a library helper?</summary>
+  <p><code>$.nothrow()</code> flips error throwing off globally for every later <code>$</code> call in the same process. Always chain <code>.nothrow()</code> on the individual command.</p>
+</details>
+<details>
+  <summary>What happens when you run <code>$`rm ${"*.log"}`</code>?</summary>
+  <p>Interpolated strings are not glob-expanded, so <code>rm</code> receives the literal filename <code>*.log</code>. Expand paths with <code>Bun.Glob</code> and pass the resulting array, or put a trusted literal glob directly in the template text.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://bun.com/docs/runtime/shell">Bun Shell documentation</a> ("Error handling", "Reading output", "Changing the environment variables", "Changing the working directory", "Builtin Commands", "Security in the Bun shell", "Argument injection", "<code>.sh</code> file loader"); <a href="https://bun.com/docs/runtime/glob">Bun Glob documentation</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

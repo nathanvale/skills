@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bun:test: fake timers, leaked handles and mocks</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Bun design, lesson 7 · Source: <a href="https://bun.com/docs/test/dates-times">Dates and times</a>, <a href="https://bun.com/docs/test/runtime-behavior">Test runtime behavior</a>, <a href="https://bun.com/docs/test/mocks">Mocks</a>, <a href="https://bun.com/docs/test/parallel">Parallel</a>, and Bun 1.5 #44833</p>
+  <h1><code>bun:test</code>: fake timers, leaked handles and mocks</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson your <code>bun:test</code> suites stay deterministic across files, never hang silently on unref'd handles, and survive the Bun 1.5 test-runner changes intact.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Inject clocks and seams instead of leaning on <code>useFakeTimers()</code> (which only fakes <code>globalThis</code> timers, never <code>node:timers</code>, <code>net</code>, <code>http</code> or <code>child_process</code>) or <code>mock.module()</code> (which is not hoisted and is not undone by <code>mock.restore()</code>). Release every handle in <code>afterEach</code> with finite timeouts, never patch built-in module exports (<code>--isolate</code> does not restore them), and always <code>await</code> <code>.resolves</code>, <code>.rejects</code> and async <code>toThrow()</code>.</p>
+
+<h2>Why it matters</h2>
+<p><code>bun:test</code> has four sharp edges that trip tests ported from Jest or Vitest. First, <code>useFakeTimers()</code> replaces <code>globalThis</code> timers and drives <code>Date</code>, <code>performance.now()</code> and <code>process.hrtime()</code>, while leaving <code>node:timers/promises</code> and built-in module timers real (made explicit in Bun 1.5 #44833). Second, <code>bun test</code> only fails an unsettled top-level <code>await</code> once the event loop is empty, and any open timer, socket, subprocess or worker (even after <code>.unref()</code>) counts as still capable of settling it, turning a fast failure into a hang.</p>
+<p>Third, <code>mock.module()</code> runs in place (not hoisted above imports), so mocking after a first import leaves the original module's side effects executed, <code>mock.restore()</code> does not undo it, and patching built-in exports such as <code>fs.readFileSync = ...</code> leaks even under <code>--isolate</code>. Fourth, in Bun 1.5 (#44833), unawaited <code>.resolves</code>, <code>.rejects</code> and async <code>toThrow()</code> matchers stop blocking and <code>done</code> callbacks in <code>"vitest"</code> imports are removed.</p>
+
+<h2>Before and after</h2>
+<p>Before: expects <code>useFakeTimers()</code> to control <code>node:timers/promises</code>, patches <code>fs.readFileSync</code> directly, and forgets <code>await</code> on <code>.rejects</code>.</p>
+<pre><code>import { expect, jest, test } from "bun:test";
+import fs from "node:fs";
+import { retryRead } from "../src/reader.ts";
+
+test("retries after backoff", () =&gt; {
+  jest.useFakeTimers();
+  fs.readFileSync = () =&gt; {
+    throw new Error("ENOENT");
+  };
+  expect(retryRead("/tmp/missing")).rejects.toThrow("ENOENT");
+  jest.advanceTimersByTime(5_000);
+});</code></pre>
+
+<p>After: injects both the file reader and sleep function at the seam, and awaits the async matcher cleanly.</p>
+<pre><code>import { expect, test } from "bun:test";
+import { retryRead } from "../src/reader.ts";
+
+test("retries after backoff and surfaces the final error", async () =&gt; {
+  const waits: number[] = [];
+  const reader = () =&gt; {
+    throw new Error("ENOENT");
+  };
+  const sleep = async (ms: number): Promise&lt;void&gt; =&gt; {
+    waits.push(ms);
+  };
+
+  await expect(retryRead("/tmp/missing", { reader, sleep })).rejects.toThrow("ENOENT");
+  expect(waits).toEqual([100, 200]);
+});</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why does <code>useFakeTimers()</code> fail to freeze a helper built on <code>node:timers/promises</code>?</summary>
+  <p>Bun's fake timers only replace timer functions on <code>globalThis</code>; timers imported from <code>node:timers</code>/<code>node:timers/promises</code> and inside <code>net</code>, <code>http</code> and <code>child_process</code> stay real. Inject a clock or sleep seam instead.</p>
+</details>
+<details>
+  <summary>Does calling <code>.unref()</code> on a leaked timer let <code>bun test</code> fail fast on a hung top-level await?</summary>
+  <p>No. In <code>bun test</code>, even an unref'd timer, socket, subprocess or worker counts as something that could settle the pending promise. Release handles in <code>afterEach</code> and keep finite timeouts.</p>
+</details>
+<details>
+  <summary>Why must you avoid patching <code>fs.readFileSync</code> even when running <code>bun test --isolate</code>?</summary>
+  <p>Neither <code>--isolate</code> nor <code>--isolate=modules</code> restores mutations made to built-in module exports, so later tests in the run see the patched function.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://bun.com/docs/test/dates-times#fake-timers">Dates and times: Fake timers</a>; <a href="https://bun.com/docs/test/runtime-behavior#unsettled-top-level-await">Test runtime behavior: Unsettled Top-Level Await and Test Timeouts</a>; <a href="https://bun.com/docs/test/mocks#import-timing-effects">Mocks: Import Timing Effects</a>; <a href="https://bun.com/docs/test/parallel">Parallel and isolated test runs</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

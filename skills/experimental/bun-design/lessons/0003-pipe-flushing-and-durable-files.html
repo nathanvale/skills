@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipe flushing before exit, Bun.write durability and Web streams</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Bun design, lesson 3 · Source: <a href="https://bun.com/docs/runtime/file-io">Bun File I/O docs</a>, <a href="https://bun.com/docs/runtime/streams">Streams docs</a>, <a href="https://bun.com/docs/runtime/nodejs-compat">Node.js compatibility</a>, and Bun 1.4.4 runs</p>
+  <h1>Pipe flushing before exit, <code>Bun.write</code> durability and Web streams</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson your Bun CLIs deliver full piped stdout, persist durable state journals safely, and compose Bun Web streams without subtle type or cancellation mismatches.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Never follow a large <code>process.stdout.write()</code> with <code>process.exit()</code> on a pipe: set <code>process.exitCode</code>, await <code>Bun.write(Bun.stdout, data)</code>, or exit from the write callback, and always await <code>Bun.write()</code> before exiting. Use <code>node:fs</code> (<code>open</code>, <code>write</code>, <code>fsync</code>, <code>rename</code>) for durable atomic journals, compose Bun streams with web <code>pipeTo</code>/<code>pipeThrough</code> rather than Node stream predicates, and pass an <code>AbortSignal</code> into awaits inside async generator streams.</p>
+
+<h2>Why it matters</h2>
+<p>On Bun 1.4.4, <code>process.stdout.write(2 MB); process.exit(0)</code> into a pipe silently truncated 2,000,005 bytes down to 131,072 bytes (three out of three runs) and to 65,536 bytes behind a slow reader, even though small outputs and regular files looked fine. Unawaited <code>Bun.write()</code> calls can likewise be lost on <code>process.exit()</code> (and write to a closed pipe reports <code>EPIPE</code> on Linux in Bun 1.5).</p>
+<p>Separately, the Bun File I/O docs describe <code>Bun.write()</code> and <code>FileSink</code> in terms of fast syscalls, making no claim about <code>fsync</code> or atomic replacement; an open <code>FileSink</code> also keeps the event loop alive until <code>end()</code>. Finally, <code>node:stream</code> predicates such as <code>isErrored</code> and <code>isReadable</code> only understand Node streams (not Web streams from <code>Bun.file().stream()</code> or <code>Bun.spawn</code>), and Bun only invokes an async generator's <code>return()</code> at a <code>yield</code>, leaving a generator parked in an un-signalled <code>await</code> stuck.</p>
+
+<h2>Before and after</h2>
+<p>Before: cuts off piped stdout on exit and relies on <code>Bun.write</code> for an atomic durable journal.</p>
+<pre><code>function emitReport(json: string): void {
+  process.stdout.write(json);
+  process.exit(0);
+}
+
+async function saveJournal(path: string, record: string): Promise&lt;void&gt; {
+  await Bun.write(path, record);
+}</code></pre>
+
+<p>After: awaits <code>Bun.write(Bun.stdout, ...)</code> (or sets <code>process.exitCode</code>) and uses <code>node:fs/promises</code> open, write, <code>sync</code>, close and rename for atomic durable state.</p>
+<pre><code>import { open, rename } from "node:fs/promises";
+
+async function emitReport(json: string): Promise&lt;void&gt; {
+  await Bun.write(Bun.stdout, json);
+  process.exitCode = 0;
+}
+
+async function saveJournalAtomically(path: string, record: string): Promise&lt;void&gt; {
+  const tempPath = `${path}.tmp-${process.pid}`;
+  const handle = await open(tempPath, "w", 0o600);
+  try {
+    await handle.writeFile(record, "utf8");
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  await rename(tempPath, path);
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why do unit tests writing small strings to stdout miss the <code>process.exit()</code> truncation bug?</summary>
+  <p>Small writes fit inside the OS pipe buffer in a single write syscall, whereas a 2 MB write behind a slow pipe reader stays queued in user space and is dropped when <code>process.exit()</code> terminates the process immediately.</p>
+</details>
+<details>
+  <summary>Why use <code>node:fs</code> instead of <code>Bun.write()</code> for a crash-safe state journal?</summary>
+  <p>Bun's File I/O documentation does not claim <code>fsync</code> or atomic temp-file replacement for <code>Bun.write()</code>. Writing a temporary file, calling <code>sync()</code>, closing in <code>finally</code>, and calling <code>rename()</code> makes durability explicit.</p>
+</details>
+<details>
+  <summary>Why must an async generator stream on Bun pass an <code>AbortSignal</code> into its awaits?</summary>
+  <p>When a consumer disconnects or cancels, Bun calls the generator's <code>return()</code> at the next <code>yield</code>, never <code>throw()</code>. If the generator is suspended inside an un-signalled <code>await</code>, cleanup waits until that await settles.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://bun.com/docs/runtime/file-io">Bun File I/O documentation</a> ("Writing files (`Bun.write()`)", "Incremental writing with `FileSink`"); <a href="https://bun.com/docs/runtime/streams">Bun Streams documentation</a> ("Async generator streams"); <a href="https://bun.com/docs/runtime/nodejs-compat#node-stream">Node.js compatibility: <code>node:stream</code> and <code>node:fs</code></a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

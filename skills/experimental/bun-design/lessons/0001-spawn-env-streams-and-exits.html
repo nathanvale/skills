@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bun.spawn env, streams, timeouts and exit signals</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Bun design, lesson 1 · Source: <a href="https://bun.com/docs/runtime/child-process">Bun Spawn docs</a> ("Spawn a process", "Output streams", "Exit handling", "Using timeout and killSignal", "Input stream") and Bun 1.4.4 runs</p>
+  <h1><code>Bun.spawn</code> env, streams, timeouts and exit signals</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can launch child processes on Bun without losing runtime env updates, leaking memory into unread pipes, misreading signal exits, or leaving grandchildren alive.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Always pass an explicit <code>env</code> object, explicit <code>stderr</code> handling, and your own byte-capped reader to <code>Bun.spawn</code>, and pace <code>proc.stdin</code> with <code>await proc.stdin.flush()</code> and <code>await proc.stdin.end()</code>. Classify exits by checking <code>proc.signalCode</code> before <code>proc.exitCode</code>, check <code>exitedDueToTimeout</code> on <code>Bun.spawnSync</code>, and manage process-group termination yourself because <code>timeout</code> sends one signal to one pid.</p>
+
+<h2>Why it matters</h2>
+<p>Empirical runs on Bun 1.4.4 uncovered four defaults that surprise developers coming from Node. First, omitting <code>env</code> passes the startup snapshot rather than later mutations to <code>process.env</code>. Second, Bun eagerly drains unread <code>stdout: "pipe"</code> streams into memory, so a chatty child does not deadlock while your heap grows unboundedly, and <code>stderr</code> defaults to <code>"inherit"</code> (leaving <code>proc.stderr</code> <code>undefined</code>).</p>
+<p>Third, <code>await proc.exited</code> resolves to <code>128 + signal</code> (such as 143 for <code>SIGTERM</code>), which collides with a child that calls <code>exit(143)</code>; only <code>proc.signalCode</code> separates them, and <code>onExit</code> runs after <code>exited</code> resolves. Fourth, <code>timeout</code> signals only the direct child pid once: grandchildren survive and a child that traps <code>SIGTERM</code> keeps running. Passing <code>detached: true</code> and calling <code>process.kill(-pid, sig)</code> works on Bun 1.4.4 but is undocumented on the Bun Spawn page, so keep a test asserting <code>pgid === pid</code> or use <code>node:child_process.spawn</code>.</p>
+
+<h2>Before and after</h2>
+<p>Before: relies on default env, leaves <code>stderr</code> inherited, trusts <code>exited</code> directly, and ignores <code>stdin.flush()</code>.</p>
+<pre><code>process.env.TOOL_MODE = "strict";
+
+async function runTool(payload: readonly string[]): Promise&lt;number&gt; {
+  const proc = Bun.spawn(["my-tool"], {
+    stdin: "pipe",
+    stdout: "pipe",
+    timeout: 5_000,
+  });
+  for (const line of payload) {
+    proc.stdin.write(`${line}\n`);
+  }
+  proc.stdin.end();
+  return await proc.exited;
+}</code></pre>
+
+<p>After: passes live <code>env</code>, pipes <code>stderr</code>, paces <code>stdin</code>, caps output bytes, and branches on <code>signalCode</code> first.</p>
+<pre><code>type RunOutcome =
+  | { readonly kind: "signalled"; readonly signal: string; readonly stdout: string; readonly truncated: boolean }
+  | { readonly kind: "exited"; readonly exitCode: number; readonly stdout: string; readonly truncated: boolean };
+
+async function readCapped(
+  stream: ReadableStream&lt;Uint8Array&gt;,
+  limitBytes: number,
+  onOverflow: () =&gt; void,
+): Promise&lt;{ readonly text: string; readonly truncated: boolean }&gt; {
+  const decoder = new TextDecoder();
+  let kept = "";
+  let total = 0;
+  let truncated = false;
+  for await (const chunk of stream) {
+    if (total + chunk.byteLength &gt; limitBytes) {
+      truncated = true;
+      onOverflow();
+      break;
+    }
+    total += chunk.byteLength;
+    kept += decoder.decode(chunk, { stream: true });
+  }
+  kept += decoder.decode();
+  return { text: kept, truncated };
+}
+
+async function runTool(payload: readonly string[], limitBytes: number): Promise&lt;RunOutcome&gt; {
+  const proc = Bun.spawn(["my-tool"], {
+    env: { ...process.env, TOOL_MODE: "strict" },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const stdoutPromise = readCapped(proc.stdout, limitBytes, () =&gt; proc.kill("SIGTERM"));
+  const stderrPromise = readCapped(proc.stderr, limitBytes, () =&gt; proc.kill("SIGTERM"));
+  for (const line of payload) {
+    await proc.stdin.write(`${line}\n`);
+    await proc.stdin.flush();
+  }
+  await proc.stdin.end();
+  await proc.exited;
+  const [{ text, truncated }] = await Promise.all([stdoutPromise, stderrPromise]);
+  if (proc.signalCode !== null) {
+    return { kind: "signalled", signal: proc.signalCode, stdout: text, truncated };
+  }
+  return { kind: "exited", exitCode: proc.exitCode ?? 1, stdout: text, truncated };
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why pass <code>env: { ...process.env }</code> explicitly to <code>Bun.spawn</code>?</summary>
+  <p>On Bun 1.4.4, omitting <code>env</code> passes the startup environment snapshot instead of variables assigned to <code>process.env</code> after startup.</p>
+</details>
+<details>
+  <summary>Why branch on <code>proc.signalCode</code> instead of inspecting the number from <code>await proc.exited</code>?</summary>
+  <p><code>exited</code> returns <code>128 + signal</code> on a signal kill, which cannot be distinguished from a child exiting with status 143. When signalled, <code>proc.exitCode</code> is <code>null</code> and <code>proc.signalCode</code> carries the signal name.</p>
+</details>
+<details>
+  <summary>What happens on <code>Bun.spawnSync</code> when a timeout fires?</summary>
+  <p><code>exitCode</code> is <code>null</code>, <code>signalCode</code> is the kill signal, and <code>exitedDueToTimeout</code> is <code>true</code>. Check <code>exitedDueToTimeout</code> directly.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://bun.com/docs/runtime/child-process">Bun Spawn documentation</a> ("Spawn a process (`Bun.spawn()`)", "Input stream", "Output streams", "Exit handling", "Using timeout and killSignal", "Using maxBuffer", "Blocking API (`Bun.spawnSync()`)", "Inter-process communication (IPC)"); <a href="https://bun.com/docs/runtime/nodejs-compat#node-child-process">Node.js compatibility: <code>node:child_process</code></a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

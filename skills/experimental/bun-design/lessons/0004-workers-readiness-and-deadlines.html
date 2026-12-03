@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web Workers: early messages, deadlines and limits</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Bun design, lesson 4 · Source: <a href="https://bun.com/docs/runtime/workers">Bun Workers docs</a> ("open", "Terminating a worker", "close", "Memory usage with smol", "Performance optimizations"), <a href="https://bun.com/docs/runtime/nodejs-compat">Node.js compatibility</a>, and Bun 1.4.4 runs</p>
+  <h1>Web Workers: early messages, deadlines and limits</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can isolate risky CPU work in a Bun Web Worker without dropping startup messages, leaking terminated workers, or counting on unsupported Node worker options.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Install <code>self.onmessage</code> before any top-level <code>await</code> (including static imports) and wait for an explicit <code>"ready"</code> message before posting work. To enforce a hard CPU deadline, run the work in a fresh <code>Worker</code> with a main-thread timer that calls <code>worker.terminate()</code>, settle on <code>"close"</code>, keep a pinned-Bun regression test because Bun marks worker termination experimental, and bound memory by input size rather than ignored <code>resourceLimits</code>.</p>
+
+<h2>Why it matters</h2>
+<p>On Bun 1.4.4, messages sent to a Web <code>Worker</code> before <code>self.onmessage</code> is installed (for example while a top-level <code>await</code> is running) are silently dropped; unlike Bun-only <code>"open"</code>, an explicit <code>"ready"</code> message works across runtimes. Bun 1.4.4 did interrupt a catastrophic regex (<code>/^(a+)+$/</code> on 40 <code>a</code>s plus <code>!</code>) via <code>worker.terminate()</code> while keeping the main loop responsive, firing <code>"close"</code> about 65 ms later.</p>
+<p>Three Bun worker limits also trip Node ports: <code>node:worker_threads</code> ignores <code>resourceLimits</code> (<code>smol: true</code> is Bun's only worker memory option), <code>AsyncLocalStorage</code> does not propagate across <code>Worker</code>, <code>MessagePort</code> or <code>BroadcastChannel</code> events, and only pure strings or flat primitive objects take Bun's fast <code>postMessage</code> path.</p>
+
+<h2>Before and after</h2>
+<p>Before: posts work immediately before a top-level await finishes and never arms a termination deadline.</p>
+<pre><code>const worker = new Worker(new URL("./match-worker.ts", import.meta.url));
+worker.postMessage({ pattern: "^(a+)+$", text: "aaaaaaaaaaaaaaaaaaaa!" });</code></pre>
+
+<p>After: waits for <code>"ready"</code>, passes request context explicitly in a flat message, terminates on timeout, and settles on <code>"close"</code>.</p>
+<pre><code>type MatchResult =
+  | { readonly kind: "matched"; readonly matched: boolean }
+  | { readonly kind: "timeout" };
+
+async function matchWithDeadline(
+  workerUrl: URL,
+  pattern: string,
+  text: string,
+  requestId: string,
+  timeoutMs: number,
+): Promise&lt;MatchResult&gt; {
+  const worker = new Worker(workerUrl, { smol: true });
+  return await new Promise&lt;MatchResult&gt;((resolve, reject) =&gt; {
+    let settled = false;
+    let timedOut = false;
+    const timer = setTimeout(() =&gt; {
+      timedOut = true;
+      worker.terminate();
+    }, timeoutMs);
+
+    const finish = (outcome: MatchResult): void =&gt; {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(outcome);
+    };
+
+    worker.addEventListener("message", (event: MessageEvent&lt;unknown&gt;) =&gt; {
+      if (event.data === "ready") {
+        worker.postMessage({ requestId, pattern, text });
+        return;
+      }
+      if (typeof event.data === "boolean") {
+        worker.terminate();
+        finish({ kind: "matched", matched: event.data });
+      }
+    });
+
+    worker.addEventListener("close", () =&gt; {
+      if (timedOut) finish({ kind: "timeout" });
+    });
+
+    worker.addEventListener("error", (err) =&gt; {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new Error(err.message));
+    });
+  });
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why can a message sent right after <code>new Worker(...)</code> disappear on Bun?</summary>
+  <p>If the worker script or any module it statically imports runs a top-level <code>await</code> before assigning <code>self.onmessage</code>, messages dispatched during that await are dropped on Bun 1.4.4. Assign <code>self.onmessage</code> synchronously first and wait for a <code>"ready"</code> handshake.</p>
+</details>
+<details>
+  <summary>Why keep a pinned-Bun regression test for <code>worker.terminate()</code>?</summary>
+  <p>Bun's Workers documentation warns that the Worker API, and especially termination, is experimental. A pinned-Bun test proves catastrophic-regex interruption still works after every Bun upgrade.</p>
+</details>
+<details>
+  <summary>How should request-scoped metadata reach a Bun Worker?</summary>
+  <p>Pass it explicitly in the <code>postMessage</code> payload (ideally as flat strings or primitives), because Bun does not propagate <code>AsyncLocalStorage</code> into Worker events.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://bun.com/docs/runtime/workers">Bun Workers documentation</a> (<code>"open"</code>, "Terminating a worker", <code>"close"</code>, "Managing lifetime", "Memory usage with <code>smol</code>", "Performance optimizations"); <a href="https://bun.com/docs/runtime/nodejs-compat#node-worker-threads">Node.js compatibility: <code>node:worker_threads</code> and <code>node:async_hooks</code></a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

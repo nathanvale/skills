@@ -1,0 +1,7 @@
+# Gates
+
+A gate holds a decision better than review does. Propose each one below that the repository lacks.
+
+- Lint: `@typescript-eslint/no-floating-promises` (catches unawaited `Bun.write`, `proc.stdin.flush()`, `proc.stdin.end()`, and async `.resolves`/`.rejects` matchers), `no-restricted-syntax` or custom rules banning `Bun.sleepSync`, `Bun.peek`, `{ raw: ... }` inside `$` templates, global `$.nothrow()`/`$.throws()`/`$.env()`/`$.cwd()` mutations, `mock.module` outside preload/isolated test files, `process.getActiveResourcesInfo()`, `perf_hooks.eventLoopUtilization()`, and `instanceof tty.WriteStream`.
+- Config and pinning: pin `devEngines.packageManager` to an exact Bun version and verify `Bun.version` in the repository doctor; set `env = false` in `bunfig.toml` (or pass `--no-env-file`) for CLIs that must ignore cwd `.env` files; pin `#!/usr/bin/env bun` on Bun entry scripts.
+- Tests (pinned-Bun probes): 2 MB piped stdout flush against a slow reader (C1), `Bun.spawn` explicit `env` after mutating `process.env` (C25), `Bun.spawn` process-group `detached: true` asserting `pgid === pid` and grandchild termination (C2, C4), `proc.signalCode` vs `proc.exited` (C3), slow-reader `proc.stdin.flush()` backpressure (C7), `Worker` `"ready"` handshake and catastrophic-regex `worker.terminate()` + `"close"` (C8, C9), self-rearming event-loop lag probe (C23), child-process self-exit handle-leak test (C24), and `bun build --compile` smoke check when shipping single-file executables.
