@@ -2,22 +2,22 @@
 
 Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md), in the same order. Name every line a finding or clean. Lines marked **Always** are the ones Steer checks on a one-function change, with each line the change touches.
 
-- **Always:** an `AXUIElement` or `AXObserver` used from more than one thread or actor;
-- **Always:** an `AXObserver` whose run loop source is not added to a running run loop;
-- an observer or notification set that is never removed on app termination;
 - window state obtained by polling instead of observing;
+- an observer or notification set that is never removed on app termination;
 - an Accessibility call made from `@MainActor` code;
+- **Always:** an `AXObserver` whose run loop source is not added to a running run loop;
+- **Always:** an `AXUIElement` or `AXObserver` used from more than one thread or actor;
 - **Always:** an Accessibility call with no messaging timeout in effect;
 - `kAXErrorCannotComplete` read as plain failure of an action;
 - an unbounded retry of a non-idempotent action;
 - `kAXErrorInvalidUIElement` not handled as a normal answer;
 - a press path with no Accessibility call budget or counting-wrapper test;
-- a window or app identified by title or display name instead of window number, pid and bundle identifier;
 - a private symbol (`_AX...`, `SLS...`) outside the one private-API target;
+- a window or app identified by title or display name instead of window number, pid and bundle identifier;
 - a feature that needs System Integrity Protection disabled, a scripting addition, or Dock injection;
 - hidden windows parked in a screen corner to fake workspaces instead of working with macOS windows and Spaces;
-- **Always:** a tap callback that allocates heavily, logs, awaits or touches the main actor;
 - a tap on the main run loop or an Accessibility worker thread;
+- **Always:** a tap callback that allocates heavily, logs, awaits or touches the main actor;
 - a tap kind that does not match the job (`.listenOnly` that rewrites, `.defaultTap` that only observes);
 - `tapDisabledByTimeout` or `tapDisabledByUserInput` unhandled;
 - a tap re-enabled with no permission check or no retry cap;
@@ -32,12 +32,13 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - a zip stapled directly or a notarisation log left unread;
 - `register()` called without reading `status`, or `requiresApproval` ignored or retried in a loop;
 - a hotkey registration whose error is dropped;
-- `MainActor.assumeIsolated` on a run loop not proven to be the main one;
+- `@MainActor` default isolation enabled on a domain-core target instead of UI targets only;
 - `@unchecked Sendable` or `nonisolated(unsafe)` with no written reason;
 - a global `var` of shared mutable state instead of `Mutex` or an actor;
+- **Always:** a `withCheckedContinuation` that can resume zero or two times;
+- `MainActor.assumeIsolated` on a run loop not proven to be the main one;
 - a raw `AXError` leaking out of the adapter;
 - a public API that throws a single concrete error type it may outgrow;
-- **Always:** a `withCheckedContinuation` that can resume zero or two times;
 - `import Testing` in an app or distributed target;
 - a test that moves real windows and is not serialised and gated behind the opt-in flag;
 - a parity case that fails for layout reasons with no `withKnownIssue`;

@@ -173,6 +173,7 @@ footer {
 <p>After: splits pure decision logic from the thin C callback, passes <code>self</code> through <code>Unmanaged</code>, checks trust with a retry cap on disabled events, and releases after <code>CFMachPortInvalidate</code>.</p>
 <pre><code>import ApplicationServices
 import CoreGraphics
+import Foundation
 
 enum TapDecision: Equatable, Sendable {
   case pass
@@ -189,9 +190,11 @@ struct KeyRewriteTable: Sendable {
   }
 }
 
-final class EventTapController {
+final class EventTapController: @unchecked Sendable {
+  // @unchecked Sendable: machPort, runLoop and reenableAttempts are touched only on the tap thread.
   private let table: KeyRewriteTable
   private var machPort: CFMachPort?
+  private var runLoop: CFRunLoop?
   private var reenableAttempts = 0
   private let maxReenableAttempts = 3
 
@@ -207,44 +210,55 @@ final class EventTapController {
     return true
   }
 
-  func startOnDedicatedRunLoop() -&gt; Bool {
-    let refcon = Unmanaged.passRetained(self).toOpaque()
-    let mask = CGEventMask(1 &lt;&lt; CGEventType.keyDown.rawValue)
-    guard let port = CGEvent.tapCreate(
-      tap: .cgSessionEventTap,
-      place: .headInsertEventTap,
-      options: .defaultTap,
-      eventsOfInterest: mask,
-      callback: { _, type, event, userInfo in
-        guard let userInfo else { return Unmanaged.passUnretained(event) }
-        let controller = Unmanaged&lt;EventTapController&gt;.fromOpaque(userInfo).takeUnretainedValue()
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-          _ = controller.handleDisabledEvent()
-          return Unmanaged.passUnretained(event)
-        }
-        let code = event.getIntegerValueField(.keyboardEventKeycode)
-        let ctrl = event.flags.contains(.maskControl)
-        switch controller.table.decide(keyCode: code, controlHeld: ctrl) {
-        case .pass: return Unmanaged.passUnretained(event)
-        case .drop: return nil
-        case .rewriteKeyCode(let next):
-          event.setIntegerValueField(.keyboardEventKeycode, value: next)
-          return Unmanaged.passUnretained(event)
-        }
-      },
-      userInfo: refcon
-    ) else {
-      Unmanaged&lt;EventTapController&gt;.fromOpaque(refcon).release()
-      return false
+  func startOnDedicatedRunLoop() {
+    let thread = Thread { [self] in
+      let refcon = Unmanaged.passRetained(self).toOpaque()
+      let mask = CGEventMask(1 &lt;&lt; CGEventType.keyDown.rawValue)
+      guard let port = CGEvent.tapCreate(
+        tap: .cgSessionEventTap,
+        place: .headInsertEventTap,
+        options: .defaultTap,
+        eventsOfInterest: mask,
+        callback: { _, type, event, userInfo in
+          guard let userInfo else { return Unmanaged.passUnretained(event) }
+          let controller = Unmanaged&lt;EventTapController&gt;.fromOpaque(userInfo).takeUnretainedValue()
+          if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            _ = controller.handleDisabledEvent()
+            return Unmanaged.passUnretained(event)
+          }
+          let code = event.getIntegerValueField(.keyboardEventKeycode)
+          let ctrl = event.flags.contains(.maskControl)
+          switch controller.table.decide(keyCode: code, controlHeld: ctrl) {
+          case .pass: return Unmanaged.passUnretained(event)
+          case .drop: return nil
+          case .rewriteKeyCode(let next):
+            event.setIntegerValueField(.keyboardEventKeycode, value: next)
+            return Unmanaged.passUnretained(event)
+          }
+        },
+        userInfo: refcon
+      ) else {
+        Unmanaged&lt;EventTapController&gt;.fromOpaque(refcon).release()
+        return
+      }
+      self.machPort = port
+      let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
+      let loop = CFRunLoopGetCurrent()
+      self.runLoop = loop
+      CFRunLoopAddSource(loop, source, .commonModes)
+      CGEvent.tapEnable(tap: port, enable: true)
+      CFRunLoopRun()
     }
-    self.machPort = port
-    return true
+    thread.name = "event-tap-runloop"
+    thread.start()
   }
 
   func stop() {
     guard let port = machPort else { return }
     machPort = nil
     CFMachPortInvalidate(port)
+    if let loop = runLoop { CFRunLoopStop(loop) }
+    runLoop = nil
     Unmanaged.passUnretained(self).release()
   }
 }</code></pre>
@@ -269,7 +283,7 @@ final class EventTapController {
 
 <footer>
   Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
-  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. Examples are illustrative Swift 6 excerpts (not compiled as a standalone binary).
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
 </footer>
 </main>
 </body>

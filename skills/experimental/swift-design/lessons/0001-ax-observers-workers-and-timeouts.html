@@ -150,7 +150,7 @@ footer {
 <p>Drive window state from one <code>AXObserver</code> per app paired with <code>NSWorkspace</code> notifications and <code>CGWindowListCopyWindowInfo</code>, never from polling or out-of-process <code>osascript</code> calls. Run each observer on its own thread running <code>CFRunLoopRun()</code> with <code>AXUIElementSetMessagingTimeout</code> in effect, and treat <code>kAXErrorCannotComplete</code> on an action as uncertain rather than a clean failure.</p>
 
 <h2>Why it matters</h2>
-<p>In HyperFlow's TypeScript timing harness (PR #25), 95 to 98 percent of a 0.9 to 3 second key press went to spawning <code>osascript</code> 3 to 6 times (about 28 ms empty, 150 to 240 ms per System Events query). Moving Accessibility in-process fixes latency, but naive in-process code hits three traps. First, <code>AXObserverCreate</code> delivers nothing unless its <code>CFRunLoopSource</code> is attached to a run loop that is actually running; a Swift actor's executor is not a run loop. Second, issuing Accessibility calls from <code>@MainActor</code> (or sharing the main run loop across apps, as yabai's <code>application_observe</code> does) lets one hung application stall your UI and other apps; AeroSpace's implementation isolates one <code>Thread</code> per app instead. Third, <code>AXUIElementPerformAction</code> documents that <code>kAXErrorCannotComplete</code> can mean the app was busy and may still have performed the action, so only idempotent actions such as raise are safe to repeat after re-reading state.</p>
+<p>In HyperFlow's TypeScript timing harness (PR #25), 95 to 98 percent of a 0.9 to 3 second key press went to spawning <code>osascript</code> 3 to 6 times (about 28 ms empty, 150 to 240 ms per System Events query). Moving Accessibility in-process fixes latency, but naive in-process code hits three traps. First, <code>AXObserverCreate</code> delivers nothing unless its <code>CFRunLoopSource</code> is attached to a run loop that is actually running; a Swift actor's executor is inferred not to service a <code>CFRunLoop</code> (prove it with a test before relying on any other assumption). Second, issuing Accessibility calls from <code>@MainActor</code> (or sharing the main run loop across apps, as yabai's <code>application_observe</code> does) lets one hung application stall your UI and other apps; AeroSpace's implementation isolates one <code>Thread</code> per app instead. Third, <code>AXUIElementPerformAction</code> documents that <code>kAXErrorCannotComplete</code> can mean the app was busy and may still have performed the action, so only idempotent actions such as raise are safe to repeat after re-reading state.</p>
 
 <h2>Before and after</h2>
 <p>Before: polls every app from <code>@MainActor</code> with no messaging timeout and treats <code>cannotComplete</code> as a hard failure.</p>
@@ -167,6 +167,7 @@ func raiseWindow(_ window: AXUIElement) throws {
 import Foundation
 
 final class AppAxWorker: @unchecked Sendable {
+  // @unchecked Sendable: all mutable state is touched only on this worker's run-loop thread.
   private let pid: pid_t
   private let appElement: AXUIElement
   private var observer: AXObserver?
@@ -178,13 +179,14 @@ final class AppAxWorker: @unchecked Sendable {
     AXUIElementSetMessagingTimeout(self.appElement, timeoutSeconds)
   }
 
-  func start(callback: @escaping AXObserverCallback, refcon: UnsafeMutableRawPointer?) {
+  func start(callback: AXObserverCallback) {
     let thread = Thread { [self] in
       var created: AXObserver?
       guard AXObserverCreate(self.pid, callback, &amp;created) == .success, let obs = created else {
         return
       }
       self.observer = obs
+      let refcon = Unmanaged.passUnretained(self).toOpaque()
       for name in [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification] {
         let status = AXObserverAddNotification(obs, self.appElement, name as CFString, refcon)
         if status == .notificationAlreadyRegistered { continue }
@@ -204,7 +206,7 @@ final class AppAxWorker: @unchecked Sendable {
 <p>Answer before you open each one.</p>
 <details>
   <summary>Why does an <code>AXObserver</code> created inside a Swift actor never receive notifications?</summary>
-  <p><code>AXObserverGetRunLoopSource</code> must be added to a running <code>CFRunLoop</code>. A Swift actor runs tasks on the cooperative thread pool, not a thread servicing <code>CFRunLoopRun()</code>.</p>
+  <p><code>AXObserverGetRunLoopSource</code> must be added to a running <code>CFRunLoop</code>. A Swift actor runs tasks on the cooperative thread pool rather than a dedicated <code>CFRunLoopRun()</code> thread (treat this as an inference and verify it with a test on your target toolchain).</p>
 </details>
 <details>
   <summary>Why give each observed app its own thread instead of calling AX from <code>@MainActor</code>?</summary>
@@ -220,7 +222,7 @@ final class AppAxWorker: @unchecked Sendable {
 
 <footer>
   Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
-  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. Examples are illustrative Swift 6 excerpts (not compiled as a standalone binary).
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
 </footer>
 </main>
 </body>

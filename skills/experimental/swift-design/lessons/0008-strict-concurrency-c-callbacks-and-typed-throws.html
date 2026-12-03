@@ -156,10 +156,12 @@ footer {
 <p>Before: uses a global mutable dictionary, leaks raw <code>AXError</code>, and applies <code>MainActor</code> isolation to the whole package.</p>
 <pre><code>var activeObservers: [pid_t: AXObserver] = [:]
 
-public func readFocusedWindow(app: AXUIElement) throws(AXError) -&gt; CFTypeRef {
+public struct RawAxError: Error { public let code: AXError }
+
+public func readFocusedWindow(app: AXUIElement) throws(RawAxError) -&gt; CFTypeRef {
   var value: CFTypeRef?
   let err = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &amp;value)
-  guard err == .success, let value else { throw err }
+  guard err == .success, let value else { throw RawAxError(code: err) }
   return value
 }</code></pre>
 
@@ -224,7 +226,7 @@ internal func readAttribute(_ element: AXUIElement, _ name: CFString) throws(Win
 
 <footer>
   Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
-  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. Examples are illustrative Swift 6 excerpts (not compiled as a standalone binary).
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
 </footer>
 </main>
 </body>

@@ -120,6 +120,23 @@ function skillCallsIn(markdown: string): string[] {
     .filter((item) => item !== "");
 }
 
+function skillHandoffsIn(
+  markdown: string,
+  selfName: string,
+  knownSkills: ReadonlySet<string>,
+): string[] {
+  const targets = new Set(skillCallsIn(markdown));
+  const prosePattern =
+    /(?:follow|point\b[^.\n]*?\bto)\s+`?([a-z][a-z0-9-]+)`?/g;
+  for (const match of markdown.matchAll(prosePattern)) {
+    const candidate = match[1] ?? "";
+    if (candidate !== selfName && knownSkills.has(candidate)) {
+      targets.add(candidate);
+    }
+  }
+  return [...targets];
+}
+
 function findSkillCycle(
   edges: ReadonlyMap<string, readonly string[]>,
 ): readonly string[] | null {
@@ -231,9 +248,16 @@ test("every lesson-bearing skill meets SKILL.md budget, resolves every Lesson li
   }
 });
 
-test("bun-design ships required files, 6 to 10 lessons, grounded Bun sources without books, and no em or en dashes", () => {
-  const root = repositoryRoot();
-  const dir = join(root, "skills", "experimental", "bun-design");
+type GroundedSkillExpectation = {
+  readonly folder: string;
+  readonly minKnownUrls: number;
+  readonly minRows: number;
+  readonly nonUrlMarkers: readonly string[];
+  readonly requiredSourceMarker?: string;
+};
+
+function assertGroundedLessonSkill(spec: GroundedSkillExpectation): string {
+  const dir = join(repositoryRoot(), spec.folder);
   for (const rel of lessonSkillRequiredFiles) {
     expect({ rel, exists: existsSync(join(dir, rel)) }).toEqual({
       rel,
@@ -249,77 +273,24 @@ test("bun-design ships required files, 6 to 10 lessons, grounded Bun sources wit
 
   const sourcesText = readFileSync(join(dir, "sources.md"), "utf8");
   const knownPages = new Set(urlsIn(sourcesText));
-  expect(knownPages.size).toBeGreaterThan(0);
+  expect(knownPages.size).toBeGreaterThanOrEqual(spec.minKnownUrls);
   expect(sourcesText).not.toContain("## Books");
+  if (spec.requiredSourceMarker !== undefined) {
+    expect(sourcesText).toContain(spec.requiredSourceMarker);
+  }
 
   const rows = tableRowsOf(readFileSync(join(dir, "situations.md"), "utf8"));
-  expect(rows.length).toBeGreaterThan(15);
+  expect(rows.length).toBeGreaterThanOrEqual(spec.minRows);
   for (const row of rows) {
     const sourceCell = row[2] ?? "";
     const rowUrls = urlsIn(sourceCell);
-    const hasRunLabel = sourceCell.includes("Bun 1.4.4");
-    const allUrlsKnown = rowUrls.every((url) => knownPages.has(url));
-    expect({
-      row: row[0],
-      grounded: allUrlsKnown && (rowUrls.length > 0 || hasRunLabel),
-    }).toEqual({
-      row: row[0],
-      grounded: true,
-    });
-  }
-
-  const files = collectFiles(dir);
-  expect(files.length).toBe(
-    lessonSkillRequiredFiles.length + diskLessons.length,
-  );
-  assertNoDashes(files);
-});
-
-const swiftNonUrlGroundings = [
-  "Swift 6.4.2 probe",
-  "AeroSpace",
-  "yabai",
-  "HyperFlow",
-] as const;
-
-test("swift-design ships required files, 6 to 10 lessons, grounded Swift sources without books, test-design handoff, and no em or en dashes", () => {
-  const root = repositoryRoot();
-  const dir = join(root, "skills", "experimental", "swift-design");
-  for (const rel of lessonSkillRequiredFiles) {
-    expect({ rel, exists: existsSync(join(dir, rel)) }).toEqual({
-      rel,
-      exists: true,
-    });
-  }
-
-  const diskLessons = readdirSync(join(dir, "lessons"))
-    .filter((name) => name.endsWith(".html"))
-    .toSorted();
-  expect(diskLessons.length).toBeGreaterThanOrEqual(6);
-  expect(diskLessons.length).toBeLessThanOrEqual(10);
-
-  const skillText = readFileSync(join(dir, "SKILL.md"), "utf8");
-  expect(skillCallsIn(skillText)).toContain("test-design");
-  expect(skillText).toContain("typescript-design");
-
-  const sourcesText = readFileSync(join(dir, "sources.md"), "utf8");
-  const knownPages = new Set(urlsIn(sourcesText));
-  expect(knownPages.size).toBeGreaterThan(20);
-  expect(sourcesText).not.toContain("## Books");
-  expect(sourcesText).toContain("Swift 6.4.2");
-
-  const rows = tableRowsOf(readFileSync(join(dir, "situations.md"), "utf8"));
-  expect(rows.length).toBeGreaterThanOrEqual(30);
-  for (const row of rows) {
-    const sourceCell = row[2] ?? "";
-    const rowUrls = urlsIn(sourceCell);
-    const hasNamedSource = swiftNonUrlGroundings.some((marker) =>
+    const hasMarker = spec.nonUrlMarkers.some((marker) =>
       sourceCell.includes(marker),
     );
     const allUrlsKnown = rowUrls.every((url) => knownPages.has(url));
     expect({
       row: row[0],
-      grounded: allUrlsKnown && (rowUrls.length > 0 || hasNamedSource),
+      grounded: allUrlsKnown && (rowUrls.length > 0 || hasMarker),
     }).toEqual({
       row: row[0],
       grounded: true,
@@ -331,6 +302,28 @@ test("swift-design ships required files, 6 to 10 lessons, grounded Swift sources
     lessonSkillRequiredFiles.length + diskLessons.length,
   );
   assertNoDashes(files);
+  return readFileSync(join(dir, "SKILL.md"), "utf8");
+}
+
+test("bun-design ships required files, 6 to 10 lessons, grounded Bun sources without books, and no em or en dashes", () => {
+  assertGroundedLessonSkill({
+    folder: "skills/experimental/bun-design",
+    minKnownUrls: 1,
+    minRows: 16,
+    nonUrlMarkers: ["Bun 1.4.4"],
+  });
+});
+
+test("swift-design ships required files, 6 to 10 lessons, grounded Swift sources without books, test-design handoff, and no em or en dashes", () => {
+  const skillText = assertGroundedLessonSkill({
+    folder: "skills/experimental/swift-design",
+    minKnownUrls: 21,
+    minRows: 30,
+    nonUrlMarkers: ["Swift 6.4.2 probe", "AeroSpace", "yabai", "HyperFlow"],
+    requiredSourceMarker: "Swift 6.4.2",
+  });
+  expect(skillCallsIn(skillText)).toContain("test-design");
+  expect(skillText).toContain("typescript-design");
 });
 
 function buildRandomDag(
@@ -380,6 +373,7 @@ test("for 30 generated acyclic and 30 generated cyclic skill graphs, cycle detec
   }
 
   const root = repositoryRoot();
+  const knownSkills = new Set(expectedPromotedSkills.map((item) => item.name));
   const repoGraph = new Map<string, readonly string[]>();
   for (const skill of expectedPromotedSkills) {
     const path = join(root, "skills", skill.bucket, skill.name, "SKILL.md");
@@ -387,10 +381,15 @@ test("for 30 generated acyclic and 30 generated cyclic skill graphs, cycle detec
       skill: skill.name,
       exists: true,
     });
-    repoGraph.set(skill.name, skillCallsIn(readFileSync(path, "utf8")));
+    repoGraph.set(
+      skill.name,
+      skillHandoffsIn(readFileSync(path, "utf8"), skill.name, knownSkills),
+    );
   }
   expect(findSkillCycle(repoGraph)).toBeNull();
   expect(repoGraph.get("swift-design")).toContain("test-design");
+  expect(repoGraph.get("swift-design")).toContain("typescript-design");
+  expect(repoGraph.get("typescript-design")).toContain("test-design");
   expect(repoGraph.get("test-design")).not.toContain("swift-design");
   expect(repoGraph.get("typescript-design")).not.toContain("swift-design");
 });
