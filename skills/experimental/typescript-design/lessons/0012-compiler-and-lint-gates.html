@@ -159,7 +159,7 @@ footer {
   return tags[0].toUpperCase();
 }</code></pre>
 
-<p>After: with <code>noUncheckedIndexedAccess</code> enabled, TypeScript types <code>tags[0]</code> as <code>string | undefined</code> and forces a safe fallback.</p>
+<p>After: with <code>noUncheckedIndexedAccess</code> and <code>strictNullChecks</code> (or <code>strict</code>) enabled, TypeScript types <code>tags[0]</code> as <code>string | undefined</code>, rejects the unsafe indexing above, and accepts this safe fallback.</p>
 <pre><code>function firstTag(tags: readonly string[]): string {
   const first = tags[0];
   return first === undefined ? "NONE" : first.toUpperCase();

@@ -165,7 +165,7 @@ footer {
 </details>
 <details>
   <summary>How do you prove a test is truly redundant before deleting it?</summary>
-  <p>Plant the fault that the test guards and confirm that the remaining test fails just as clearly on the same defect.</p>
+  <p>Seeing a remaining test fail on one shared planted mutant is supporting evidence, not proof on its own. Before deleting a test, also compare both tests' input classes, assertions, and distinct failure modes (such as boundary shifts) to confirm they guard the exact same behaviour.</p>
 </details>
 
 <h2>Read next</h2>
