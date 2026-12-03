@@ -294,13 +294,15 @@ test("each former tests/ file keeps main's test declarations in its package", ()
   expect(formerTests).toHaveLength(40);
 });
 
-test("the test-design skill is prose only: no package, tests or evals", () => {
+test("the test-design skill is prose and lessons only: no package, tests or evals", () => {
   const folder = "skills/engineering/test-design";
   expect(
     workspaceManifests(root).some((manifest) => manifest.folder === folder),
   ).toBe(false);
   expect(
-    readdirSync(join(root, folder)).filter((name) => !name.endsWith(".md")),
+    readdirSync(join(root, folder)).filter(
+      (name) => !name.endsWith(".md") && name !== "lessons",
+    ),
   ).toEqual([]);
 });
 

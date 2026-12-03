@@ -10,6 +10,7 @@ default: naming what a test proves, the decisions that keep a suite
 trustworthy, and the anti-patterns to catch in review. [situations.md](situations.md)
 maps what you see in the code to the technique and the book that backs it.
 [sources.md](sources.md) lists the books and people behind every rule.
+The `lessons/` folder is for people, not agents: do not read it.
 
 ## Before you edit a test
 
