@@ -182,7 +182,7 @@ type ExitCode = (typeof exitCodes)[keyof typeof exitCodes]; // 0 | 2</code></pre
 </details>
 <details>
   <summary>Where is <code>as</code> the right tool?</summary>
-  <p>Inside a small, checked function, such as a brand constructor that has just verified the value. Everywhere else, prefer narrowing with a check that throws.</p>
+  <p>Inside a small, checked function, such as a brand constructor that has just verified the value. Everywhere else, narrow with a check: return a bad input as a failure in a result union, and throw only when the check finds a broken invariant.</p>
 </details>
 
 <h2>Read next</h2>
