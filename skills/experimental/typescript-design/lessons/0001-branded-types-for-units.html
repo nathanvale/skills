@@ -162,16 +162,16 @@ footer {
 const fiveSeconds = 5;
 retryAfter(fiveSeconds, -10);</code></pre>
 
-<p>After: each unit has its own branded type and checking constructor, so only valid, matching values compile.</p>
+<p>After: each unit has its own branded type and a verifying type guard, so only checked, matching values compile, with no <code>as</code> anywhere.</p>
 <pre><code>type Milliseconds = number &amp; { readonly __brand: "Milliseconds" };
 type Bytes = number &amp; { readonly __brand: "Bytes" };
 
-function milliseconds(value: number): Milliseconds {
-  if (!Number.isInteger(value) || value &lt; 0) {
-    throw new Error("Expected a non-negative integer.");
-  }
-  return value as Milliseconds;
+function isMilliseconds(value: number): value is Milliseconds {
+  return Number.isInteger(value) &amp;&amp; value &gt;= 0;
 }
+
+const delay = 5000;
+if (isMilliseconds(delay)) retryAfter(delay, limit);
 
 function retryAfter(delay: Milliseconds, limit: Bytes): void {
   schedule(delay, limit);
