@@ -3,7 +3,7 @@
 Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md), in the same order. Name every line a finding or clean.
 
 - a bare `number` or `string` carrying a unit of measure or an identifier across a function, type or module boundary;
-- `as`, `!` or `any` anywhere, a brand included;
+- `as` (other than `as const`, including `as const satisfies T`), `!` or `any` anywhere, a brand included;
 - narrowing that skips a stronger form: discriminant switch, then `in`, then `typeof` or `instanceof`, then a type guard, and `as` never;
 - a hand-written property-by-property guard where the repository has a schema library;
 - a `!`, cast or "never happens" throw that a constructive type (`[T, ...T[]]`) would remove;

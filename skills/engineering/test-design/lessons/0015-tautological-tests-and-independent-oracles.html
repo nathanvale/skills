@@ -147,7 +147,7 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson you can spot tests that merely repeat the production code and replace them with an independent oracle.</p>
 
 <h2>The idea in two sentences</h2>
-<p>An <strong>oracle</strong> is whatever decides the expected result in a test, such as a hand-worked example, a published specification, or an invariant. A test is <strong>tautological</strong> when it computes its expected value using the same code or formula as the thing under test, making it impossible for the test to disagree with a bug.</p>
+<p>An <strong>oracle</strong> is whatever decides the expected result in a test, such as a hand-worked example, a published specification, or an invariant. A test loses that independence in two ways: reusing the production calculation lets both sides change together so the test cannot catch a regression, while copying the production formula into the test risks repeating the original specification error even if it catches later edits. Use an independent oracle instead.</p>
 
 <h2>Why it matters</h2>
 <p>If your production code has a wrong constant or formula and your test imports that same helper to compute the expected answer, both sides are wrong in the exact same way and the test stays green. A test that cannot disagree with the code is pure overhead.</p>

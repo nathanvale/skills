@@ -190,7 +190,7 @@ function label(state: LoadState): string {
 </details>
 <details>
   <summary>Can a single field be required in one union member and absent in another?</summary>
-  <p>Yes. That is the main benefit: <code>items</code> is guaranteed to exist when <code>status</code> is <code>"ready"</code> and cannot exist when <code>status</code> is <code>"loading"</code>.</p>
+  <p>Yes. That is the main benefit: <code>items</code> is guaranteed to exist when <code>status</code> is <code>"ready"</code> and is not available through the narrowed <code>"loading"</code> member (if you also need to forbid an extra <code>items</code> property from sneaking in via a wider variable, add <code>items?: never</code> on that member).</p>
 </details>
 
 <h2>Read next</h2>
