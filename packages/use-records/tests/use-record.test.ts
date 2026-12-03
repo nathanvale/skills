@@ -58,3 +58,80 @@ test.each([
   const parsed: unknown = parseUseRecord(text);
   expect(parsed).toEqual({ ok: false, problem });
 });
+
+const twoDigits = (value: number): string => String(value).padStart(2, "0");
+
+const outOfRange = (from: number): readonly string[] =>
+  Array.from({ length: 100 - from }, (_unused, index) =>
+    twoDigits(from + index),
+  );
+
+const impossibleTimes: readonly (readonly [string, string])[] = [
+  ...["00", ...outOfRange(13)].map(
+    (month) => ["month", `2026-${month}-03T09:33:00.000Z`] as const,
+  ),
+  ...["00", ...outOfRange(32)].map(
+    (day) => ["day", `2026-12-${day}T09:33:00.000Z`] as const,
+  ),
+  ...["2026-02-29", "2026-02-30", "2026-04-31", "2100-02-29"].map(
+    (date) => ["day of that month", `${date}T09:33:00.000Z`] as const,
+  ),
+  ...outOfRange(24).flatMap((hour) => [
+    ["hour", `2026-12-03T${hour}:33:00.000Z`] as const,
+    ["hour", `2026-12-03T${hour}:00:00.000Z`] as const,
+  ]),
+  ...outOfRange(60).map(
+    (minute) => ["minute", `2026-12-03T09:${minute}:00.000Z`] as const,
+  ),
+  ...outOfRange(60).map(
+    (second) => ["second", `2026-12-03T09:33:${second}.000Z`] as const,
+  ),
+];
+
+test("the impossible times cover every out-of-range month, day, hour, minute and second", () => {
+  const counts = Object.fromEntries(
+    ["month", "day", "day of that month", "hour", "minute", "second"].map(
+      (part) => [
+        part,
+        impossibleTimes.filter(([named]) => named === part).length,
+      ],
+    ),
+  );
+  expect(counts).toEqual({
+    month: 88,
+    day: 69,
+    "day of that month": 4,
+    hour: 152,
+    minute: 40,
+    second: 40,
+  });
+});
+
+test.each(impossibleTimes)(
+  "a record whose %s cannot exist (%s) is refused as unparseable, never thrown",
+  (_part, time) => {
+    const text = formatUseRecord(written).replace(
+      "2026-12-03T09:33:00.000Z",
+      time,
+    );
+    expect(text).toContain(`"time": "${time}"`);
+    const parsed: unknown = parseUseRecord(text);
+    expect(parsed).toEqual({ ok: false, problem: "unparseable" });
+    expect(instant(time)).toEqual({
+      ok: false,
+      reason: `${time} is not a UTC instant such as 2026-12-03T09:33:00.000Z.`,
+    });
+  },
+);
+
+test.each([
+  "2026-01-01T00:00:00.000Z",
+  "2026-12-31T23:59:59.999Z",
+  "2028-02-29T09:33:00.000Z",
+  "2000-02-29T09:33:00.000Z",
+])("a record at the real time %s still reads", (time) => {
+  const parsed: unknown = parseUseRecord(
+    formatUseRecord(written).replace("2026-12-03T09:33:00.000Z", time),
+  );
+  expect(parsed).toMatchObject({ ok: true, value: { time: { value: time } } });
+});

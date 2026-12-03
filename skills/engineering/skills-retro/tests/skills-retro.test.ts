@@ -138,6 +138,44 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
     });
   });
 
+  test("a record whose time has the right shape but names no real instant is counted as unparseable, and the list still runs", () => {
+    inState((state) => {
+      plant(state, "test-design", {
+        "a.json": record({}),
+        "month-99.json": record({}).replace("2026-12-03T", "2026-99-03T"),
+        "day-32.json": record({}).replace("2026-12-03T", "2026-12-32T"),
+        "hour-25.json": record({}).replace("T09:33", "T25:33"),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message:
+            "0 patterns, 1 candidate and 0 cross-skill patterns from 1 record; 3 records refused (3 unparseable); 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+          result: {
+            data: {
+              folders: [
+                { skill: "node-design", status: "missing" },
+                {
+                  skill: "test-design",
+                  status: "read",
+                  records: 1,
+                  temps: 0,
+                  refused: [
+                    { name: "day-32.json", problem: "unparseable" },
+                    { name: "hour-25.json", problem: "unparseable" },
+                    { name: "month-99.json", problem: "unparseable" },
+                  ],
+                },
+                { skill: "typescript-design", status: "missing" },
+              ],
+              candidates: [{ records: [summary("a.json")] }],
+            },
+          },
+        },
+      });
+    });
+  });
+
   test("a record exactly at the 16,384-byte cap is read", () => {
     inState((state) => {
       const body = record({});

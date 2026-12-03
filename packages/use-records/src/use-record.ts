@@ -110,8 +110,13 @@ export function skillName(text: string): Parsed<SkillName> {
       );
 }
 
+function namesRealInstant(text: string): boolean {
+  const date = new Date(text);
+  return !Number.isNaN(date.getTime()) && date.toISOString() === text;
+}
+
 export function instant(text: string): Parsed<Instant> {
-  return instantPattern.test(text) && new Date(text).toISOString() === text
+  return instantPattern.test(text) && namesRealInstant(text)
     ? { ok: true, value: { [instantBrand]: true, value: text } }
     : refused(`${text} is not a UTC instant such as 2026-12-03T09:33:00.000Z.`);
 }
