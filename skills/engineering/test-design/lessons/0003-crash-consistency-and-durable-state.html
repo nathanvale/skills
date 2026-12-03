@@ -151,7 +151,7 @@ footer {
 
 <h2>Why it matters</h2>
 <p>A normal test runs from start to finish and never sees a half-written file, a stale lock, or an unacknowledged message. In production, a crash between two disk writes can leave data corrupt or cause two workers to process the same job.</p>
-<p>Reading the saved state back through an independent reader after a simulated crash proves what actually survived on disk, rather than trusting what the writer claimed it wrote.</p>
+<p>Reading the saved state back through an independent reader after killing the writer proves recovery after process termination, rather than trusting what the writer claimed it wrote. Because the operating system page cache still holds recently written bytes after a process exits, proving survival across power loss requires a storage-crash simulation or equivalent persistence test.</p>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>

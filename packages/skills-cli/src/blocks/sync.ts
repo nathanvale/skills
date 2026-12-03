@@ -101,10 +101,7 @@ function refusal(kind: string) {
 }
 
 const writeNoFollow =
-  constants.O_WRONLY |
-  constants.O_CREAT |
-  constants.O_TRUNC |
-  constants.O_NOFOLLOW;
+  constants.O_WRONLY | constants.O_TRUNC | constants.O_NOFOLLOW;
 
 async function rewrite(root: string, stale: readonly BlockCopy[]) {
   for (const file of stale)

@@ -3,7 +3,10 @@
   "baseBranch": "main",
   "access": "restricted",
   "format": "auto",
-  "changelog": "@changesets/cli/changelog",
+  "changelog": [
+    "@changesets/changelog-github",
+    { "repo": "nathanvale/skills", "disableThanks": true }
+  ],
   "commit": false,
   "ignore": ["@repo/*"],
   "fixed": [],

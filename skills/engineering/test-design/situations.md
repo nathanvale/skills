@@ -43,7 +43,7 @@ Each row names the book or source that backs it. [sources.md](sources.md) holds 
 | A function with several inputs and outputs to test | Derive cases from the spec first: partitions per input and per interacting pair, each boundary value from both sides, each exceptional input once; then check coverage; then read the code | Aniche, *Effective Software Testing*, chapter 2 |  |
 | A guard with several joined conditions | Modified condition/decision coverage (MC/DC): one case per condition showing it alone flips the result (N plus one cases); a condition that never can is redundant | Aniche, chapter 3, section 3.4 |  |
 | A line that no test covers | Decide whether it is a missed case, a gap in the spec, or deliberate, and record the decision | Aniche, chapter 3 |  |
-| A change to a command's flags or output shape | Accepting fewer inputs or promising less output breaks callers; the reverse is safe | Aniche, chapter 4 |  |
+| A change to a command's flags or output shape | Accepting fewer inputs or promising less output breaks callers. Accepting more inputs or promising more output is safe only when callers ignore unknown fields; check closed schemas and exact-output consumers first | Aniche, chapter 4 |  |
 | A method that both returns a value and changes the world | Split it: stub the query, check the command method's effect | Aniche, chapter 6 |  |
 | A covered method you suspect is never really checked | Replace its body with a trivial value; if the suite stays green it was covered but not tested | Aniche, chapter 9 |  |
 | Parts each unit-tested on their own | One test that builds them the way production wires them, with a few realistic inputs | Aniche, chapter 9 |  |

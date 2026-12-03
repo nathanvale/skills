@@ -149,18 +149,37 @@ function readCopy(
     : { kind: "read", copy: { path, current, wanted, drifted } };
 }
 
+function readSources(
+  root: string,
+  copies: Copies,
+): ReadonlyMap<string, string> | string {
+  const sources = new Map<string, string>();
+  const problems: string[] = [];
+  for (const block of copies.keys()) {
+    const file = join(root, sourcesFolder, `${block}.md`);
+    try {
+      if (!lstatSync(file).isFile()) {
+        problems.push(
+          `${sourcesFolder}/${block}.md (${block}: is not a regular file)`,
+        );
+      } else {
+        sources.set(block, readFileSync(file, "utf8"));
+      }
+    } catch {
+      problems.push(`${sourcesFolder}/${block}.md (${block}: cannot be read)`);
+    }
+  }
+  return problems.length > 0 ? problems.join(", ") : sources;
+}
+
 export function blocksPlan(rootOption: string | undefined): BlocksPlan {
   const root = resolve(rootOption ?? checkoutRoot);
   const copies = copiesOf(root);
   if (typeof copies === "string") return refused("sources-invalid", copies);
   const missing = sourceProblems(root, copies);
   if (missing.length > 0) return refused("sources-invalid", missing.join(", "));
-  const sources = new Map(
-    [...copies.keys()].map((block) => [
-      block,
-      readFileSync(join(root, sourcesFolder, `${block}.md`), "utf8"),
-    ]),
-  );
+  const sources = readSources(root, copies);
+  if (typeof sources === "string") return refused("sources-invalid", sources);
   const paths = [...new Set([...copies.values()].flat())].toSorted();
   const readings = paths.map((path) =>
     readCopy(
