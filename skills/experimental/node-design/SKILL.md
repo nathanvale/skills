@@ -5,7 +5,7 @@ description: "Write, change or review Node-style TypeScript on Node or Bun: appl
 
 # Node Design
 
-- **Situations:** scan [situations.md](situations.md) before a review, new code or tests, and when a decision below does not settle the case.
+- **Situations:** scan [situations.md](situations.md) before a review, new code or tests, or when no decision below settles the case.
 - **Citing a book, chapter, item or section** (any mode): first follow [owned-copies.md](owned-copies.md).
 - **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate that would hold it.
 
@@ -71,12 +71,12 @@ Done when it confirms or refuses. On a refusal, fix the named field once if the 
 
 ## Teach
 
-A person asks for help understanding a decision or a term.
+A person asks to understand a decision or a term.
 
 1. **Name** the decision and its situations row.
 2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it yourself; a row with no lesson has none.
 3. **Cite** the row's source.
-4. **Answer** their questions, taking any term from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
+4. **Answer** their questions, with terms from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
 
 <!-- BEGIN:skills-blocks-report-step@teach -->
 
@@ -97,15 +97,15 @@ Done when it confirms or refuses. On a refusal, fix the named field once if the 
 
 - `decide.one-timing` **Timing: one timing per function (Zalgo).** Put sync or async in the return type, the same on every path, cache hits included. Treat foreign async values as thenables (`await` or `Promise.resolve`).
 - `decide.one-failure-channel` **Timing: one failure channel.** Use `return await` inside `try`. Await async callbacks (`for...of`, `Promise.all`); `forEach` and void callbacks drop rejections. Give every `void` promise a stated rejection policy. Surface stream and per-task errors as failures, distinct from clean EOF. Choose `Promise.all` or `Promise.allSettled` on purpose.
-- `decide.bound-buffers` **Bound buffers; respect backpressure.** Cap child output, stdin and unknown-size files with a byte limit and a `truncated` flag, and keep draining past the cap so children do not deadlock. Trim a text cut back to a whole UTF-8 character, and test it with a multibyte character at the cap. Await `write()` callbacks or `drain`.
-- `decide.bound-streams` **Bound streams with `pipeline()`,** which destroys every stage on error. Decode with a streaming `TextDecoder` or joined bytes, flush held tails at end of input, and pass `end: false` when merging.
-- `decide.bound-concurrency` **Bound concurrency.** Set guards before the first `await`, or share the in-flight promise (single flight). Cache the result, never a rejection; cap settled entries only (never evict an in-flight promise), delete an entry only while the map still holds that promise, and release "seen" keys on completion. Put fan-out under one shared queue with a stated failure policy.
+- `decide.bound-buffers` **Bound buffers; respect backpressure.** Cap child output, stdin and unknown-size files with a byte limit and a `truncated` flag; keep draining past the cap or children deadlock. Trim a text cut to a whole UTF-8 character; test with a multibyte character at the cap. Await `write()` callbacks or `drain`.
+- `decide.bound-streams` **Bound streams with `pipeline()`,** which destroys every stage on error. Decode with a streaming `TextDecoder` or joined bytes, flush held tails at EOF, and pass `end: false` when merging.
+- `decide.bound-concurrency` **Bound concurrency.** Set guards before the first `await`, or share the in-flight promise (single flight): never evict it, and delete it only while the map still holds it. Cache fulfilled values separately with a cap, never a rejection. Release "seen" keys on completion. Put fan-out under one shared queue with a stated failure policy.
 - `decide.bound-readiness` **Bound readiness and channels.** Model readiness as explicit states; bound pre-init queues and reject waiters if init fails. Give duplex channels client-minted correlation IDs, a reply path that settles the waiter, timeouts and reject-all-on-close.
-- `decide.cancel-cooperatively` **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work instead of stopping it, unless an abort sits on its timeout path (before the race, or fired by its timeout) or the losing promise is kept and awaited again; read the caller first. Pass an `AbortSignal`, check it at await boundaries, and give it to every sleep or timer helper. Share one bounded-wait helper that takes the signal, and ban `Promise.race` outside it.
-- `decide.free-event-loop` **Cancel needs a free event loop.** Keep sync I/O, unbounded regexes and whole-file parses off deadline or user-driven paths: slice rare loops with `setImmediate`, or offload to a `Worker` or a detached child with an external timer.
+- `decide.cancel-cooperatively` **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work without stopping it, unless its timeout path aborts it (before the race, or fired by its timeout) or the loser is kept and awaited again; read the caller first. Pass an `AbortSignal`, check it at await boundaries, and give it to every sleep or timer helper. Share one bounded-wait helper that takes the signal; ban `Promise.race` outside it.
+- `decide.free-event-loop` **Cancel needs a free event loop.** Keep sync I/O, unbounded regexes and whole-file parses off deadline or user-driven paths: slice rare loops with `setImmediate`, or offload to a `Worker` or detached child with an external timer.
 - `decide.release-handles` **Release every keep-alive handle** in `finally`: listeners, timers and async iterators (`return()`). `unref` non-essential handles, set an `error` policy per emitter, and test that finished commands exit alone.
-- `decide.release-on-shutdown` **Release on shutdown; fail fast on crashes.** Set `process.exitCode` after writes in place of `process.exit`. Stop child groups in two stages (`SIGTERM`, bounded grace, `SIGKILL`), classify exits before a respawn, and on uncaught errors do bounded cleanup then exit non-zero.
-- `decide.own-state` **Own state and seams.** Importing a module only defines things. Inject hosts (clock, `process`) from one wiring point, hide state in closures or `#private`, keep settle and kill with the owner, and wrap at one seam in place of patching `process` or imports.
+- `decide.release-on-shutdown` **Release on shutdown; fail fast on crashes.** Set `process.exitCode` after writes, not `process.exit`. Stop child groups in two stages (`SIGTERM`, bounded grace, `SIGKILL`), classify exits before respawn, and on uncaught errors do bounded cleanup then exit non-zero.
+- `decide.own-state` **Own state and seams.** Importing a module only defines things. Inject hosts (clock, `process`) from one wiring point, hide state in closures or `#private`, keep settle and kill with the owner, and wrap at one seam, never patch `process` or imports.
 
 ## Done
 
