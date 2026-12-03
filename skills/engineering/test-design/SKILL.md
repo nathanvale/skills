@@ -7,20 +7,33 @@ description: "Design or change tests, fixtures, test doubles or harnesses, or re
 
 You already know the testing literature. This skill is the part you skip by
 default: naming what a test proves, the decisions that keep a suite
-trustworthy, and the anti-patterns to catch in review. [situations.md](situations.md)
-maps what you see in the code to the technique and the source that backs it.
-[sources.md](sources.md) lists the books and people behind every rule.
+trustworthy, and the anti-patterns to catch in review.
+
+Scan [situations.md](situations.md) before a review, before writing new code
+or tests, and when a decision below does not settle the case: it maps what you
+see in the code to what to reach for, its source and its lesson.
+[sources.md](sources.md) lists the full sources; read it only to refresh them.
 
 ## Pick a mode
 
 - **Steer** (default): you were asked to design, write or change tests, for
   example from a spec or a bug. Apply the rules below and produce the brief
   and the tests. Do not explain the theory or open lessons.
+- **Review**: you were asked to review tests. Change nothing. Scan
+  [situations.md](situations.md) first, then walk every line of the decisions
+  and anti-patterns below and name the clean ones. Trace each finding through
+  the code before you report it; label anything you could not trace as a
+  guess. Report each finding with its file, line, the decision it breaks (or
+  the anti-pattern it shows) and the smallest fix, then give one verdict:
+  **sound**, **fix-first** or **rethink**. Name what the tests leave unproved.
 - **Teach**: a person is asking for help understanding, for example "how should
   we test this?", "why would we do it that way?" or "what does that mean?".
-  Work it through with them: name the decision, open the matching lesson from
-  [lessons/README.md](lessons/README.md) in their browser (`open <path>` on
-  macOS), and answer their questions. Return to steer mode once they decide.
+  Read the code under discussion at its public seam first, and state each case
+  as the caller sees it: the input there and what comes back (the brief's Seam
+  and Oracle lines). Name the decision. Open its lesson in their browser
+  (`open <path>` on macOS; the path is in its situations row or
+  [lessons/README.md](lessons/README.md)) without reading it yourself, and
+  answer their questions. Return to steer mode once they decide.
 
 ## Before you edit a test
 
@@ -43,8 +56,10 @@ the test and how it goes red is enough.
 
 ## Decisions you skip by default
 
-- **Measure time inside the process being timed.** A parent reading the clock
-  for a child's work reads late on a busy machine, and the test flakes.
+- **Inject a clock; measure time inside the process being timed.** Code that
+  sets its own timer takes the clock or the budget as a parameter, because a
+  test cannot control a literal timer. A parent reading the clock for a
+  child's work reads late on a busy machine, and the test flakes.
 - **Assert a child process as one result:** exit code, signal and its error
   output together, so a failure shows the child's own message.
 - **Wait on an event, or poll with a stated timeout.** Never sleep.
@@ -99,13 +114,6 @@ the test and how it goes red is enough.
 - **Faking the code under test:** a subclass that overrides part of the thing
   being tested.
 
-## Review
-
-When asked to review tests, change nothing. Return one verdict, **sound**,
-**fix-first** or **rethink**, then each finding with its file, line, the
-anti-pattern or decision it breaks, and the smallest fix. Name what the tests
-leave unproved.
-
 ## Owned copies
 
 Books in [sources.md](sources.md) are cited, never copied. Read the person's
@@ -114,13 +122,14 @@ book library once per session, before your first citation:
 (`{"offer": "ask" | "never", "books": [{"title": "...", "path": "..."}]}`).
 No file means nothing owned and `offer` is `ask`.
 
-- **Cite from memory by chapter.** Open an owned copy only when you are unsure,
-  when the claim rests on a specific detail or an uncommon edge case, when
-  the person pushes back, or in teach mode. Then cite its PDF page index; where
-  the copy disagrees with this skill, the copy wins and you say so.
-- **Teach, owned:** open the copy where the cited section starts, and say you
-  did. PDF: find the page index with `pdftotext` (pages split on form feeds),
-  then `osascript -e 'tell application "Google Chrome" to open location "file://<path>#page=<n>"'`.
+- **Cite from memory by chapter, item or section.** Read an owned copy only
+  when you are unsure, when the claim rests on a specific detail or an uncommon
+  edge case, when the person pushes back, or in teach mode. Then cite its PDF
+  page index; where the copy disagrees with this skill, the copy wins and you
+  say so.
+- **Teach, owned:** show the person the copy where the cited section starts,
+  and say you showed it. PDF: find the page index with `pdftotext` (pages
+  split on form feeds), then `osascript -e 'tell application "Google Chrome" to open location "file://<path>#page=<n>"'`.
   EPUB: `open -a Books "<path>"`, then name the chapter and section heading.
 - **Not owned, `offer` is `ask`:** end your first reply that cites a book with
   one line: "Own this book as a PDF or EPUB? Give me its path and I'll use it
@@ -140,7 +149,8 @@ No file means nothing owned and `offer` is `ask`.
 - **Mock:** a kind of Test double told which calls to expect, which checks them itself.
 - **Hermetic:** depends on nothing outside itself. A temporary folder the test creates and removes counts as inside.
 - **Flaky:** passes and fails on the same code.
-- **Fault seeding:** adding a known defect to show a test catches it; the brief's Red step seeds one. See also Mutation testing. _Avoid_: planted fault.
+- **Fault seeding:** adding a known defect to show a test catches it; the brief's Red step seeds one and restores it. See also Planted fault and Mutation testing.
+- **Planted fault:** a seeded fault kept as a record in the repository, so the suite keeps proving it catches it. Propose one when a new bound or refusal closes a mutation gap. See also Fault seeding.
 - **Mutation testing:** generating many small defects and measuring the share the tests catch (the mutation score). See also Fault seeding.
 - **Structure-insensitive:** the result changes only when behaviour changes; the opposite of implementation-coupled.
 - **Fitness function:** an automated check that a design rule still holds. A gate is a kind of fitness function that blocks a change.

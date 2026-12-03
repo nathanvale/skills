@@ -17,7 +17,8 @@ Name them in a finding instead of restating their content.
   [ban-ts-comment](https://typescript-eslint.io/rules/ban-ts-comment/),
   [no-floating-promises](https://typescript-eslint.io/rules/no-floating-promises/),
   [no-misused-promises](https://typescript-eslint.io/rules/no-misused-promises/),
-  [no-unnecessary-type-parameters](https://typescript-eslint.io/rules/no-unnecessary-type-parameters/).
+  [no-unnecessary-type-parameters](https://typescript-eslint.io/rules/no-unnecessary-type-parameters/),
+  [explicit-module-boundary-types](https://typescript-eslint.io/rules/explicit-module-boundary-types/).
 - Matt Pocock: [*Total TypeScript*, the book's public repository](https://github.com/mattpocock/total-typescript-book)
   (CC BY-NC-SA 4.0), cited by chapter title. Cite it; do not copy its text or
   exercises.

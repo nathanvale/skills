@@ -76,11 +76,15 @@ The top schema layer in `frontmatter-design`: the extra fields needed by one rec
 _Avoid_: Subtype fields, leaf fields, record extras
 
 **Steer mode**:
-The default mode of a skill that ships lessons, such as test-design or typescript-design: the agent was asked to design, write or change code, applies the skill's decisions, and does not explain theory or open a **Lesson**. A review is not steer mode; it reports each **Finding** instead. See also **Teach mode**.
+The default mode of a skill that ships lessons, such as test-design or typescript-design: the agent was asked to design, write or change code, applies the skill's decisions, and does not explain theory or open a **Lesson**. A request to review goes to **Review mode**. See also **Review mode** and **Teach mode**.
 _Avoid_: Default mode, work mode
 
+**Review mode**:
+The mode of a skill that ships lessons when the agent is asked to review: it changes nothing, scans the **Situations table** first, walks every line of the skill's checklist and names the clean ones, and traces each **Finding** through the code before reporting it. Each **Finding** is part of its report, which ends with one verdict: sound, fix-first or rethink. See also **Steer mode** and **Teach mode**.
+_Avoid_: Audit
+
 **Teach mode**:
-The mode of a skill that ships lessons when a person asks to understand an idea: the agent names the decision, opens the matching **Lesson**, answers questions, and returns to steer mode once the person decides. See also **Steer mode**.
+The mode of a skill that ships lessons when a person asks to understand an idea: the agent names the decision, opens the matching **Lesson** for the person without reading it, answers questions, and returns to steer mode once the person decides. See also **Steer mode** and **Review mode**.
 _Avoid_: Explain mode, tutor mode
 
 **Lesson**:
@@ -92,7 +96,7 @@ A skill's `situations.md` table that maps what the agent sees in the code to wha
 _Avoid_: Lookup table, cheat sheet
 
 **Owned copy**:
-A PDF or EPUB of a cited book that the person owns and has given the agent a path to, recorded in their **Book library**. The agent cites from memory by chapter and opens an owned copy only to check a doubtful claim or in teach mode; it never copies book text into a repository. See the skills' "Owned copies" sections.
+A PDF or EPUB of a cited book that the person owns and has given the agent a path to, recorded in their **Book library**. The agent cites from memory by chapter, item or section, reads an owned copy only to check a doubtful claim or in teach mode, and in teach mode shows it to the person; it never copies book text into a repository. See the skills' "Owned copies" sections.
 _Avoid_: Your own copy, the user's copy, local copy
 
 **Book library**:
@@ -108,5 +112,5 @@ A kind of **Fitness function** that blocks a change when it fails, such as a com
 _Avoid_: Guard (a check inside the code under test)
 
 **Finding**:
-One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding comes from a skill's review; a Doctor finding such as **Dependency advisory** comes from the repository doctor.
+One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding is part of a **Review mode** report; a Doctor finding such as **Dependency advisory** comes from the repository doctor.
 _Avoid_: Issue; correction (for the smallest fix)
