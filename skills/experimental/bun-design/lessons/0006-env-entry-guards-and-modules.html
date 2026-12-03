@@ -164,19 +164,28 @@ process.on("SIGTERM", () =&gt; {
 
 await runCli(process.argv.slice(2), process.env);</code></pre>
 
-<p>After: pins the Bun shebang, keeps import-time side effects behind <code>import.meta.main</code>, and disables automatic <code>.env</code> loading in <code>bunfig.toml</code>.</p>
+<p>After: pins the Bun shebang, keeps import-time side effects behind <code>import.meta.main</code>, propagates <code>SIGTERM</code> through an <code>AbortSignal</code> without letting the return value overwrite exit code 143, and disables automatic <code>.env</code> loading in <code>bunfig.toml</code>.</p>
 <pre><code>#!/usr/bin/env bun
 import { runCli } from "./app.ts";
 
-export async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Promise&lt;number&gt; {
-  return await runCli(argv, env);
+export async function main(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv,
+  signal: AbortSignal,
+): Promise&lt;number&gt; {
+  return await runCli(argv, env, signal);
 }
 
 if (import.meta.main) {
-  process.on("SIGTERM", () =&gt; {
+  const controller = new AbortController();
+  process.once("SIGTERM", () =&gt; {
     process.exitCode = 143;
+    controller.abort();
   });
-  process.exitCode = await main(process.argv.slice(2), process.env);
+  const code = await main(process.argv.slice(2), process.env, controller.signal);
+  if (!controller.signal.aborted) {
+    process.exitCode = code;
+  }
 }</code></pre>
 <pre><code>env = false</code></pre>
 

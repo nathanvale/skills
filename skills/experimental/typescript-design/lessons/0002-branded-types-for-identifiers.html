@@ -163,17 +163,33 @@ const account = "acc_12";
 const order = "ord_99";
 archiveOrder(order, account);</code></pre>
 
-<p>After: each identifier has a distinct brand, so passing them in the wrong order fails to compile.</p>
+<p>After: each identifier has a distinct brand and its own checking constructor, so passing them in the wrong order fails to compile. Each constructor returns a result union, so an empty identifier is a value the caller handles.</p>
 <pre><code>type AccountId = string &amp; { readonly __brand: "AccountId" };
 type OrderId = string &amp; { readonly __brand: "OrderId" };
+type Parsed&lt;T&gt; = { ok: true; value: T } | { ok: false; reason: string };
 
-function accountId(raw: string): AccountId {
-  if (raw.trim() === "") throw new Error("Empty account identifier.");
-  return raw as AccountId;
+function accountId(raw: string): Parsed&lt;AccountId&gt; {
+  if (raw.trim() === "") return { ok: false, reason: "Empty account identifier." };
+  return { ok: true, value: raw as AccountId };
+}
+
+function orderId(raw: string): Parsed&lt;OrderId&gt; {
+  if (raw.trim() === "") return { ok: false, reason: "Empty order identifier." };
+  return { ok: true, value: raw as OrderId };
 }
 
 function archiveOrder(account: AccountId, order: OrderId): void {
   store.archive(account, order);
+}
+
+const account = accountId("acc_12");
+const order = orderId("ord_99");
+if (!account.ok) {
+  report(account.reason);
+} else if (!order.ok) {
+  report(order.reason);
+} else {
+  archiveOrder(account.value, order.value);
 }</code></pre>
 
 <h2>Check yourself</h2>

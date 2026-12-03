@@ -159,7 +159,7 @@ footer {
   return tags[0].toUpperCase();
 }</code></pre>
 
-<p>After: with <code>noUncheckedIndexedAccess</code> enabled, TypeScript types <code>tags[0]</code> as <code>string | undefined</code> and forces a safe fallback.</p>
+<p>After: with <code>noUncheckedIndexedAccess</code> and <code>strictNullChecks</code> (or <code>strict</code>) enabled, TypeScript types <code>tags[0]</code> as <code>string | undefined</code>, rejects the unsafe indexing above, and accepts this safe fallback.</p>
 <pre><code>function firstTag(tags: readonly string[]): string {
   const first = tags[0];
   return first === undefined ? "NONE" : first.toUpperCase();
@@ -169,7 +169,7 @@ footer {
 <p>Answer before you open each one.</p>
 <details>
   <summary>Reviewers keep leaving comments saying "do not use <code>as</code> casts here". What should you do?</summary>
-  <p>Enable the typescript-eslint rule <code>consistent-type-assertions</code> so the linter rejects type assertions automatically outside approved brand constructors.</p>
+  <p>Set the typescript-eslint rule <code>consistent-type-assertions</code> to <code>assertionStyle: "never"</code>, so the linter rejects every type assertion (<code>as const</code> stays allowed). The rule has no allowlist of its own, so add one ESLint override, scoped by <code>files</code>, that turns it off for the module holding your brand constructors. That one <code>files</code> list is then all a reviewer has to check.</p>
 </details>
 <details>
   <summary>Which TypeScript design choices still need human or agent judgment even with strict gates?</summary>

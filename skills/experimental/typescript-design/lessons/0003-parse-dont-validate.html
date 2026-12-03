@@ -165,20 +165,26 @@ function connect(raw: Record&lt;string, unknown&gt;): void {
   openSocket(host);
 }</code></pre>
 
-<p>After: one parser converts <code>unknown</code> into a readonly <code>Config</code> type that inner functions trust directly.</p>
+<p>After: one parser converts <code>unknown</code> into a readonly <code>Config</code> type that inner functions trust directly. Bad input is an expected failure, so the parser returns it in a result union and the caller handles both arms.</p>
 <pre><code>type Config = { readonly host: string; readonly port: number };
+type Parsed&lt;T&gt; = { ok: true; value: T } | { ok: false; reason: string };
 
-function parseConfig(raw: unknown): Config {
-  if (typeof raw !== "object" || raw === null) throw new Error("Bad config.");
-  const record = raw as Record&lt;string, unknown&gt;;
-  if (typeof record.host !== "string" || typeof record.port !== "number") {
-    throw new Error("Invalid config fields.");
-  }
-  return { host: record.host, port: record.port };
+function parseConfig(raw: unknown): Parsed&lt;Config&gt; {
+  if (typeof raw !== "object" || raw === null) return { ok: false, reason: "Config is not an object." };
+  if (!("host" in raw) || typeof raw.host !== "string") return { ok: false, reason: "Missing host." };
+  if (!("port" in raw) || typeof raw.port !== "number") return { ok: false, reason: "Missing port." };
+  return { ok: true, value: { host: raw.host, port: raw.port } };
 }
 
 function connect(config: Config): void {
   openSocket(config.host, config.port);
+}
+
+const parsed = parseConfig(input);
+if (parsed.ok) {
+  connect(parsed.value);
+} else {
+  report(parsed.reason);
 }</code></pre>
 
 <h2>Check yourself</h2>

@@ -16,7 +16,7 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - **Always:** Bun Shell `$` used to capture unbounded output;
 - **Always:** interpolated values passed through `sh -c` or `bash -c` inside `$`;
 - **Always:** `{ raw: ... }` passed a non-literal inside `$`;
-- **Always:** an untrusted or `-`-prefixed value interpolated into `$` without `--`, `--flag=value` or validation;
+- **Always:** an untrusted or `-`-prefixed value interpolated into `$` without validation or a `./`/absolute path prefix for builtins (`rm`, `ls`, `mv`, `mkdir`, `touch` refuse `--` on Bun 1.4.4), or without `--`, `--flag=value` or validation for external programs;
 - an interpolated string expected to glob-expand in `$`;
 - backticks used instead of `$(...)` for command substitution in `$`;
 - global `$.nothrow()`, `$.throws(false)`, `$.env(...)` or `$.cwd(...)` mutated in shared or library code;
