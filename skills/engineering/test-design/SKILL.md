@@ -11,6 +11,17 @@ trustworthy, and the anti-patterns to catch in review. [situations.md](situation
 maps what you see in the code to the technique and the book that backs it.
 [sources.md](sources.md) lists the books and people behind every rule.
 
+## Pick a mode
+
+- **Steer** (default): you were asked to design, write, change or review
+  tests, for example from a spec or a bug. Apply the rules below and produce
+  the brief and the tests. Do not explain the theory or open lessons.
+- **Teach**: a person is asking for help understanding, for example "how should
+  we test this?", "why would we do it that way?" or "what does that mean?".
+  Work it through with them: name the decision, open the matching lesson from
+  [lessons/README.md](lessons/README.md) in their browser (`open <path>` on
+  macOS), and answer their questions. Return to steer mode once they decide.
+
 ## Before you edit a test
 
 Write five lines in the conversation first:
@@ -67,14 +78,6 @@ When asked to review tests, change nothing. Return one verdict, **sound**,
 **fix-first** or **rethink**, then each finding with its file, line, the
 anti-pattern or decision it breaks, and the smallest correction. Name what the
 tests leave unproved.
-
-## When a person asks what something means
-
-The rules above are written for you. When a person asks you to explain one, or
-says they do not understand a term, open the matching lesson for them instead
-of improvising an explanation. [lessons/README.md](lessons/README.md) lists the
-lessons by topic. Open the file in their browser (`open <path>` on macOS), then
-answer their follow-up questions. Do not read lessons for your own work.
 
 ## Vocabulary
 
