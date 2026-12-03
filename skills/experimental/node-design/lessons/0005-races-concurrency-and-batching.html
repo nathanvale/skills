@@ -176,11 +176,13 @@ function fetchProfile(id: string, maxEntries: number): Promise&lt;string&gt; {
   if (existing !== undefined) return existing;
   const pending = loadRemoteProfile(id)
     .then((loaded) =&gt; {
-      if (cached.size &gt;= maxEntries) {
-        const oldest = cached.keys().next().value;
-        if (oldest !== undefined) cached.delete(oldest);
+      if (maxEntries &gt; 0) {
+        if (cached.size &gt;= maxEntries) {
+          const oldest = cached.keys().next().value;
+          if (oldest !== undefined) cached.delete(oldest);
+        }
+        cached.set(id, loaded);
       }
-      cached.set(id, loaded);
       return loaded;
     })
     .finally(() =&gt; {

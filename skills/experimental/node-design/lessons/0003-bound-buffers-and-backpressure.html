@@ -178,9 +178,9 @@ function flood(out: NodeJS.WritableStream, lines: readonly string[]): void {
   for await (const chunk of stream) {
     const room = limitBytes - stored;
     if (room &gt; 0) {
-      const slice = chunk.byteLength &gt; room ? chunk.subarray(0, room) : chunk;
-      kept.push(slice);
-      stored += slice.byteLength;
+      const copy = chunk.slice(0, room);
+      kept.push(copy);
+      stored += copy.byteLength;
     }
     if (chunk.byteLength &gt; room) truncated = true;
   }

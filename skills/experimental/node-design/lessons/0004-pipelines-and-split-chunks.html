@@ -151,7 +151,7 @@ footer {
 
 <h2>Why it matters</h2>
 <p>Bare <code>a.pipe(b).pipe(c)</code> forwards data but not errors, leaving upstream file descriptors and sockets leaked when a middle stage fails. Calling <code>chunk.toString()</code> per chunk silently turns a split UTF-8 character into replacement glyphs, and splitting lines without holding a tail corrupts records across chunk boundaries.</p>
-<p>Watch plumbing rules too: in Node forks the slowest branch paces the source, while web <code>tee()</code> on Bun (adapt) buffers the faster branch without bound; when merging sources into one sink, pass <code>end: false</code> and end the sink only after the last source finishes. On Bun, prefer <code>pipeTo</code>/<code>pipeThrough</code> for <code>Bun.spawn</code> and <code>Bun.file().stream()</code>.</p>
+<p>Watch plumbing rules too: in Node forks the slowest branch paces the source, while web <code>tee()</code> on Bun (adapt) buffers the slower branch without bound; when merging sources into one sink, pass <code>end: false</code> and end the sink only after the last source finishes. On Bun, prefer <code>pipeTo</code>/<code>pipeThrough</code> for <code>Bun.spawn</code> and <code>Bun.file().stream()</code>.</p>
 
 <h2>Before and after</h2>
 <p>Before: bare <code>pipe()</code> leaks on error, and per-chunk decoding breaks split UTF-8 characters and partial lines.</p>
