@@ -7,13 +7,13 @@ import {
   readJsonFile,
   workspacePackages,
 } from "../shared/workspace.ts";
+import { blockPlace, withBlock } from "../shared/marked-block.ts";
 import type { PackageFacts } from "./rules.ts";
 import {
-  blockPlace,
   dependencySplit,
   mergedTaskSettings,
+  packageFactsBlockName,
   renderBlock,
-  withBlock,
 } from "./rules.ts";
 
 export type AgentsFile = {
@@ -62,7 +62,7 @@ function agentsFiles(root: string): AgentsFile[] {
           hadBlock: false,
         };
       const current = readFileSync(join(root, path), "utf8");
-      const place = blockPlace(current);
+      const place = blockPlace(current, packageFactsBlockName);
       return {
         path,
         current,

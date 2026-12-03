@@ -1,5 +1,7 @@
-const blockBegin = "<!-- BEGIN:agent-repo-template-package-facts -->";
-const blockEnd = "<!-- END:agent-repo-template-package-facts -->";
+import { blockMarkers } from "../shared/marked-block.ts";
+
+export const packageFactsBlockName = "agent-repo-template-package-facts";
+const markers = blockMarkers(packageFactsBlockName);
 
 export type PackageFacts = {
   readonly name: string;
@@ -15,11 +17,6 @@ type TaskSettings = {
   readonly task: string;
   readonly settings: readonly (readonly [string, unknown])[];
 };
-
-type BlockPlace =
-  | { readonly kind: "none" }
-  | { readonly kind: "one"; readonly begin: number; readonly end: number }
-  | { readonly kind: "broken"; readonly reason: string };
 
 const extendsMarker = "$TURBO_EXTENDS$";
 const shownSettings = [
@@ -110,7 +107,7 @@ function settingWords([key, value]: readonly [string, unknown]): string {
 
 export function renderBlock(facts: PackageFacts): string {
   return [
-    blockBegin,
+    markers.begin,
     "",
     "## Package facts",
     "",
@@ -128,44 +125,6 @@ export function renderBlock(facts: PackageFacts): string {
         `- Turborepo task ${code(task)}: ${settings.length === 0 ? "no settings" : settings.map(settingWords).join("; ")}`,
     ),
     "",
-    blockEnd,
-  ].join("\n");
-}
-
-export function blockPlace(text: string): BlockPlace {
-  const lines = text.split("\n");
-  const begins = lines.flatMap((line, index) =>
-    line === blockBegin ? [index] : [],
-  );
-  const ends = lines.flatMap((line, index) =>
-    line === blockEnd ? [index] : [],
-  );
-  const [begin] = begins;
-  const [end] = ends;
-  if (begin === undefined && end === undefined) return { kind: "none" };
-  if (begins.length > 1 || ends.length > 1)
-    return { kind: "broken", reason: "a marker line appears more than once" };
-  if (begin === undefined)
-    return { kind: "broken", reason: "an END marker has no BEGIN" };
-  if (end === undefined)
-    return { kind: "broken", reason: "a BEGIN marker has no END" };
-  if (end < begin)
-    return { kind: "broken", reason: "the END marker comes before BEGIN" };
-  return { kind: "one", begin, end };
-}
-
-export function withBlock(
-  text: string,
-  place: BlockPlace,
-  block: string,
-): string {
-  if (place.kind === "broken") return text;
-  if (place.kind === "none")
-    return `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}\n${block}\n`;
-  const lines = text.split("\n");
-  return [
-    ...lines.slice(0, place.begin),
-    block,
-    ...lines.slice(place.end + 1),
+    markers.end,
   ].join("\n");
 }
