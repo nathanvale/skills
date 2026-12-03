@@ -1,6 +1,14 @@
-import type { CauseTable } from "agent-cli-kernel";
-import { command, commonCauses, contractFor, station } from "agent-cli-kernel";
-import { join } from "node:path";
+import { command, contractFor, station } from "agent-cli-kernel";
+import {
+  causes,
+  noEffects,
+  recordsFolder,
+  runtimeRepair,
+  runtimeStationWords,
+  runtimeSupported,
+  stationWords,
+  succeeded,
+} from "./cli-words.ts";
 import type { Host } from "./host.ts";
 import { recordLog } from "./record-log.ts";
 import { parseRuleLedger } from "./rule-ledger.ts";
@@ -33,58 +41,6 @@ type SkillDefinition = {
   readonly taskKinds: readonly string[];
   readonly files: readonly string[];
 };
-
-const refusedRow = {
-  outcome: "refused",
-  transactionState: "unchanged",
-  failureClass: "domain",
-  exitCode: 3,
-  retryable: false,
-  guidance: "next",
-} as const;
-
-const useRecordCauses = {
-  ...commonCauses,
-  DOMAIN_REPORT_GAP_MISSING: refusedRow,
-  DOMAIN_REPORT_GAP_UNEXPECTED: refusedRow,
-  DOMAIN_REPORT_NOTE_TOO_LONG: refusedRow,
-  DOMAIN_REPORT_STATE_ROOT_INVALID: refusedRow,
-  DOMAIN_REPORT_WRITE_FAILED: refusedRow,
-  DOMAIN_RUNTIME_UNSUPPORTED: refusedRow,
-} as const satisfies CauseTable;
-
-const causes = useRecordCauses;
-
-const noEffects = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
-
-const succeeded = "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses;
-const supportedBunMajor = "1";
-
-const runtimeRepair = `Run this CLI with Bun ${supportedBunMajor}.x, the version the skills repository pins in package.json devEngines.`;
-
-function runtimeSupported(version: string): boolean {
-  return version.split(".")[0] === supportedBunMajor;
-}
-
-const runtimeStationWords = {
-  ...stationWords,
-  causeCode: "DOMAIN_RUNTIME_UNSUPPORTED",
-  trigger: "The CLI runs on a Bun major version other than the pinned one.",
-  guidance: { next: { kind: "instruction", text: runtimeRepair } },
-  repairAction: `Repair: ${runtimeRepair}`,
-  independentObservable: "The Bun version's major part differs from 1.",
-} as const;
 
 function stringOption<
   const Name extends string,
@@ -427,10 +383,6 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
       );
     },
   });
-}
-
-function recordsFolder(stateRoot: string, skill: string): string {
-  return join(stateRoot, skill, "records");
 }
 
 type ReportContract = ReturnType<typeof contractFor>;

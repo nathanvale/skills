@@ -84,3 +84,7 @@ export function matching(pattern: RegExp): unknown {
 export function anyText(): unknown {
   return expect.any(String);
 }
+
+export function containing(value: object): unknown {
+  return expect.objectContaining(value);
+}

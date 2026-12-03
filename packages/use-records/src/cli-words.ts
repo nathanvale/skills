@@ -1,0 +1,59 @@
+import type { CauseTable } from "agent-cli-kernel";
+import { commonCauses } from "agent-cli-kernel";
+import { join } from "node:path";
+
+const refusedRow = {
+  outcome: "refused",
+  transactionState: "unchanged",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "next",
+} as const;
+
+export const causes = {
+  ...commonCauses,
+  DOMAIN_REPORT_GAP_MISSING: refusedRow,
+  DOMAIN_REPORT_GAP_UNEXPECTED: refusedRow,
+  DOMAIN_REPORT_NOTE_TOO_LONG: refusedRow,
+  DOMAIN_REPORT_STATE_ROOT_INVALID: refusedRow,
+  DOMAIN_REPORT_WRITE_FAILED: refusedRow,
+  DOMAIN_RETRO_STATE_ROOT_INVALID: refusedRow,
+  DOMAIN_RUNTIME_UNSUPPORTED: refusedRow,
+} as const satisfies CauseTable;
+
+export const noEffects = {
+  completed: [],
+  remaining: [],
+  uncertain: [],
+  inventoryComplete: true,
+} as const;
+
+export const stationWords = {
+  retryDelayPolicy: { kind: "none" },
+  reachability: "required",
+  unreachableRationale: null,
+} as const;
+
+export const succeeded =
+  "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses;
+const supportedBunMajor = "1";
+
+export const runtimeRepair = `Run this CLI with Bun ${supportedBunMajor}.x, the version the skills repository pins in package.json devEngines.`;
+
+export function runtimeSupported(version: string): boolean {
+  return version.split(".")[0] === supportedBunMajor;
+}
+
+export const runtimeStationWords = {
+  ...stationWords,
+  causeCode: "DOMAIN_RUNTIME_UNSUPPORTED",
+  trigger: "The CLI runs on a Bun major version other than the pinned one.",
+  guidance: { next: { kind: "instruction", text: runtimeRepair } },
+  repairAction: `Repair: ${runtimeRepair}`,
+  independentObservable: "The Bun version's major part differs from 1.",
+} as const;
+
+export function recordsFolder(stateRoot: string, skill: string): string {
+  return join(stateRoot, skill, "records");
+}

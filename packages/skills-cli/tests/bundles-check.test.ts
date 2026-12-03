@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { repositoryRoot, testFolder } from "@repo/test-support";
+import { discoverSkills } from "../src/skills-catalog/skills-catalog.ts";
 import { runCli } from "./support/run-cli.ts";
 
 setDefaultTimeout(120_000);
@@ -153,5 +154,30 @@ test("bundles check refuses a bundle whose committed source map is missing", () 
       body: { result: { causeCode: "DOMAIN_BUNDLES_STALE" } },
     });
     expect(ran.message).toContain(`${committedBundle}.map (missing)`);
+  });
+});
+
+test("bundles check verifies every committed bundle: four skill CLIs report use records, among eight in all", {
+  timeout: 120_000,
+}, () => {
+  const reportingBundles = [
+    "skills/engineering/skills-retro/dist/cli.mjs",
+    "skills/engineering/test-design/dist/cli.mjs",
+    "skills/experimental/node-design/dist/cli.mjs",
+    "skills/experimental/typescript-design/dist/cli.mjs",
+  ];
+  expect(
+    discoverSkills()
+      .flatMap((skill) =>
+        skill.portableCli !== null &&
+        reportingBundles.includes(skill.portableCli)
+          ? [skill.portableCli]
+          : [],
+      )
+      .toSorted(),
+  ).toEqual(reportingBundles);
+  expect(runCli(["bundles", "check"])).toMatchObject({
+    exitCode: 0,
+    message: "Verified 8 workspace bundles and source maps match fresh builds.",
   });
 });

@@ -138,3 +138,19 @@ _Avoid_: feedback entry, log line, sighting
 **Record log**:
 The store behind **Use record**s in `@repo/use-records`: `recordLog({ root, format, parse, maxBytes, files })` gives `append`, which writes a temp file in the folder and renames it into place, and `list`, which reads every record and counts the oversized, unparseable and unknown-format ones and the leftover temp files. It is shaped so it can move into agent-cli-kernel as an add-on.
 _Avoid_: ledger (the Google Contacts word), journal, state add-on
+
+**Signature**:
+`<skill>:<rule id>:<gap kind>`, built by `skills-retro` from each gap **Use record** when it reads, never stored; a `missing-rule` gap is keyed on its nearest rule. Old records regroup when the signature rule changes.
+_Avoid_: fingerprint, key
+
+**Candidate**:
+A **Signature** seen in at least one, but fewer than the threshold of, distinct known sessions. Repeats in one session count once, and records with an unknown session never count.
+_Avoid_: weak pattern, single
+
+**Retro pattern**:
+A **Signature** seen in the threshold (two unless `--threshold` says otherwise) or more distinct known sessions. `skills-retro` ranks them by sessions, then distinct repositories, then signature. The CLI's data calls them `patterns`.
+_Avoid_: trend, recurring gap
+
+**Cross-skill pattern**:
+One gap kind on rules of one family (`decide`, `check` or `row`) seen with known sessions in two or more skills. It points at the shared pattern words, such as a **Marked block**, rather than one skill.
+_Avoid_: suite pattern, global pattern

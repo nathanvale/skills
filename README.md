@@ -39,6 +39,7 @@ npx skills@latest add nathanvale/skills
 #### User-invoked
 
 - **[hello-world](./skills/engineering/hello-world/SKILL.md)**: Portable reference skill backed by a bundled `agent-cli-kernel` CLI (`dist/cli.mjs`) that runs with zero `node_modules`.
+- **[skills-retro](./skills/engineering/skills-retro/SKILL.md)**: Look back over the use records that test-design, typescript-design and node-design wrote: what went wrong, what repeats in one skill and across skills, and which rules the skills lack.
 - **[weekly-hardening](./skills/engineering/weekly-hardening/SKILL.md)**: Weekly 7-day determinism pass turning recent mistakes, CI flakes, suppressions, and loop friction into verified structural gates.
 
 #### Model-invoked

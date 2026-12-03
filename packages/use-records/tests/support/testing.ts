@@ -3,6 +3,7 @@ import { join } from "node:path";
 export { writersAtBarrier } from "./barrier.ts";
 export {
   baseEnv,
+  containing,
   entriesIn,
   envelopeOf,
   anyText,

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Skills retro"
+  short_description: "Read the skills' use records for what repeats"
+  default_prompt: "Use $skills-retro to list the patterns in the skills' use records."
+policy:
+  allow_implicit_invocation: false

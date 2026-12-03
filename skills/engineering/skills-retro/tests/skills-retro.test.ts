@@ -1,0 +1,315 @@
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { testFolder } from "@repo/test-support";
+import {
+  baseEnv,
+  containing,
+  envelopeOf,
+  runCli,
+} from "@repo/use-records/testing";
+
+setDefaultTimeout(60_000);
+
+const skillFolder = join(import.meta.dir, "..");
+const cli = join(skillFolder, "dist", "cli.mjs");
+
+type Fixture = {
+  readonly session?: string | null;
+  readonly rule?: string;
+  readonly gap?: string;
+};
+
+function record(fixture: Fixture, skill = "test-design"): string {
+  const rule = fixture.rule ?? "row.races";
+  return `${JSON.stringify({
+    format: 1,
+    time: "2026-12-03T09:33:00.000Z",
+    session:
+      fixture.session === null
+        ? { kind: "unknown" }
+        : { kind: "known", id: fixture.session ?? "s1" },
+    skill,
+    mode: "review",
+    taskKind: "other",
+    rulesUsed: [rule],
+    filesOpened: ["SKILL.md"],
+    outcome: {
+      kind: "gap",
+      gap: { kind: fixture.gap ?? "not-reached", rule },
+    },
+    pushback: "none",
+    repository: { kind: "known", id: "example/widgets" },
+    note: "Fixture.",
+  })}\n`;
+}
+
+function plant(
+  state: string,
+  skill: string,
+  files: Readonly<Record<string, string>>,
+): void {
+  const folder = join(state, skill, "records");
+  mkdirSync(folder, { recursive: true });
+  for (const [name, text] of Object.entries(files))
+    writeFileSync(join(folder, name), text);
+}
+
+function inState<T>(run: (state: string) => T): T {
+  const state = testFolder("retro-state-");
+  try {
+    return run(state);
+  } finally {
+    rmSync(state, { recursive: true, force: true });
+  }
+}
+
+function list(state: string, ...extra: readonly string[]): unknown {
+  const ran = runCli(cli, ["pattern", "list", ...extra, "--json"], {
+    cwd: state,
+    env: baseEnv(state),
+  });
+  return { exitCode: ran.exitCode, envelope: envelopeOf(ran) };
+}
+
+const summary = (name: string, session: string | null = "s1") => ({
+  name: `test-design/${name}`,
+  time: "2026-12-03T09:33:00.000Z",
+  session,
+  repository: "example/widgets",
+  note: "Fixture.",
+});
+
+describe("skills-retro pattern list reads every skill's records folder", () => {
+  test("a state root with no records folders reports each folder missing, not empty", () => {
+    inState((state) => {
+      expect(list(state)).toEqual({
+        exitCode: 0,
+        envelope: containing({
+          message:
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 3 records folders missing (node-design, test-design, typescript-design); 0 leftover temp files ignored.",
+          result: containing({
+            causeCode: "SUCCESS_UNCHANGED",
+            data: {
+              stateRoot: state,
+              folders: ["node-design", "test-design", "typescript-design"].map(
+                (skill) => ({
+                  skill,
+                  folder: join(state, skill, "records"),
+                  status: "missing",
+                }),
+              ),
+              threshold: 2,
+              patterns: [],
+              candidates: [],
+              unattributed: [],
+              crossSkill: [],
+            },
+          }),
+        }),
+      });
+    });
+  });
+
+  test("an empty records folder is read as empty, and only the others are missing", () => {
+    inState((state) => {
+      plant(state, "test-design", {});
+      expect(list(state)).toMatchObject({
+        envelope: {
+          message:
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+          result: {
+            data: {
+              folders: [
+                { skill: "node-design", status: "missing" },
+                {
+                  skill: "test-design",
+                  status: "read",
+                  records: 0,
+                  temps: 0,
+                  refused: [],
+                },
+                { skill: "typescript-design", status: "missing" },
+              ],
+            },
+          },
+        },
+      });
+    });
+  });
+
+  test("corrupt, oversized and unknown-format records and a leftover temp file are counted and named, beside the records that read", () => {
+    inState((state) => {
+      plant(state, "test-design", {
+        "a.json": record({}),
+        "b.json": record({ session: "s2" }),
+        "corrupt.json": "{ not json",
+        "oversized.json": `${record({}).slice(0, -2)}${" ".repeat(16_384)}}\n`,
+        "future.json": JSON.stringify({ format: 2, anything: true }),
+        "missing-field.json": JSON.stringify({ format: 1, time: "now" }),
+        ".c.json.tmp": record({}),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message:
+            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 4 records refused (2 unparseable, 1 oversized, 1 unknown-format); 2 records folders missing (node-design, typescript-design); 1 leftover temp file ignored.",
+          result: {
+            data: {
+              folders: [
+                { skill: "node-design", status: "missing" },
+                {
+                  skill: "test-design",
+                  status: "read",
+                  records: 2,
+                  temps: 1,
+                  refused: [
+                    { name: "corrupt.json", problem: "unparseable" },
+                    { name: "future.json", problem: "unknown-format" },
+                    { name: "missing-field.json", problem: "unparseable" },
+                    { name: "oversized.json", problem: "oversized" },
+                  ],
+                },
+                { skill: "typescript-design", status: "missing" },
+              ],
+              patterns: [
+                {
+                  signature: "test-design:row.races:not-reached",
+                  sessions: 2,
+                  records: [summary("a.json"), summary("b.json", "s2")],
+                },
+              ],
+            },
+          },
+        },
+      });
+    });
+  });
+
+  test("a record exactly at the 16,384-byte cap is read", () => {
+    inState((state) => {
+      const body = record({});
+      const padded = `${body.slice(0, -2)}${" ".repeat(16_384 - Buffer.byteLength(body))}}\n`;
+      expect(Buffer.byteLength(padded)).toBe(16_384);
+      plant(state, "test-design", { "a.json": padded });
+      expect(list(state)).toMatchObject({
+        envelope: {
+          result: {
+            data: { candidates: [{ records: [summary("a.json")] }] },
+          },
+        },
+      });
+    });
+  });
+
+  test("a gap kind on one rule family in two skills is a cross-skill pattern", () => {
+    inState((state) => {
+      plant(state, "test-design", { "a.json": record({}) });
+      plant(state, "node-design", {
+        "b.json": record({ rule: "row.child-process-cost" }, "node-design"),
+      });
+      expect(list(state)).toMatchObject({
+        envelope: {
+          result: {
+            data: {
+              crossSkill: [
+                {
+                  key: "row:not-reached",
+                  skills: ["node-design", "test-design"],
+                  sessions: 1,
+                  signatures: [
+                    "node-design:row.child-process-cost:not-reached",
+                    "test-design:row.races:not-reached",
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      });
+    });
+  });
+
+  test("--threshold 3 keeps two sessions a candidate", () => {
+    inState((state) => {
+      plant(state, "test-design", {
+        "a.json": record({}),
+        "b.json": record({ session: "s2" }),
+      });
+      expect(list(state, "--threshold", "3")).toMatchObject({
+        envelope: {
+          result: {
+            data: {
+              threshold: 3,
+              patterns: [],
+              candidates: [{ sessions: 2 }],
+            },
+          },
+        },
+      });
+    });
+  });
+
+  test("--threshold 0 is refused by the kernel and reads nothing", () => {
+    inState((state) => {
+      expect(list(state, "--threshold", "0")).toMatchObject({
+        exitCode: 2,
+        envelope: { result: { causeCode: "USAGE_INVALID_INVOCATION" } },
+      });
+    });
+  });
+
+  test("a relative NATHANVALE_SKILLS_STATE_HOME is refused by name", () => {
+    inState((state) => {
+      const ran = runCli(cli, ["pattern", "list", "--json"], {
+        cwd: state,
+        env: { ...baseEnv(state), NATHANVALE_SKILLS_STATE_HOME: "relative" },
+      });
+      expect({
+        exitCode: ran.exitCode,
+        envelope: envelopeOf(ran),
+      }).toMatchObject({
+        exitCode: 3,
+        envelope: {
+          message:
+            "NATHANVALE_SKILLS_STATE_HOME: NATHANVALE_SKILLS_STATE_HOME is relative, which is not an absolute path. Repair: Set NATHANVALE_SKILLS_STATE_HOME or XDG_STATE_HOME to an absolute path, or set HOME, then run skills-retro again.",
+          result: { causeCode: "DOMAIN_RETRO_STATE_ROOT_INVALID" },
+        },
+      });
+    });
+  });
+});
+
+test("a copy of skills-retro without node_modules lists patterns from an unrelated folder", () => {
+  const sterile = testFolder("portable-retro-");
+  const elsewhere = testFolder("unrelated-cwd-");
+  const state = testFolder("retro-state-");
+  try {
+    const copy = join(sterile, "skills-retro");
+    cpSync(skillFolder, copy, {
+      recursive: true,
+      filter: (path) =>
+        !relative(skillFolder, path).split(sep).includes("node_modules"),
+    });
+    plant(state, "test-design", { "a.json": record({}) });
+    const ran = runCli(
+      join(copy, "dist", "cli.mjs"),
+      ["pattern", "list", "--json"],
+      {
+        cwd: elsewhere,
+        env: baseEnv(state),
+      },
+    );
+    expect({ exitCode: ran.exitCode, envelope: envelopeOf(ran) }).toMatchObject(
+      {
+        exitCode: 0,
+        envelope: {
+          result: { data: { candidates: [{ records: [summary("a.json")] }] } },
+        },
+      },
+    );
+  } finally {
+    for (const path of [sterile, elsewhere, state])
+      rmSync(path, { recursive: true, force: true });
+  }
+});

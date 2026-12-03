@@ -26,6 +26,8 @@ const reportingSkillTasks: readonly string[] = [
   "@repo/typescript-design#test",
   "@repo/node-design#build",
   "@repo/node-design#test",
+  "@repo/skills-retro#build",
+  "@repo/skills-retro#test",
 ];
 
 export const bundledPackageTasks: readonly string[] = [

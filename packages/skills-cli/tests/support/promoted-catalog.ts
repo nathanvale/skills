@@ -20,6 +20,12 @@ export const expectedPromotedSkills = [
     portableCli: "skills/engineering/hello-world/dist/cli.mjs",
   },
   {
+    name: "skills-retro",
+    bucket: "engineering",
+    promoted: true,
+    portableCli: "skills/engineering/skills-retro/dist/cli.mjs",
+  },
+  {
     name: "taxonomy-design",
     bucket: "engineering",
     invocation: "model-invoked",

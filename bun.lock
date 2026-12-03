@@ -108,6 +108,18 @@
         "@repo/test-support": "workspace:*",
       },
     },
+    "skills/engineering/skills-retro": {
+      "name": "@repo/skills-retro",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
     "skills/engineering/test-design": {
       "name": "@repo/test-design",
       "version": "0.0.0",
@@ -317,6 +329,8 @@
     "@repo/repository-checks": ["@repo/repository-checks@workspace:packages/repository-checks"],
 
     "@repo/skills-cli": ["@repo/skills-cli@workspace:packages/skills-cli"],
+
+    "@repo/skills-retro": ["@repo/skills-retro@workspace:skills/engineering/skills-retro"],
 
     "@repo/test-design": ["@repo/test-design@workspace:skills/engineering/test-design"],
 
