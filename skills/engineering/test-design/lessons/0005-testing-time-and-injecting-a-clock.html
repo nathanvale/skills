@@ -147,11 +147,29 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson you can test timeouts, deadlines, and retries in milliseconds without fragile sleeps or global clock patches.</p>
 
 <h2>The idea in two sentences</h2>
-<p>Code that depends on wall-clock time should receive a <strong>clock</strong> as an input instead of calling the system clock directly, so a test can advance time in exact steps without waiting. When a test really must measure elapsed time for a child process, measure inside the process being timed and wait on an event or a bounded poll rather than a fixed sleep.</p>
+<p>Code that measures a limit, a deadline or a retry gap should receive a <strong>clock</strong> as an input instead of calling the system clock directly, so a test can advance time in exact steps without waiting. When a test really must measure elapsed time for a child process, measure inside the process being timed and wait on an event or a bounded poll rather than a fixed sleep.</p>
 
 <h2>Why it matters</h2>
 <p>Tests that wait for real seconds are slow and break whenever a build machine gets busy. A parent process that reads the clock for a child's work reads late under load, causing false failures that have nothing to do with your code.</p>
-<p>Injecting a clock also beats patching global timers, because global patches leak between tests and can freeze the test runner itself.</p>
+<p>Injecting a clock also beats patching the global clock, because global patches leak between tests and can freeze the test runner itself.</p>
+
+<h2>Two clocks, two seams</h2>
+<table>
+  <tr><th>Clock</th><th>Use it for</th><th>How the code gets it</th></tr>
+  <tr><td><strong>Monotonic</strong>: only moves forward (<code>performance.now()</code>)</td><td>Every limit, deadline and elapsed time</td><td>Through something the code already receives, such as its run or host object</td></tr>
+  <tr><td><strong>Wall</strong>: the calendar time, which can jump (<code>Date.now()</code>)</td><td>Timestamps written to records; comparisons with file times</td><td>Through its own seam, never the monotonic one</td></tr>
+</table>
+<p>Code that reads <code>performance.now()</code> directly leaves its limit provable only by really waiting. In the test, hold the time in a variable, set it between actions, and assert the time the code reports or acts on.</p>
+<p>An injected clock steers the decision ("has the limit passed?"); timers still schedule the wait. When the test must also skip the sleep, add the runner's fake timers, and say which clock they replace: many freeze <code>Date.now()</code> and <code>performance.now()</code> as well as <code>setTimeout</code>.</p>
+
+<h2>Seen in a real repository</h2>
+<table>
+  <tr><th>What the test does</th><th>What it proves</th></tr>
+  <tr><td>The run clock goes 1000, 1250, 1400 between two records</td><td>The records report 250 and 400: elapsed time is read from the run clock</td></tr>
+  <tr><td>Fake timers freeze the process clock while the run clock jumps past a 200 millisecond lock-wait limit</td><td>The wait gives up after one retry: the limit is decided by the run clock, not the process clock</td></tr>
+  <tr><td>Record timestamps stay on <code>Date.now()</code></td><td>Wall time keeps its own seam</td></tr>
+</table>
+<p>This is agent-cli-kernel pull request 241, which hands add-ons the run's monotonic clock as <code>RunControl.now</code>.</p>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>
@@ -166,6 +184,11 @@ footer {
 <details>
   <summary>An asynchronous job finishes on another thread. Should the test sleep for 100 milliseconds and then assert?</summary>
   <p>No. Never use sleep to stand in for an event. Wait for the completion signal, or poll for the expected condition with a clear timeout bound.</p>
+</details>
+
+<details>
+  <summary>Your test passes with an injected clock. How do you know the code reads it?</summary>
+  <p>Run a negative control: put the code back on the process clock and run the test again. It must go red. In the first row above, the records would report about 0 instead of 250 and 400.</p>
 </details>
 
 <h2>Read next</h2>

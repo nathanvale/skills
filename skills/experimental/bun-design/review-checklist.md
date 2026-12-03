@@ -23,7 +23,7 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - a `$` script relying on GNU/BSD flags of a Bun Shell builtin (`rm`, `ls`, `cat`, `mv`, `mkdir`) or assuming `/bin/sh` behaviour for `bun ./script.sh`;
 - **Always:** `process.stdout.write(big)` followed by `process.exit()` on a pipe;
 - **Always:** an unawaited `Bun.write()` before process exit;
-- `Bun.write` or `FileSink` trusted for durable, atomic journal writes instead of `node:fs` (`open`, `write`, `fsync`, `rename`);
+- `Bun.write` or `FileSink` trusted for durable, atomic journal writes instead of `node:fs` (unique temp `open`, `write`, `fsync`, `rename`, directory `fsync`);
 - a Bun web stream (`Bun.spawn`, `Bun.file().stream()`) passed to `node:stream` `isReadable`, `isWritable`, `isErrored` or `Readable.isDisturbed`;
 - an async generator stream awaiting without passing an `AbortSignal`;
 - **Always:** a `Worker` script (or its static imports) running a top-level `await` before installing `self.onmessage`;

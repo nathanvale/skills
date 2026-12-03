@@ -35,7 +35,7 @@ Checked 2026-12-03. These sources inform rule families; reputation is not proof.
 - Robert C. Martin, *Clean Code* (2008), chapter 9: unit tests.
 - Len Bass, Paul Clements and Rick Kazman, *Software Architecture in Practice*, 4th edition (2021): testability. Its advice on test-only accessors is not followed here.
 - J.B. Rainsberger, interview in Kent C. Dodds' Testing JavaScript: contract tests for test doubles.
-- agent-cli-kernel: `docs/standards/` (test proof, test harness, planted faults, single-witness lessons), its planted-fault records, and the evidence gathered on 3 December 2026 (mutation run, bug replay, flaky-test reruns, repair drill).
+- agent-cli-kernel: `docs/standards/` (test proof, test harness, planted faults, single-witness lessons), its planted-fault records, and the evidence gathered on 3 December 2026 (mutation run, bug replay, flaky-test reruns, repair drill); pull request 241 for the run clock (`RunControl.now`).
 - Vladimir Khorikov, *Unit Testing: Principles, Practices, and Patterns* (2020): the four pillars, managed and unmanaged dependencies, humble objects, testing the database.
 - Maurício Aniche, *Effective Software Testing* (2022): specification-based and structural testing, contracts, property-based testing, test doubles, test code quality.
 - Michael C. Feathers, *Working Effectively with Legacy Code* (2004): characterization tests, effect sketches and pinch points, sprout and wrap, dependency-breaking techniques (those that need a test-only setter or override are not followed here).
