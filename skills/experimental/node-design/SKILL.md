@@ -1,21 +1,21 @@
 ---
 name: node-design
-description: "Write, change or review Node-style TypeScript on Node or Bun: apply the runtime and architecture decisions agents skip by default (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a lint or test gate over prose, and teach the ideas to a person who asks."
+description: "Write, change or review Node-style TypeScript on Node or Bun: apply runtime and architecture decisions agents skip (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer lint or test gates over prose, and teach when asked."
 ---
 
 # Node Design
 
-- **Situations:** scan [situations.md](situations.md) before a review, new code or tests, or when no decision below settles the case.
+- **Situations:** scan [situations.md](situations.md) before review, new code or tests, or when no decision below applies.
 - **Citing a book, chapter, item or section** (any mode): first follow [owned-copies.md](owned-copies.md).
-- **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate that would hold it.
+- **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate holding it.
 
 ## Steer (default)
 
-You were asked to design, write or change Node or Bun TypeScript.
+Design, write or change Node or Bun TypeScript.
 
-1. **Apply** every decision under Decide to the code, with the Bun note of each situations row you use.
-2. **Update** every reader of what you changed, tests included: search for the old names; list any you cannot see. Test edits follow test-design.
-3. **Check** your change against every line of [review-checklist.md](review-checklist.md); for a one-function change, its **Always** lines and each line the change touches.
+1. **Apply** every Decide decision, plus the Bun note on each situations row used.
+2. **Update** every reader of changed code, tests included: search old names; list unseen readers. Test edits follow test-design.
+3. **Check** against every line of [review-checklist.md](review-checklist.md); for a one-function change, check **Always** and touched lines.
 
 <!-- BEGIN:skills-blocks-steer-mode-done -->
 
@@ -25,7 +25,7 @@ Steer is done when your final reply gives the result of every line of Done and n
 
 ## Review
 
-You were asked to review Node or Bun TypeScript.
+Review Node or Bun TypeScript.
 
 <!-- BEGIN:skills-blocks-review-mode -->
 
@@ -41,12 +41,12 @@ Review is done when your reply names every line of review-checklist.md as a find
 
 ## Teach
 
-A person asks to understand a decision or a term.
+Explain a decision or term when asked.
 
 1. **Name** the decision and its situations row.
-2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it yourself; a row with no lesson has none.
+2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it; skip if none.
 3. **Cite** the row's source.
-4. **Answer** their questions, with terms from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
+4. **Answer** using [vocabulary.md](vocabulary.md) terms. Teach is done when they decide; then return to Steer.
 
 ## Decide
 
