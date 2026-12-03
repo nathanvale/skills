@@ -154,8 +154,8 @@ footer {
 <p>An emitter with no <code>error</code> listener turns the first emitted error into an uncaught crash, while a blanket no-op listener hides real faults; decide deliberately per emitter (especially on <code>stdout</code>/<code>stderr</code> for <code>EPIPE</code>). This holds on Bun too, though TTY stream ref quirks mean you should always verify self-exit on the pinned Bun version.</p>
 
 <h2>Before and after</h2>
-<p>Before: listeners stay attached if the loop breaks early or the abort signal never fires, and an unhandled timer pins the process.</p>
-<pre><code>async function waitForKey(
+<p>Before: <code>once</code> leaves the unused listener attached if the other path fires first, and an already-aborted signal hangs forever.</p>
+<pre><code>function waitForKey(
   source: NodeJS.EventEmitter,
   signal: AbortSignal,
 ): Promise&lt;string&gt; {
@@ -165,11 +165,12 @@ footer {
   });
 }</code></pre>
 
-<p>After: both listeners are removed on whichever path settles first, and a helper iterator cleans up in <code>finally</code> when the caller breaks out.</p>
-<pre><code>async function waitForKey(
+<p>After: an already-aborted signal rejects immediately, and whichever path settles first removes both listeners.</p>
+<pre><code>function waitForKey(
   source: NodeJS.EventEmitter,
   signal: AbortSignal,
 ): Promise&lt;string&gt; {
+  if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise((resolve, reject) =&gt; {
     const cleanup = () =&gt; {
       source.off("key", onKey);

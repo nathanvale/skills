@@ -191,7 +191,7 @@ async function withDeadline&lt;T&gt;(
 </details>
 <details>
   <summary>Why is <code>return await run(controller.signal)</code> needed inside the <code>try/finally</code> block?</summary>
-  <p>Without <code>await</code>, the <code>finally</code> block could still wait in an async function, and any local <code>catch</code> would be bypassed. <code>return await</code> keeps the lifecycle of the work and the cleanup aligned.</p>
+  <p>Without <code>await</code>, <code>finally</code> runs immediately before <code>run()</code> finishes and clears the deadline timer on tick zero, disabling the timeout completely. <code>return await</code> keeps the timer armed until <code>run()</code> settles.</p>
 </details>
 <details>
   <summary>What should you do when an operation ignores <code>AbortSignal</code> (for example a third-party call)?</summary>

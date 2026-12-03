@@ -187,8 +187,8 @@ async function safeRead(path: string): Promise&lt;string | null&gt; {
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>
 <details>
-  <summary>Does <code>finally</code> still run if you write <code>return promise</code> inside <code>try</code>?</summary>
-  <p>Yes, <code>finally</code> waits in an <code>async</code> function, but <code>catch</code> does not see the rejection without <code>return await</code>. Also beware: throwing inside <code>finally</code> replaces the original error.</p>
+  <summary>Does <code>finally</code> wait for the promise if you write <code>return promise</code> inside <code>try</code>?</summary>
+  <p>No. Without <code>return await</code>, <code>finally</code> runs immediately before the promise settles (clearing timers or releasing locks too early) and <code>catch</code> misses rejections. Use <code>return await</code> so both wait for settlement; also beware that throwing inside <code>finally</code> replaces the original error.</p>
 </details>
 <details>
   <summary>When one promise in <code>Promise.all</code> rejects, do the other promises stop?</summary>
@@ -200,7 +200,7 @@ async function safeRead(path: string): Promise&lt;string | null&gt; {
 </details>
 
 <h2>Read next</h2>
-<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 3, Callbacks and Events ("Propagating errors"); Chapter 5, Asynchronous Control Flow Patterns with Promises and Async/Await ("The \"return\" versus \"return await\" trap", "Antipattern: using async/await with Array.forEach for serial execution", "Parallel execution", "Limited parallel execution", "The problem with infinite recursive promise resolution chains").</p>
+<p>Casciaro and Mammino, <em>Node.js Design Patterns</em>, 3rd edition: Chapter 3, Callbacks and Events ("Propagating errors"); Chapter 5, Asynchronous Control Flow Patterns with Promises and Async/Await ('The "return" versus "return await" trap', "Antipattern: using async/await with Array.forEach for serial execution", "Parallel execution", "Limited parallel execution", "The problem with infinite recursive promise resolution chains").</p>
 
 <footer>
   Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.

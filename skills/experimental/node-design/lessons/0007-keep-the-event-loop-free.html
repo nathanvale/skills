@@ -170,8 +170,11 @@ footer {
     return Promise.resolve({ kind: "budget" });
   }
   return new Promise((resolve) =&gt; {
+    let settled = false;
     const worker = new Worker(workerUrl);
     const finish = (result: { kind: "matched"; value: boolean } | { kind: "budget" }) =&gt; {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       worker.terminate();
       resolve(result);

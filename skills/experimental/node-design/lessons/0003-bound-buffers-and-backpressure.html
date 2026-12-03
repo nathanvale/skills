@@ -187,10 +187,12 @@ function flood(out: NodeJS.WritableStream, lines: readonly string[]): void {
   return { bytes: concatBytes(kept, stored), truncated };
 }
 
+import { once } from "node:events";
+
 async function writeLines(out: NodeJS.WritableStream, lines: readonly string[]): Promise&lt;void&gt; {
   for (const line of lines) {
     if (!out.write(`${line}\n`)) {
-      await new Promise&lt;void&gt;((resolve) =&gt; out.once("drain", resolve));
+      await once(out, "drain");
     }
   }
 }</code></pre>
