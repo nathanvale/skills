@@ -2,11 +2,14 @@
 
 ## Contexts
 
-- [Skills plugin](./GLOSSARY.md): Claude Code coordinator session hooks and shared coordination state
+- [Skills plugin](./GLOSSARY.md): Claude Code coordinator session hooks, shared coordination state, and pattern words shared by skills
+- [Test design](./skills/engineering/test-design/SKILL.md#vocabulary): what a test proves, test doubles, dependencies and suite strength
+- [TypeScript design](./skills/experimental/typescript-design/SKILL.md#vocabulary): branded types, unions, trust boundaries and type assertions
 - [Google Contacts](./skills/in-progress/google-contacts/GLOSSARY.md): address book auditing, evidence-backed enrichment, duplicate merging, and safe mutation planning for Google Contacts
 - [CV Tailor](./skills/productivity/cv-tailor/GLOSSARY.md): evidence-backed CV tailoring, Gap tracking, recruiter Boolean screening, and blind Pile testing with Synthetic pages
 
 ## Relationships
 
-- **Skills plugin ↔ Google Contacts**: Independent bounded contexts with no shared storage or vocabulary. **State folder** belongs exclusively to the Skills plugin context, while **Contact ledger** (`GOOGLE_CONTACTS_LEDGER_DIR`, or `google-contacts/ledger` under the **Suite root** `$NATHANVALE_SKILLS_DATA_HOME`, `$XDG_DATA_HOME/nathanvale-skills` or `$HOME/.local/share/nathanvale-skills`) belongs exclusively to Google Contacts so their directories and environment variables never collide.
+- **Skills plugin ↔ Google Contacts**: Independent bounded contexts with no shared storage or vocabulary. **State folder** belongs exclusively to the Skills plugin context, while **Contact ledger** (`GOOGLE_CONTACTS_LEDGER_DIR`, or `google-contacts/ledger` under the **Suite root** `$NATHANVALE_SKILLS_DATA_HOME`, `$XDG_DATA_HOME/nathanvale-skills` or `$HOME/.local/share/nathanvale-skills`) belongs exclusively to Google Contacts so their directories and environment variables never collide. The Skills plugin's **Book library** is `book-library.json` directly under the same **Suite root**, beside `google-contacts/`.
 - **External vocabularies**: `agent-cli-kernel` (`changing.md`) also uses the phrase "state folder" to mean a host command's `State add-on` root directory and calls an unconfirmed started transaction an `unresolved case`. Inside the Google Contacts bounded context, those two concepts are always named **Contact ledger** and **Unfinished mutation**. Contract terms (`Command`, `Station`, `Cause row`, `Handoff`, `Effect class`, `State add-on`, `Programs add-on`) are owned by `agent-cli-kernel`, and software design terms (`Module`, `Interface`, `Seam`, `Adapter`, `Depth`, `Leverage`, `Locality`) are owned by `codebase-design`.
+- **Test design and TypeScript design → codebase-design and Skills plugin**: Both skills defer software design terms (`Seam`, `Module`, `Interface`, `Adapter`) to `codebase-design` and shared pattern words (**Steer mode**, **Teach mode**, **Lesson**, **Situations table**, **Owned copy**, **Book library**, **Gate**, **Fitness function**, **Finding**) to the Skills plugin glossary. Each skill keeps short working lines because the skills install separately.

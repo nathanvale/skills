@@ -144,14 +144,14 @@ footer {
   <h1>Test doubles: stub, fake, spy and mock</h1>
 </header>
 
-<p class="win"><strong>Your win:</strong> after this lesson you can name the four kinds of test double and pick the lightest stand-in that does not couple your test to internal calls.</p>
+<p class="win"><strong>Your win:</strong> after this lesson you can name the four kinds of test double and pick the lightest test double that does not couple your test to internal calls.</p>
 
 <h2>The idea in two sentences</h2>
-<p>A <strong>test double</strong> is any stand-in for a real collaborator you do not own or cannot control, such as a clock, network service, or another process. The four common kinds differ in what they do: a <strong>stub</strong> returns canned answers, a <strong>fake</strong> is a working lightweight implementation (such as an in-memory store), a <strong>spy</strong> records calls so you can inspect them afterward, and a <strong>mock</strong> enforces pre-programmed expectations about exact calls.</p>
+<p>A <strong>test double</strong> is any replacement for a real collaborator you do not own or cannot control, such as a clock, network service, or another process. The four common kinds differ in what they do: a <strong>stub</strong> returns canned answers, a <strong>fake</strong> is a working lightweight implementation (such as an in-memory store), a <strong>spy</strong> records calls so you can inspect them afterward, and a <strong>mock</strong> enforces pre-programmed expectations about exact calls.</p>
 
 <h2>Why it matters</h2>
-<p>Calling every stand-in a "mock" hides an important trade-off. Mocks that assert exact internal method names and call counts break whenever you refactor how the work is done, even when the observable result is unchanged.</p>
-<p>Prefer real code for what you own, and a simple stub or fake at the boundary of what you do not own. Never replace the unit under test itself with a test double.</p>
+<p>Calling every test double a "mock" hides an important trade-off. Mocks that assert exact internal method names and call counts break whenever you refactor how the work is done, even when the observable result is unchanged.</p>
+<p>Prefer real code for what you own, and a simple stub or fake for what you do not own. Never replace the code under test itself with a test double.</p>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>
@@ -160,7 +160,7 @@ footer {
   <p>A fake. It has real working behaviour, just simplified so it runs fast in memory without touching disk.</p>
 </details>
 <details>
-  <summary>You pass a stand-in clock that always returns <code>2026-01-01T00:00:00Z</code> and records nothing. Which kind of test double is that?</summary>
+  <summary>You pass a replacement clock that always returns <code>2026-01-01T00:00:00Z</code> and records nothing. Which kind of test double is that?</summary>
   <p>A stub. It supplies a fixed answer to the code under test without asserting how or how often it was called.</p>
 </details>
 <details>

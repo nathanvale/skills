@@ -150,7 +150,7 @@ footer {
 <p>When your claim is about argument parsing, help text, signals, exit codes, or standard output and error streams, run the real public executable as a child process. Assert the exit code, signal, and standard error together as one result, and check standard output and standard error separately.</p>
 
 <h2>Why it matters</h2>
-<p>Calling an internal handler function skips the real entry point: argument parsing, environment variables, signal handling, and process exit codes are never exercised. Reporting that lower-layer pass as proof of the command creates a hidden boundary bug.</p>
+<p>Calling an internal handler function skips the real entry point: argument parsing, environment variables, signal handling, and process exit codes are never exercised. Reporting that lower-layer pass as proof of the command creates a hidden layer bug.</p>
 <p>Asserting exit code, signal, and standard error together also saves debugging time. Instead of seeing only "expected 0, received 1", the failure message prints the child process's own error text right away.</p>
 
 <h2>Check yourself</h2>

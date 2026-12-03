@@ -14,8 +14,8 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | Logic that does not need a real process | An in-process test at the same public seam | Freeman and Pryce, chapter 1; Kent C. Dodds, Testing Trophy | [0007](lessons/0007-in-process-tests-at-the-public-seam.html) |
 | A dependency outside your process | First ask who else sees it. Managed (only your program reads it, like your own files): use it for real and check final state. Unmanaged (others see it: output, exit status, network, files others read): replace it at the last link you own and assert exactly what leaves | Khorikov, *Unit Testing*, 8.2 and 9.1; Freeman and Pryce, chapter 8 | [0008](lessons/0008-wrapping-tools-you-do-not-own.html) |
 | Stored data whose layout may change | Read it through one reader seam, not the files. A frozen layout can be read directly | Freeman and Pryce, chapter 24; Fowler, Repository | [0009](lessons/0009-reading-stored-data-through-a-reader-seam.html) |
-| A new refusal or bound | A planted fault the test must catch | Fowler, *Refactoring*, chapter 4 | [0010](lessons/0010-fault-seeding-and-proving-red.html) |
-| "Are these tests good enough?" | Planted faults; then a coverage map to find code no test runs; then a sampled mutation run on covered lines only | Fowler, *Refactoring*, chapter 4; Google, State of Mutation Testing | [0011](lessons/0011-mutation-testing-and-suite-strength.html) |
+| A new refusal or bound | A seeded fault the test must catch | Fowler, *Refactoring*, chapter 4 | [0010](lessons/0010-fault-seeding-and-proving-red.html) |
+| "Are these tests good enough?" | Seeded faults; then a coverage map to find code no test runs; then a sampled mutation run on covered lines only | Fowler, *Refactoring*, chapter 4; Google, State of Mutation Testing | [0011](lessons/0011-mutation-testing-and-suite-strength.html) |
 | A test that sometimes fails | Measure its margin first; remove the non-determinism; never widen the bound under test; fix or delete it | Fowler, Eradicating Non-Determinism in Tests; Clausen, *Five Lines of Code* | [0012](lessons/0012-eradicating-flaky-tests.html) |
 | A test that may be redundant | Delete only if it adds no confidence and tells a reader nothing new | Beck, *Test-Driven Development by Example*, chapter 32 | [0013](lessons/0013-when-to-delete-a-redundant-test.html) |
 | A slow suite | Presubmit runs fast hermetic tests; slower ones run after merge | *Software Engineering at Google*, chapter 23 | [0001](lessons/0001-hermetic-tests-presubmit-post-submit.html) |
@@ -24,27 +24,27 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | A fake that stubs members the code never calls | Narrow the interface to what the consumer uses | van Deursen and Seemann, 10.3 |  |
 | A fake standing in for a real collaborator | A contract test that the fake and the real thing both pass | J.B. Rainsberger, Testing JavaScript interview |  |
 | A structural rule kept in prose or review: layers, imports, cycles | An automated check (a fitness function); legitimate exceptions in a reviewed exclusion file, never a loosened check | Ford et al., *Software Architecture: The Hard Parts*, chapters 1 and 5 |  |
-| An invariant written in a comment | Remove it by design; else make the type system enforce it; else a test; prose last | Clausen, *Five Lines of Code*, 7.3 |  |
+| An invariant written in a comment | typescript-design owns this row; follow its situations.md | Clausen, *Five Lines of Code*, 7.3 |  |
 | A stateful module: a journal, lease or state machine | Check its invariant after construction and after every public operation | Meyer, *Object-Oriented Software Construction*, 11.8 |  |
 | A check that rejects a record when any of several fields is bad | One test per field, each broken alone | Kernel mutation run, 3 December 2026 |  |
 | A refusal with several guards that could fire | Shape the input so only the named guard can refuse, and assert its message | agent-cli-kernel `docs/standards/test-proof.md` |  |
 | A test claiming code ignores an input | First show the input changes the result when nothing blocks it | agent-cli-kernel commit 315de28 |  |
-| A claim that something wrote nothing | Inspect each write's target; a later ledger line proves nothing | agent-cli-kernel commits f754f36, 8cbec55 |  |
+| A claim that something wrote nothing | Inspect each write's target; a later journal line proves nothing | agent-cli-kernel commits f754f36, 8cbec55 |  |
 | A write whose call can fail after its bytes land | Inject the failure after the write, and check the records still agree | Independent review of the state-journal model, 3 December 2026 |  |
 | An executable model of the code | Check the model has every failure path the code has, no guard the code lacks, and no invariant that can never fail | Independent review of the state-journal model, 3 December 2026 |  |
-| A bug fixed in the past | Re-plant the old defect on today's code and confirm a test still catches it | Kernel bug replay: 3 of 23 old fixes had lost their test |  |
+| A bug fixed in the past | Re-seed the old defect on today's code and confirm a test still catches it | Kernel bug replay: 3 of 23 old fixes had lost their test |  |
 | A server or listener in a test | Bind port 0 and read the chosen port back | Kent C. Dodds, Testing JavaScript, Node backends |  |
 | Code that both decides and does input or output | Split it: a pure decision core tested by its output, and a thin shell with a few real-process tests | Khorikov, *Unit Testing*, 6.3 and 7.1 (humble object) |  |
 | Logic that must cause side effects | Return the effects as values, apply them in the shell; test the values with no mocks | Khorikov, 7.4 |  |
-| A test that must call two methods to finish one operation | Fix the production API so one call completes it | Khorikov, 3.1 |  |
+| A test that must call two methods to finish one operation | Fix the production interface so one call completes it | Khorikov, 3.1 |  |
 | A private method that is hard to reach from a test | Extract the concept hiding there, or delete dead code; never widen visibility | Khorikov, 11.1 |  |
 | Tests against files, a database or locks | Clean at the start, not the end; a fresh handle per phase; never a lookalike in-memory store, which hides rename and lock behaviour | Khorikov, chapter 10 |  |
 | Deciding whether a test is worth keeping | Score it on catching regressions, surviving refactors, speed and upkeep; a zero on any one means drop it | Khorikov, 4.4 |  |
-| A function with several inputs and outputs to test | Derive cases from the spec first: partitions per input and per interacting pair, each boundary from both sides, each exceptional input once; then check coverage; then read the code | Aniche, *Effective Software Testing*, chapter 2 |  |
+| A function with several inputs and outputs to test | Derive cases from the spec first: partitions per input and per interacting pair, each boundary value from both sides, each exceptional input once; then check coverage; then read the code | Aniche, *Effective Software Testing*, chapter 2 |  |
 | A guard with several joined conditions | One case per condition showing it alone flips the result (N plus one cases); a condition that never can is redundant | Aniche, chapter 3 |  |
 | A line that no test covers | Decide whether it is a missed case, a gap in the spec, or deliberate, and record the decision | Aniche, chapter 3 |  |
 | A change to a command's flags or output shape | Accepting fewer inputs or promising less output breaks callers; the reverse is safe | Aniche, chapter 4 |  |
-| A method that both returns a value and changes the world | Split it: stub the query, check the command's effect | Aniche, chapter 6 |  |
+| A method that both returns a value and changes the world | Split it: stub the query, check the command method's effect | Aniche, chapter 6 |  |
 | A covered method you suspect is never really checked | Replace its body with a trivial value; if the suite stays green it was covered but not tested | Aniche, chapter 9 |  |
 | Parts each unit-tested on their own | One test that builds them the way production wires them, with a few realistic inputs | Aniche, chapter 9 |  |
 | A test that needs many doubles, a huge file, or an urge to test a private function | Treat it as design feedback and change the production code | Aniche, chapter 7 |  |
@@ -53,11 +53,11 @@ Each row names the book or source that backs it; see [sources.md](sources.md).
 | A passing test that might not run the line you change | Check it cannot pass through another branch with the same answer | Feathers, chapter 13 |  |
 | New behaviour needed inside untested code | Put it in a new tested function or a wrapper; make only mechanical edits to the old code; test the call into the new code too | Feathers, chapters 2 and 6 |  |
 | A module that cannot load in a test | Move the pure logic into a module that never imports the troublesome one | Feathers, Part III, adapted to ES modules |  |
-| Something you cannot build in a test | Write a test that only constructs it, to list the blockers; then use it real, pass a stand-in that throws if touched, or narrow the type it needs | Feathers, chapter 9 |  |
-| A dependency to swap in TypeScript | Pass a function, or a small record of functions, in from the wiring point; a narrow type alias or `Pick` instead of a big interface | Feathers, Part III, adapted |  |
+| Something you cannot build in a test | Write a test that only constructs it, to list the blockers; then use it real, pass a test double that throws if touched, or narrow the type it needs | Feathers, chapter 9 |  |
+| A dependency to swap in TypeScript | Pass a function, or a small record of functions, in from the wiring point; a narrow type alias or `Pick` instead of a wide interface type | Feathers, Part III, adapted |  |
 | Refactoring code before any test exists | Extract the smallest nameable pieces, one change per edit; keep automated edits in separate commits; a green type check is not a behaviour check | Feathers, chapters 22 and 23 |  |
 
-## By kind of boundary
+## By kind of external system
 
 - **Command-line programs:** run the public executable for any claim about
   parsing, help, streams, signals or exit status. Keep machine-readable stdout

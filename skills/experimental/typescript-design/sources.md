@@ -31,11 +31,11 @@ Name them in a finding instead of restating their content.
 - Martin Fowler, *Refactoring*, 2nd edition (2018): Remove Flag Argument.
 - Neal Ford, Mark Richards, Pramod Sadalage and Zhamak Dehghani, *Software Architecture: The Hard Parts* (2021): fitness functions.
 
-## Your own copy
+## Owned copies
 
-These books are cited by chapter, item or section and never copied. A user who
-owns a PDF or EPUB can give its path; the skill then checks findings against it and
-points people to the page or section in teach mode (see SKILL.md, "Your own copy").
+These books are cited by chapter, item or section and never copied. A person
+who owns a PDF or EPUB can give its path once; it is kept in their book
+library and checked when a claim needs it (see SKILL.md, "Owned copies").
 
 ## Refresh
 
