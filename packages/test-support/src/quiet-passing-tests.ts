@@ -1,12 +1,13 @@
 import * as bunTest from "bun:test";
 import { afterAll, mock, onTestFinished } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { formatWithOptions } from "node:util";
 
 const heldConsoleMethods = ["log", "info", "debug"] as const;
 type HeldConsoleMethod = (typeof heldConsoleMethods)[number];
 type HeldConsoleCall = {
   readonly method: HeldConsoleMethod;
-  readonly args: readonly unknown[];
+  readonly text: string;
 };
 type AnyFunction = (...args: unknown[]) => unknown;
 
@@ -43,8 +44,29 @@ let passedBodyAwaitingAfterEach: HeldTest | undefined;
 const bunAfterEach = bunTest.afterEach;
 const bunTestFunction = bunTest.test;
 
+const consoleObjectDepth = 2;
+
+function startsWithFormatString(args: readonly unknown[]): boolean {
+  return (
+    args.length > 1 && typeof args[0] === "string" && args[0].includes("%")
+  );
+}
+
+function textAtLogTime(args: readonly unknown[]): string {
+  const colors = Bun.enableANSIColors;
+  if (startsWithFormatString(args))
+    return formatWithOptions({ colors }, ...args);
+  return args
+    .map((arg) =>
+      typeof arg === "string"
+        ? arg
+        : Bun.inspect(arg, { colors, depth: consoleObjectDepth }),
+    )
+    .join(" ");
+}
+
 function replay(calls: readonly HeldConsoleCall[]): void {
-  for (const call of calls) realConsole[call.method](...call.args);
+  for (const call of calls) realConsole[call.method](call.text);
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
@@ -230,7 +252,7 @@ export function holdPassingTestConsoleOutput(): void {
     testConsole[method] = (...args: unknown[]) => {
       const held = heldTests.getStore();
       if (held === undefined || held.finished) realConsole[method](...args);
-      else held.calls.push({ method, args });
+      else held.calls.push({ method, text: textAtLogTime(args) });
     };
   afterAll(replayTestsThatNeverFinished);
   const test = heldTestApi(bunTestFunction, "test");
