@@ -165,9 +165,9 @@ function isDnsFailure(err: Error): boolean {
   return err.name === "DNSException";
 }</code></pre>
 
-<p>After: checks <code>isTTY</code>, classifies errors by <code>code</code>, and compares <code>Bun.version</code> against the pinned version at startup or doctor time.</p>
+<p>After: checks <code>isTTY</code> before asking <code>hasColors()</code>, classifies errors by <code>code</code>, and compares <code>Bun.version</code> against the pinned version at startup or doctor time.</p>
 <pre><code>function supportsColor(out: NodeJS.WriteStream): boolean {
-  return out.isTTY === true;
+  return out.isTTY === true &amp;&amp; out.hasColors();
 }
 
 function errorCodeOf(err: unknown): string | undefined {
@@ -190,7 +190,7 @@ function assertPinnedBun(expectedVersion: string): void {
 <p>Answer before you open each one.</p>
 <details>
   <summary>Why check <code>process.stdout.isTTY</code> instead of <code>process.stdout instanceof tty.WriteStream</code>?</summary>
-  <p>In Bun 1.5 (#47395), piped <code>process.stdout</code> is no longer an instance of <code>tty.WriteStream</code>, so <code>instanceof</code> and <code>hasColors()</code> change behaviour across the upgrade. <code>isTTY</code> stays reliable.</p>
+  <p>In Bun 1.5 (#47395), piped <code>process.stdout</code> is no longer an instance of <code>tty.WriteStream</code>, so an <code>instanceof</code> gate changes behaviour across the upgrade. <code>isTTY</code> stays reliable, but it only says the stream is a terminal: keep <code>hasColors()</code> behind it, because a terminal can still have color off (<code>NO_COLOR</code>, <code>TERM=dumb</code>) and on Bun 1.4.4 a piped <code>process.stdout</code> still answers <code>hasColors()</code> with <code>true</code>.</p>
 </details>
 <details>
   <summary>What should you check before relying on a <code>bun build --compile</code> flag or binary size budget?</summary>

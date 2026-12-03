@@ -147,7 +147,7 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson you can launch child processes on Bun without losing runtime env updates, leaking memory into unread pipes, misreading signal exits, or leaving grandchildren alive.</p>
 
 <h2>The idea in two sentences</h2>
-<p>Always pass an explicit <code>env</code> object, explicit <code>stderr</code> handling, and your own byte-capped reader to <code>Bun.spawn</code>, and pace <code>proc.stdin</code> with <code>await proc.stdin.flush()</code> and <code>await proc.stdin.end()</code>. Classify exits by checking <code>proc.signalCode</code> before <code>proc.exitCode</code>, check <code>exitedDueToTimeout</code> on <code>Bun.spawnSync</code>, and manage process-group termination yourself because <code>timeout</code> sends one signal to one pid.</p>
+<p>Always pass an explicit <code>env</code> object, explicit <code>stderr</code> handling, and your own byte-capped reader to <code>Bun.spawn</code>, stop an over-cap child with <code>SIGTERM</code>, a grace period, then <code>SIGKILL</code>, and pace <code>proc.stdin</code> with <code>await proc.stdin.flush()</code> and <code>await proc.stdin.end()</code>. Classify exits by checking <code>proc.signalCode</code> before <code>proc.exitCode</code>, check <code>exitedDueToTimeout</code> on <code>Bun.spawnSync</code>, and manage process-group termination yourself because <code>timeout</code> sends one signal to one pid.</p>
 
 <h2>Why it matters</h2>
 <p>Empirical runs on Bun 1.4.4 uncovered four defaults that surprise developers coming from Node. First, omitting <code>env</code> passes the startup snapshot rather than later mutations to <code>process.env</code>. Second, Bun eagerly drains unread <code>stdout: "pipe"</code> streams into memory, so a chatty child does not deadlock while your heap grows unboundedly, and <code>stderr</code> defaults to <code>"inherit"</code> (leaving <code>proc.stderr</code> <code>undefined</code>).</p>
@@ -170,9 +170,9 @@ async function runTool(payload: readonly string[]): Promise&lt;number&gt; {
   return await proc.exited;
 }</code></pre>
 
-<p>After: passes live <code>env</code>, pipes <code>stderr</code>, paces <code>stdin</code>, caps output bytes, and branches on <code>signalCode</code> first.</p>
+<p>After: passes live <code>env</code>, pipes <code>stderr</code>, paces <code>stdin</code>, caps output bytes, escalates <code>SIGTERM</code> to <code>SIGKILL</code> after a grace period so a child that ignores <code>SIGTERM</code> cannot hang the caller, and branches on <code>signalCode</code> first.</p>
 <pre><code>type RunOutcome =
-  | { readonly kind: "signalled"; readonly signal: string; readonly stdout: string; readonly truncated: boolean }
+  | { readonly kind: "signalled"; readonly signal: NodeJS.Signals | number; readonly stdout: string; readonly truncated: boolean }
   | { readonly kind: "exited"; readonly exitCode: number; readonly stdout: string; readonly truncated: boolean };
 
 async function readCapped(
@@ -197,21 +197,27 @@ async function readCapped(
   return { text: kept, truncated };
 }
 
-async function runTool(payload: readonly string[], limitBytes: number): Promise&lt;RunOutcome&gt; {
+async function runTool(payload: readonly string[], limitBytes: number, graceMs: number): Promise&lt;RunOutcome&gt; {
   const proc = Bun.spawn(["my-tool"], {
     env: { ...process.env, TOOL_MODE: "strict" },
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
   });
-  const stdoutPromise = readCapped(proc.stdout, limitBytes, () =&gt; proc.kill("SIGTERM"));
-  const stderrPromise = readCapped(proc.stderr, limitBytes, () =&gt; proc.kill("SIGTERM"));
+  let hardStop: ReturnType&lt;typeof setTimeout&gt; | undefined;
+  const stopChild = (): void =&gt; {
+    proc.kill("SIGTERM");
+    hardStop ??= setTimeout(() =&gt; proc.kill("SIGKILL"), graceMs);
+  };
+  const stdoutPromise = readCapped(proc.stdout, limitBytes, stopChild);
+  const stderrPromise = readCapped(proc.stderr, limitBytes, stopChild);
   for (const line of payload) {
     await proc.stdin.write(`${line}\n`);
     await proc.stdin.flush();
   }
   await proc.stdin.end();
   await proc.exited;
+  clearTimeout(hardStop);
   const [{ text, truncated }] = await Promise.all([stdoutPromise, stderrPromise]);
   if (proc.signalCode !== null) {
     return { kind: "signalled", signal: proc.signalCode, stdout: text, truncated };

@@ -147,7 +147,7 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson your Bun CLIs deliver full piped stdout, persist durable state journals safely, and compose Bun Web streams without subtle type or cancellation mismatches.</p>
 
 <h2>The idea in two sentences</h2>
-<p>Never follow a large <code>process.stdout.write()</code> with <code>process.exit()</code> on a pipe: set <code>process.exitCode</code>, await <code>Bun.write(Bun.stdout, data)</code>, or exit from the write callback, and always await <code>Bun.write()</code> before exiting. Use <code>node:fs</code> (<code>open</code>, <code>write</code>, <code>fsync</code>, <code>rename</code>) for durable atomic journals, compose Bun streams with web <code>pipeTo</code>/<code>pipeThrough</code> rather than Node stream predicates, and pass an <code>AbortSignal</code> into awaits inside async generator streams.</p>
+<p>Never follow a large <code>process.stdout.write()</code> with <code>process.exit()</code> on a pipe: set <code>process.exitCode</code>, await <code>Bun.write(Bun.stdout, data)</code>, or exit from the write callback, and always await <code>Bun.write()</code> before exiting. Use <code>node:fs</code> (<code>open</code> a unique temp file, <code>write</code>, <code>fsync</code>, <code>rename</code>, then <code>fsync</code> the parent directory) for durable atomic journals, compose Bun streams with web <code>pipeTo</code>/<code>pipeThrough</code> rather than Node stream predicates, and pass an <code>AbortSignal</code> into awaits inside async generator streams.</p>
 
 <h2>Why it matters</h2>
 <p>On Bun 1.4.4, <code>process.stdout.write(2 MB); process.exit(0)</code> into a pipe silently truncated 2,000,005 bytes down to 131,072 bytes (three out of three runs) and to 65,536 bytes behind a slow reader, even though small outputs and regular files looked fine. Unawaited <code>Bun.write()</code> calls can likewise be lost on <code>process.exit()</code> (and write to a closed pipe reports <code>EPIPE</code> on Linux in Bun 1.5).</p>
@@ -164,17 +164,28 @@ async function saveJournal(path: string, record: string): Promise&lt;void&gt; {
   await Bun.write(path, record);
 }</code></pre>
 
-<p>After: awaits <code>Bun.write(Bun.stdout, ...)</code> (or sets <code>process.exitCode</code>) and uses <code>node:fs/promises</code> open, write, <code>sync</code>, close and rename for atomic durable state.</p>
-<pre><code>import { open, rename } from "node:fs/promises";
+<p>After: awaits <code>Bun.write(Bun.stdout, ...)</code> (or sets <code>process.exitCode</code>) and uses <code>node:fs/promises</code> to open a temp file that is unique per write, write, <code>sync</code>, close, rename, and then <code>sync</code> the parent directory for atomic durable state.</p>
+<pre><code>import { randomUUID } from "node:crypto";
+import { open, rename } from "node:fs/promises";
+import { dirname } from "node:path";
 
 async function emitReport(json: string): Promise&lt;void&gt; {
   await Bun.write(Bun.stdout, json);
   process.exitCode = 0;
 }
 
+async function syncDirectory(directory: string): Promise&lt;void&gt; {
+  const handle = await open(directory, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
 async function saveJournalAtomically(path: string, record: string): Promise&lt;void&gt; {
-  const tempPath = `${path}.tmp-${process.pid}`;
-  const handle = await open(tempPath, "w", 0o600);
+  const tempPath = `${path}.tmp-${process.pid}-${randomUUID()}`;
+  const handle = await open(tempPath, "wx", 0o600);
   try {
     await handle.writeFile(record, "utf8");
     await handle.sync();
@@ -182,6 +193,7 @@ async function saveJournalAtomically(path: string, record: string): Promise&lt;v
     await handle.close();
   }
   await rename(tempPath, path);
+  await syncDirectory(dirname(path));
 }</code></pre>
 
 <h2>Check yourself</h2>
@@ -192,7 +204,7 @@ async function saveJournalAtomically(path: string, record: string): Promise&lt;v
 </details>
 <details>
   <summary>Why use <code>node:fs</code> instead of <code>Bun.write()</code> for a crash-safe state journal?</summary>
-  <p>Bun's File I/O documentation does not claim <code>fsync</code> or atomic temp-file replacement for <code>Bun.write()</code>. Writing a temporary file, calling <code>sync()</code>, closing in <code>finally</code>, and calling <code>rename()</code> makes durability explicit.</p>
+  <p>Bun's File I/O documentation does not claim <code>fsync</code> or atomic temp-file replacement for <code>Bun.write()</code>. Writing a temporary file whose name is unique per write (opened with <code>"wx"</code> so two concurrent saves never share it), calling <code>sync()</code>, closing in <code>finally</code>, calling <code>rename()</code>, and then calling <code>sync()</code> on the parent directory makes durability explicit: the last step is what makes the renamed directory entry survive a power loss.</p>
 </details>
 <details>
   <summary>Why must an async generator stream on Bun pass an <code>AbortSignal</code> into its awaits?</summary>
