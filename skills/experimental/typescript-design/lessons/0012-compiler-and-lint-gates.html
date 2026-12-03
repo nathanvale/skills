@@ -169,7 +169,7 @@ footer {
 <p>Answer before you open each one.</p>
 <details>
   <summary>Reviewers keep leaving comments saying "do not use <code>as</code> casts here". What should you do?</summary>
-  <p>Enable the typescript-eslint rule <code>consistent-type-assertions</code> so the linter rejects type assertions automatically outside approved brand constructors.</p>
+  <p>Set the typescript-eslint rule <code>consistent-type-assertions</code> to <code>assertionStyle: "never"</code>, so the linter rejects every type assertion (<code>as const</code> stays allowed). The rule has no allowlist of its own, so add one ESLint override, scoped by <code>files</code>, that turns it off for the module holding your brand constructors. That one <code>files</code> list is then all a reviewer has to check.</p>
 </details>
 <details>
   <summary>Which TypeScript design choices still need human or agent judgment even with strict gates?</summary>
