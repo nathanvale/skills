@@ -2,6 +2,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
   cpSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -10,7 +11,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { contractFor, runInProcess } from "agent-cli-kernel";
 import { repositoryRoot, testFolder, toolEnv } from "@repo/test-support";
+import { blocksSyncCommand } from "../src/blocks/sync.ts";
+import { pendingCommand } from "../src/pending/pending.ts";
+import { repositoryCauses } from "../src/shared/repository-causes.ts";
+import { skillsState } from "../src/shared/state.ts";
 import {
   blocksWorkspace,
   greetingBlock,
@@ -244,6 +250,91 @@ test(
       "skills/marked-blocks/stray.md (stray: no copies.json entry names it)",
     );
     expect(ran.stderr).toEndWith("[DOMAIN_BLOCKS_SOURCES_INVALID]\n");
+  }),
+);
+
+const invalidSources = [
+  [
+    "is a directory",
+    (source: string) => {
+      rmSync(source);
+      mkdirSync(source);
+    },
+    () => {},
+  ],
+  [
+    "cannot be read",
+    (source: string) => {
+      chmodSync(source, 0o000);
+    },
+    (source: string) => {
+      chmodSync(source, 0o644);
+    },
+  ],
+] as const;
+
+test.each(invalidSources)(
+  "a source file that %s is refused as invalid sources by check and sync, and sync rewrites nothing",
+  (_label, breakSource, restoreSource) =>
+    withBlocks((fixture) => {
+      const source = join(
+        fixture.root,
+        "skills",
+        "marked-blocks",
+        "greeting.md",
+      );
+      const staleOne = oneSkill.replace("Say hello", "Say hi");
+      writeFileSync(join(fixture.root, oneSkillPath), staleOne);
+      breakSource(source);
+      try {
+        for (const verb of ["check", "sync"]) {
+          const ran = blocksPlain(fixture, verb);
+          expect(ran.exitCode).toBe(3);
+          expect(ran.stderr).toContain("skills/marked-blocks/greeting.md");
+          expect(ran.stderr).toEndWith("[DOMAIN_BLOCKS_SOURCES_INVALID]\n");
+        }
+        expect(readFileSync(join(fixture.root, oneSkillPath), "utf8")).toBe(
+          staleOne,
+        );
+      } finally {
+        restoreSource(source);
+      }
+    })(),
+);
+
+test(
+  "a copy deleted after planning is never recreated by sync and fails unconfirmed",
+  withBlocks(async (fixture) => {
+    editSource(fixture);
+    const target = join(fixture.root, twoGreetingPath);
+    const realState = skillsState(fixture.stateHome);
+    const deletingState: typeof realState = {
+      ...realState,
+      transaction: (capability, declaration, work) => {
+        rmSync(target);
+        return realState.transaction(capability, declaration, work);
+      },
+    };
+    const contract = contractFor({
+      cli: "skills",
+      causes: repositoryCauses,
+      commands: [
+        blocksSyncCommand(deletingState),
+        pendingCommand(deletingState, fixture.stateHome),
+      ],
+      state: deletingState.descriptor,
+      installedAddons: ["state"],
+    });
+    const ran = await runInProcess(contract, {
+      emergencyRecord: deletingState.emergencyRecord,
+    })(["blocks", "sync", "--root", fixture.root, "--json"]);
+    expect(ran.kind).toBe("envelope");
+    if (ran.kind !== "envelope") return;
+    expect(ran.envelope.result).toMatchObject({
+      causeCode: "DOMAIN_BLOCKS_UNCONFIRMED",
+      transactionState: "unknown",
+    });
+    expect(existsSync(target)).toBe(false);
   }),
 );
 

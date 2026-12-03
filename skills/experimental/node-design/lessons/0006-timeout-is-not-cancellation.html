@@ -162,7 +162,7 @@ footer {
   return Promise.race([work, timeout]);
 }</code></pre>
 
-<p>After: pass <code>signal</code> into each step, check it at await boundaries, abort when <code>ms</code> elapses, wait at most <code>graceMs</code> for cleanup before rejecting with the abort reason, and clear both timers in <code>finally</code>.</p>
+<p>After: pass <code>signal</code> into each step, check it at await boundaries, abort when <code>ms</code> elapses, wait at most <code>graceMs</code> for cleanup before rejecting with the abort reason (even if <code>run</code> returns a value during grace), and clear both timers in <code>finally</code>.</p>
 <pre><code>async function runSteps(
   steps: readonly ((signal: AbortSignal) =&gt; Promise&lt;void&gt;)[],
   signal: AbortSignal,
@@ -179,16 +179,20 @@ async function withDeadline&lt;T&gt;(
   run: (signal: AbortSignal) =&gt; Promise&lt;T&gt;,
 ): Promise&lt;T&gt; {
   const controller = new AbortController();
+  let timedOut = false;
   let deadlineTimer: ReturnType&lt;typeof setTimeout&gt; | undefined;
   let graceTimer: ReturnType&lt;typeof setTimeout&gt; | undefined;
   const graceExpired = new Promise&lt;never&gt;((_, reject) =&gt; {
     deadlineTimer = setTimeout(() =&gt; {
+      timedOut = true;
       controller.abort(new Error("Timed out"));
       graceTimer = setTimeout(() =&gt; reject(controller.signal.reason), graceMs);
     }, ms);
   });
   try {
-    return await Promise.race([run(controller.signal), graceExpired]);
+    const result = await Promise.race([run(controller.signal), graceExpired]);
+    if (timedOut) throw controller.signal.reason;
+    return result;
   } finally {
     clearTimeout(deadlineTimer);
     clearTimeout(graceTimer);
@@ -202,8 +206,8 @@ async function withDeadline&lt;T&gt;(
   <p>Only at <code>await</code> boundaries (or explicit yields). Outside code cannot flip an <code>AbortSignal</code> while a synchronous loop is occupying the event loop.</p>
 </details>
 <details>
-  <summary>Why is <code>return await</code> needed inside the <code>try/finally</code> block?</summary>
-  <p>Without <code>await</code>, <code>finally</code> runs immediately before the race finishes and clears the deadline timer on tick zero, disabling the timeout completely. <code>return await Promise.race([run(controller.signal), graceExpired])</code> keeps the timers armed until either <code>run()</code> settles or the grace period expires.</p>
+  <summary>Why must you <code>await</code> the race inside the <code>try/finally</code> block?</summary>
+  <p>Without <code>await</code>, <code>finally</code> runs immediately before the race finishes and clears the deadline timer on tick zero, disabling the timeout completely. <code>await Promise.race([run(controller.signal), graceExpired])</code> keeps the timers armed until either <code>run()</code> settles or the grace period expires, and lets the <code>timedOut</code> check run before returning.</p>
 </details>
 <details>
   <summary>What should you do when an operation ignores <code>AbortSignal</code> (for example a third-party call)?</summary>
