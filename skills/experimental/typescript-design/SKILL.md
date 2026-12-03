@@ -26,8 +26,6 @@ Use when writing, changing, or reviewing TypeScript code, configuring
      read [type-level-and-structure.md](references/type-level-and-structure.md).
    - Reviewing a diff or auditing existing TypeScript code:
      read [anti-patterns.md](references/anti-patterns.md).
-   - Naming a finding or agreeing terms with a person:
-     read [vocabulary.md](references/vocabulary.md).
 3. Apply the rules in the selected references. When reviewing, check every
    changed line against [anti-patterns.md](references/anti-patterns.md) and
    report exact file paths, line numbers, the violated rule, and the smallest

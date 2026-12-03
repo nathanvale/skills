@@ -50,9 +50,3 @@ reputation is not proof.
   remediation. [clig.dev](https://clig.dev/),
   [Rust compiler diagnostics](https://rustc-dev-guide.rust-lang.org/diagnostics.html),
   [Elm compiler errors for humans](https://elm-lang.org/news/compiler-errors-for-humans).
-
-## Refresh
-
-When refreshing this list, open every link and confirm the page still says
-what the rule claims. Remove a source you cannot confirm, then update the
-checked date. A source is evidence for a rule, not authority over it.

@@ -17,9 +17,3 @@ Checked 2026-12-03. Primary documentation informing this skill:
 - `agent-cli-kernel` repository standards (`tsconfig.base.json`, untrusted
   values, failure envelopes, and planned `Milliseconds`, `Bound`, and
   `AdmittedCommand` brands).
-
-## Refresh
-
-When refreshing this list, open every link and confirm the page still says
-what the rule claims. Remove a source you cannot confirm, then update the
-checked date. A source is evidence for a rule, not authority over it.
