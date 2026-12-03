@@ -1,30 +1,26 @@
 ---
 name: typescript-design
-description: "Write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsed boundaries, result types, unions over flags) and prefer a compiler or lint gate over a rule in prose."
+description: "Write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsed boundaries, result types, unions over flags), prefer a compiler or lint gate over a rule in prose, and teach the ideas to a person who asks."
 ---
 
 # TypeScript Design
 
-Use when writing, changing or reviewing TypeScript.
+You already know TypeScript. This skill is the part you skip by default: the
+design decisions you do not make unprompted, the gates that make them stick,
+and a review checklist. [situations.md](situations.md) maps what you see in the
+code to the decision and the source behind it. [sources.md](sources.md) lists
+those sources.
 
-You already know TypeScript. This skill lists only the decisions you tend not
-to make on your own, and the gates that make them stick. The baseline is the
-TypeScript Handbook and Alexis King's "Parse, don't validate"; apply them, do
-not restate them.
+## Pick a mode
 
-## When you see this, reach for that
-
-| You see | Reach for | Why |
-| --- | --- | --- |
-| A number with a unit: timeout, size, port, count | A branded type | `wait(5)` hides seconds or milliseconds; a brand cannot be swapped |
-| An identifier passed between functions | A branded type | Two `string` ids swap silently |
-| Input from outside: arguments, environment, files, JSON, network | Parse `unknown` once into a readonly type | Later code trusts the type |
-| A function that can fail in an expected way | A result union | The caller must handle the failure; a throw hides it |
-| A value with modes or states | A discriminated union and a `never` check | Contradictory states cannot be built; a new state fails to compile |
-| A boolean parameter | A named option or a union | `run(true, false)` cannot be read |
-| A fixed set of strings | A literal union or an `as const` object | Typos fail to compile |
-| The same shape written in two places | Derive one from the other (`Pick`, `typeof`) | They cannot drift |
-| A runtime check the compiler should learn from | A type guard or an assertion function | Narrowing without `as` |
+- **Steer** (default): you were asked to write, change or review TypeScript.
+  Apply the decisions below and the checklist. Do not explain the theory or
+  open lessons.
+- **Teach**: a person is asking for help understanding, for example "why a
+  branded type here?" or "what does that mean?". Name the decision, open the
+  matching lesson from [lessons/README.md](lessons/README.md) in their browser
+  (`open <path>` on macOS), and answer their questions. Return to steer mode
+  once they decide.
 
 ## Decide
 
@@ -53,6 +49,9 @@ not restate them.
 - **Literal unions over `enum`.** Use `as const` objects or string unions.
 - **Named exports and `import type`.** No default exports; no internal barrel
   files.
+- **Inject volatile dependencies.** The clock, randomness, environment and
+  file system come in as parameters from one wiring point; a narrow type alias
+  or `Pick` describes what the caller needs.
 - **Plain types.** Write a conditional or mapped type only when it removes real
   duplication at a boundary. A reader, human or agent, must follow it at a
   glance.
@@ -66,15 +65,17 @@ repository lacks one of these, propose adding it instead of relying on review:
   `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `noImplicitOverride`,
   `noUncheckedSideEffectImports`.
 - typescript-eslint rules: `no-explicit-any`, `no-non-null-assertion`,
-  `consistent-type-assertions` (no assertions outside brand constructors),
-  `switch-exhaustiveness-check`, and the type-checked `no-unsafe-*` rules.
+  `consistent-type-assertions` (assertions forbidden outside brand
+  constructors), `switch-exhaustiveness-check`, and the type-checked
+  `no-unsafe-*` rules.
 
 Brands, parsed boundaries and result types cannot be fully gated. They stay
 here.
 
 ## Review checklist
 
-For each changed line, report the file, line, rule and smallest fix:
+When asked to review TypeScript, report each finding with its file, line, rule
+and smallest fix:
 
 - a bare `number` or `string` carrying a unit or an identifier;
 - `as`, `!` or `any` outside a brand constructor;
@@ -82,7 +83,17 @@ For each changed line, report the file, line, rule and smallest fix:
 - a thrown error for an expected failure;
 - optional fields or booleans standing in for a state;
 - an `enum`, a default export, or an internal barrel;
+- a volatile dependency read directly inside logic;
 - a type that needs a comment to be understood.
+
+## Vocabulary
+
+- **Branded type:** a primitive tagged so values of different meaning cannot mix.
+- **Discriminated union:** a union whose members share a literal tag field.
+- **Exhaustiveness check:** passing the leftover value to `never` so a new case fails to compile.
+- **Parse, don't validate:** turn `unknown` into a trusted type once, at the boundary.
+- **Type guard:** a function returning `value is T`, so the compiler narrows after a check.
+- **Result type:** success and expected failure returned as one union value.
 
 ## Done
 
