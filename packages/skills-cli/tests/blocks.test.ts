@@ -19,6 +19,7 @@ import {
   twoGreeting,
   twoGreetingPath,
 } from "./support/blocks-fixture.ts";
+import { sharedBlockSkillFolders } from "./support/promoted-catalog.ts";
 import { whileScopeHeld } from "./support/scope-holder.ts";
 import { envelopeOf, runSkills } from "./support/skills-process.ts";
 
@@ -380,12 +381,7 @@ test("each skill that carries shared text, copied alone out of the repository, h
     ]);
     expect(
       [...new Set(Object.values(copies).flat().map(skillFolderOf))].toSorted(),
-    ).toEqual([
-      "skills/engineering/test-design",
-      "skills/experimental/bun-design",
-      "skills/experimental/node-design",
-      "skills/experimental/typescript-design",
-    ]);
+    ).toEqual([...sharedBlockSkillFolders]);
   } finally {
     rmSync(installed, { recursive: true, force: true });
   }

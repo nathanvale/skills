@@ -103,3 +103,10 @@ export const expectedPromotedSkills = [
     portableCli: null,
   },
 ] as const;
+
+export const sharedBlockSkillFolders = [
+  "skills/engineering/test-design",
+  "skills/experimental/bun-design",
+  "skills/experimental/node-design",
+  "skills/experimental/typescript-design",
+] as const;

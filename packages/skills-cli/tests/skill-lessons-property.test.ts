@@ -12,15 +12,9 @@ import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
 import { repositoryRoot, testFolder } from "@repo/test-support";
 import { skillsContract } from "../src/commands.ts";
+import { sharedBlockSkillFolders } from "./support/promoted-catalog.ts";
 
 setDefaultTimeout(60_000);
-
-const lessonBearingSkills = [
-  "skills/engineering/test-design",
-  "skills/experimental/bun-design",
-  "skills/experimental/node-design",
-  "skills/experimental/typescript-design",
-] as const;
 
 const bunDesignRequiredFiles = [
   "SKILL.md",
@@ -131,7 +125,7 @@ async function runBlocks(root: string, stateHome: string, verb: string) {
 
 test("every lesson-bearing skill meets SKILL.md budget, resolves every Lesson link, and lists every lesson in lessons/README.md", () => {
   const root = repositoryRoot();
-  for (const skillFolder of lessonBearingSkills) {
+  for (const skillFolder of sharedBlockSkillFolders) {
     const dir = join(root, skillFolder);
     const skillPath = join(dir, "SKILL.md");
     expect({ skillFolder, exists: existsSync(skillPath) }).toEqual({
@@ -219,7 +213,9 @@ test("bun-design ships required files, 6 to 10 lessons, grounded Bun sources wit
     });
   }
 
-  for (const file of collectFiles(dir)) {
+  const files = collectFiles(dir);
+  expect(files.length).toBe(bunDesignRequiredFiles.length + diskLessons.length);
+  for (const file of files) {
     const content = readFileSync(file, "utf8");
     expect({
       file,
