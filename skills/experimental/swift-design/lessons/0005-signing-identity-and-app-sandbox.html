@@ -174,7 +174,7 @@ diff -u /tmp/dr-1.txt /tmp/dr-2.txt
 ! grep -q "cdhash" /tmp/dr-2.txt
 
 # Confirm App Sandbox is absent from embedded entitlements
-codesign -d --entitlements :- build-2/HyperFlow.app | ! grep -q "com.apple.security.app-sandbox"</code></pre>
+! codesign -d --entitlements :- build-2/HyperFlow.app | grep -q "com.apple.security.app-sandbox"</code></pre>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>

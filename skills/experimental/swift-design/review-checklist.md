@@ -1,6 +1,6 @@
 # Review checklist
 
-Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md), in the same order. Name every line a finding or clean. Lines marked **Always** are the ones Steer checks on a one-function change, with each line the change touches.
+These lines follow the order of Decide in [SKILL.md](SKILL.md), adding review-only lines from [situations.md](situations.md) where they fit and closing with [gates.md](gates.md). Name every line a finding or clean. Lines marked **Always** are the ones Steer checks on a one-function change, with each line the change touches.
 
 - window state obtained by polling instead of observing;
 - an observer or notification set that is never removed on app termination;
@@ -9,6 +9,7 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - **Always:** an `AXObserver` whose run loop source is not added to a running run loop;
 - **Always:** an `AXUIElement` or `AXObserver` used from more than one thread or actor;
 - **Always:** an Accessibility call with no messaging timeout in effect;
+- a messaging timeout set only on an app or window element, with no process-wide timeout on the system-wide element;
 - `kAXErrorCannotComplete` read as plain failure of an action;
 - an unbounded retry of a non-idempotent action;
 - `kAXErrorInvalidUIElement` not handled as a normal answer;
@@ -84,4 +85,3 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - a parity case that fails for layout reasons with no `withKnownIssue`;
 - a callback-order test using `confirmation` or an array shared across isolation instead of a collected `AsyncStream`;
 - a decision enforced by hand whose gate in [gates.md](gates.md) the repository lacks.
-- a messaging timeout set only on an app or window element, with no process-wide timeout on the system-wide element;
