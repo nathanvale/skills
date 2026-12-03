@@ -46,7 +46,7 @@ Use the Core Pattern Set for every repository-test artifact change. Add only pro
 
 - Public executables, streams, exit status, signals, timeouts, or process ownership: [process-and-cli](process-and-cli.md).
 - Rendered UI, browser navigation, accessibility, extensions, or browser identity: [browser-and-ui](browser-and-ui.md).
-- Durable state, concurrency, ownership, idempotency, crash injection, or recovery: [state-concurrency-recovery](state-concurrency-recovery.md).
+- Durable state, concurrency, ownership, idempotency, crash injection, recovery, clocks, or deadlines: [state-concurrency-recovery](state-concurrency-recovery.md).
 - Packaging, installation, activation, host UI, live-host, or hosted delivery: [installation-host-hosted](installation-host-hosted.md).
 - Bun, Node, CI, operating systems, shells, paths, permissions, or platform compatibility: [runtime-ci-platform](runtime-ci-platform.md).
 - Runner mode, isolation, concurrency, cancellation, cleanup, transforms, selectors, reporters, or test-double lifecycle: read [runner-execution](runner-execution.md) only when runner execution semantics can change the confidence claim.
