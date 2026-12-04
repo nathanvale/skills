@@ -170,7 +170,7 @@ footer {
 )
 // Attached to CFRunLoopGetMain() and cannot rewrite with .listenOnly</code></pre>
 
-<p>After: splits pure decision logic from the thin C callback, runs the tap thread at <code>.userInteractive</code> QoS, passes <code>self</code> through <code>Unmanaged</code>, returns <code>nil</code> for disabled control events without touching <code>event</code>, tears down immediately on <code>tapDisabledByUserInput</code> or when the watchdog or retry cap fails (marking FB24619068 mitigation unproven), and releases after <code>CFMachPortInvalidate</code>. The port, run loop and retry count sit behind a <code>Mutex</code>, so <code>stop()</code> is safe from any thread and the class is plain <code>Sendable</code>; key events never take the lock.</p>
+<p>After: splits pure decision logic from the thin C callback, runs the tap thread at <code>.userInteractive</code> QoS, passes <code>self</code> through <code>Unmanaged</code>, returns <code>nil</code> for disabled control events without touching <code>event</code>, tears down immediately on <code>tapDisabledByUserInput</code> or when the watchdog or retry cap fails (marking FB24619068 mitigation unproven), and releases after <code>CFMachPortInvalidate</code>. The start flag, port, run loop and retry count sit behind a <code>Mutex</code>, so a second start is ignored, <code>stop()</code> is safe from any thread and the class is plain <code>Sendable</code>; key events never take the lock.</p>
 <pre><code>import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -193,6 +193,7 @@ struct KeyRewriteTable: Sendable {
 
 final class EventTapController: Sendable {
   private struct TapState {
+    var started = false
     var machPort: CFMachPort?
     var runLoop: CFRunLoop?
     var reenableAttempts = 0
@@ -236,10 +237,16 @@ final class EventTapController: Sendable {
   }
 
   func startOnDedicatedRunLoop() {
+    let claimed = state.withLock { state -&gt; Bool in
+      guard !state.started, !state.stopped else { return false }
+      state.started = true
+      return true
+    }
+    guard claimed else { return }
     let thread = Thread { [self] in
       // Create and publish the tap in one locked step, so stop() sees all of it or none of it.
       let live = state.withLock { state in
-        guard !state.stopped else { return false }
+        guard !state.stopped, state.machPort == nil, state.runLoop == nil else { return false }
         let refcon = Unmanaged.passRetained(self).toOpaque()
         let mask = CGEventMask(1 &lt;&lt; CGEventType.keyDown.rawValue)
         guard let port = CGEvent.tapCreate(

@@ -166,13 +166,14 @@ func raiseWindow(_ window: AXUIElement) throws {
   }
 }</code></pre>
 
-<p>After: attaches one observer per app on a dedicated run-loop thread and sets a process-wide messaging timeout. A registration that does not return <code>success</code> or <code>notificationAlreadyRegistered</code> (such as <code>cannotComplete</code>) is retried from a timer on the worker's run loop, at most five times, and the names still missing are reported when it gives up. <code>stop()</code> is safe from any thread: the worker removes its notifications and run loop source on its own thread, then the thread ends. The owner calls it when <code>NSWorkspace</code> reports that the app exited.</p>
+<p>After: attaches one observer per app on a dedicated run-loop thread and sets a process-wide messaging timeout. Startup is single-owner: a second <code>start</code> call is ignored and never overwrites a published run loop. If <code>AXObserverCreate</code> fails, or if a registration that does not return <code>success</code> or <code>notificationAlreadyRegistered</code> (such as <code>cannotComplete</code>) exhausts its five timer attempts, the worker reports the missing names and <code>AppAxWorkers</code> drops the dead entry so the caller can retry or log. <code>stop()</code> is safe from any thread: the worker removes its notifications and run loop source on its own thread, then the thread ends. The owner also calls it when <code>NSWorkspace</code> reports that the app exited.</p>
 <pre><code>import AppKit
 import ApplicationServices
 import Synchronization
 
 final class AppAxWorker: Sendable {
   private struct Lifecycle {
+    var started = false
     var runLoop: CFRunLoop?
     var stopped = false
   }
@@ -196,14 +197,26 @@ final class AppAxWorker: Sendable {
   }
 
   func start(callback: AXObserverCallback) {
+    let claimed = lifecycle.withLock { lifecycle -&gt; Bool in
+      guard !lifecycle.started, !lifecycle.stopped else { return false }
+      lifecycle.started = true
+      return true
+    }
+    guard claimed else { return }
     let thread = Thread { [self] in
+      let names = [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification]
       var created: AXObserver?
       guard AXObserverCreate(self.pid, callback, &amp;created) == .success, let obs = created else {
+        let wasStopped = lifecycle.withLock { lifecycle -&gt; Bool in
+          let already = lifecycle.stopped
+          lifecycle.stopped = true
+          return already
+        }
+        if !wasStopped { self.registrationExhausted(self.pid, names) }
         return
       }
       let appElement = AXUIElementCreateApplication(self.pid)
       let refcon = Unmanaged.passUnretained(self).toOpaque()
-      let names = [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification]
       var pending = names
       var attemptsLeft = 5
       // The first try and each retry run from one timer on this run loop. Only success and
@@ -222,7 +235,7 @@ final class AppAxWorker: Sendable {
       CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .defaultMode)
       CFRunLoopAddTimer(CFRunLoopGetCurrent(), retry, .defaultMode)
       let live = lifecycle.withLock { lifecycle in
-        guard !lifecycle.stopped else { return false }
+        guard !lifecycle.stopped, lifecycle.runLoop == nil else { return false }
         lifecycle.runLoop = CFRunLoopGetCurrent()
         return true
       }
@@ -265,8 +278,20 @@ final class AppAxWorkers {
     }
   }
 
-  func add(_ worker: AppAxWorker, for pid: pid_t) {
+  func startWorker(
+    for pid: pid_t,
+    callback: AXObserverCallback,
+    onExhausted: @escaping @Sendable (pid_t, [String]) -&gt; Void
+  ) {
+    workers.removeValue(forKey: pid)?.stop()
+    let worker = AppAxWorker(pid: pid) { [weak self] failedPid, missing in
+      Task { @MainActor in
+        self?.workers.removeValue(forKey: failedPid)?.stop()
+        onExhausted(failedPid, missing)
+      }
+    }
     workers[pid] = worker
+    worker.start(callback: callback)
   }
 }</code></pre>
 <p><code>NSWorkspace</code> does not report every exit. A probe recorded in <a href="../sources.md">sources.md</a> saw the notification for a regular app and none for an accessory app, whose exit a <code>DispatchSource</code> process source on its pid did report; use that for background apps.</p>
