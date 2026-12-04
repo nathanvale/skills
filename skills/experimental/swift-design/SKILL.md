@@ -26,7 +26,7 @@ Steer is done when your final reply gives the result of every line of Done and n
 
 ## Review
 
-You were asked to review Swift for a macOS app or CLI.
+Review Swift for a macOS app or CLI.
 
 <!-- BEGIN:skills-blocks-review-mode -->
 
