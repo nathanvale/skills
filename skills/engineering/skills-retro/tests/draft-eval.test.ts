@@ -1,5 +1,12 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { baseEnv, envelopeOf, runCli } from "@repo/use-records/testing";
 import { inState, plant, record } from "./support/records.ts";
@@ -181,6 +188,51 @@ describe("skills-retro draft-eval writes a draft eval case into a pack", () => {
         envelope: { result: { causeCode: "USAGE_INVALID_INVOCATION" } },
       });
       expect(readdirSync(join(state, "pack"))).toEqual([]);
+    });
+  });
+
+  test("a failed draft write does not block a retry after the named repair", () => {
+    inState((state) => {
+      const pack = withPattern(state);
+      chmodSync(pack, 0o500);
+      try {
+        expect(draft(state, signature, "--pack", pack)).toMatchObject({
+          exitCode: 3,
+          envelope: {
+            result: {
+              causeCode: "DOMAIN_RETRO_WRITE_FAILED",
+            },
+          },
+        });
+      } finally {
+        chmodSync(pack, 0o700);
+      }
+      rmSync(join(pack, caseFolder), { recursive: true, force: true });
+      expect(draft(state, signature, "--pack", pack)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          result: {
+            causeCode: "SUCCESS_COMPLETED",
+            transactionState: "completed",
+          },
+        },
+      });
+      const pending = runCli(cli, ["pending", "--json"], {
+        cwd: state,
+        env: baseEnv(state),
+      });
+      expect({
+        exitCode: pending.exitCode,
+        envelope: envelopeOf(pending),
+      }).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          result: {
+            causeCode: "SUCCESS_UNCHANGED",
+            data: { unfinished: [] },
+          },
+        },
+      });
     });
   });
 });

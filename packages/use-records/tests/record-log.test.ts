@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
-import { createRecordFiles, recordLog } from "../src/record-log.ts";
+import {
+  createRecordFiles,
+  nodeRecordFiles,
+  recordLog,
+} from "../src/record-log.ts";
 
 type Sample = { readonly note: string };
 
@@ -84,6 +88,91 @@ describe("recordLog writeNew handles short writes before rename", () => {
         records: [],
         refused: [],
         temps: 1,
+      });
+    });
+  });
+});
+
+describe("recordLog fsyncs the records directory and created ancestors after rename", () => {
+  test("first append syncs records directory then newly created ancestors parent after child, after rename", () => {
+    inFolder((folder) => {
+      const root = join(folder, "skill", "records");
+      const events: string[] = [];
+      const base = createRecordFiles(writeSync, (dir) => {
+        events.push(`sync:${dir}`);
+      });
+      const files = {
+        ...base,
+        rename: (from: string, to: string) => {
+          events.push("rename");
+          base.rename(from, to);
+        },
+      };
+      const log = recordLog<Sample>({
+        root,
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 1024,
+        files,
+      });
+      expect(log.append({ note: "first" }, "a")).toMatchObject({
+        kind: "appended",
+      });
+      expect(events).toEqual([
+        "rename",
+        `sync:${root}`,
+        `sync:${join(folder, "skill")}`,
+        `sync:${folder}`,
+      ]);
+      events.length = 0;
+      expect(log.append({ note: "second" }, "b")).toMatchObject({
+        kind: "appended",
+      });
+      expect(events).toEqual(["rename", `sync:${root}`]);
+    });
+  });
+
+  test("directory fsync failure returns failed instead of appended", () => {
+    inFolder((folder) => {
+      const root = join(folder, "records");
+      const files = createRecordFiles(writeSync, () => {
+        const error = new Error("sync failed");
+        Reflect.set(error, "code", "EIO");
+        throw error;
+      });
+      const log = recordLog<Sample>({
+        root,
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 1024,
+        files,
+      });
+      expect(log.append({ note: "unsynced" }, "fail")).toEqual({
+        kind: "failed",
+        detail: "EIO",
+      });
+    });
+  });
+
+  test("nodeRecordFiles appends through real directory fsync on a new nested folder", () => {
+    inFolder((folder) => {
+      const root = join(folder, "nested", "records");
+      const log = recordLog<Sample>({
+        root,
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 1024,
+        files: nodeRecordFiles,
+      });
+      expect(log.append({ note: "real-sync" }, "real")).toMatchObject({
+        kind: "appended",
+      });
+      expect(log.list()).toEqual({
+        kind: "listed",
+        folder: root,
+        records: [{ name: "real.json", record: { note: "real-sync" } }],
+        refused: [],
+        temps: 0,
       });
     });
   });

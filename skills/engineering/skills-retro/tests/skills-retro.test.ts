@@ -276,6 +276,12 @@ test("skills-retro SKILL.md describes candidates relative to the configured thre
   expect(skill).not.toContain("one session so far");
 });
 
+test("skills-retro SKILL.md covers unattributed groups in its steps and completion criterion", () => {
+  const skill = readFileSync(join(skillFolder, "SKILL.md"), "utf8");
+  expect(skill).toContain("**Unattributed groups**");
+  expect(skill).toMatch(/Done when[\s\S]*unattributed group/);
+});
+
 test("a copy of skills-retro without node_modules lists patterns from an unrelated folder", () => {
   const sterile = testFolder("portable-retro-");
   const elsewhere = testFolder("unrelated-cwd-");

@@ -33,6 +33,14 @@ export const causes = {
   DOMAIN_RETRO_CASE_EXISTS: refusedRow,
   DOMAIN_RETRO_WRITE_FAILED: {
     outcome: "failed",
+    transactionState: "completed",
+    failureClass: "domain",
+    exitCode: 3,
+    retryable: false,
+    guidance: "handoff",
+  },
+  DOMAIN_RETRO_DRAFT_UNCONFIRMED: {
+    outcome: "failed",
     transactionState: "unknown",
     failureClass: "domain",
     exitCode: 3,

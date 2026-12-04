@@ -31,6 +31,8 @@ const draftRepairs = {
     "Edit the existing case, or move it out of the pack, then run draft-eval again.",
   write:
     "Make the pack folder writable by this user, remove the partial case folder named in the message, then run draft-eval again.",
+  unconfirmed:
+    "Run skills-retro pending to see the operation id, then check the pack folder by hand. That case stays blocked until a qualified close exists.",
   held: "Run skills-retro pending to see the other draft-eval run, wait for it to end, then run draft-eval again.",
   unresolved:
     "Run skills-retro pending to inspect the unfinished draft-eval run and check the pack folder by hand before retrying.",
@@ -187,6 +189,19 @@ function makeDraftEvalCommand(
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
+        causeCode: "DOMAIN_RETRO_DRAFT_UNCONFIRMED",
+        trigger:
+          "The case files were written but could not be confirmed on read-back.",
+        guidance: draftHandoff(
+          "The eval-case draft could not be confirmed on read-back.",
+        ),
+        repairAction: `Repair: ${draftRepairs.unconfirmed}`,
+        independentObservable:
+          "Read-back did not confirm both brief.md and answer-key.json in the case folder.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
         causeCode: "DOMAIN_RETRO_DRAFT_HELD",
         trigger: "Another draft-eval run holds the lock for this case folder.",
         guidance: draftHandoff("Another draft-eval run is in progress."),
@@ -283,9 +298,10 @@ function makeDraftEvalCommand(
             },
             () =>
               Promise.resolve(
-                drafted?.kind === "drafted" &&
-                  existsSync(join(drafted.folder, "answer-key.json")) &&
-                  existsSync(join(drafted.folder, "brief.md")),
+                drafted !== undefined &&
+                  (drafted.kind !== "drafted" ||
+                    (existsSync(join(drafted.folder, "answer-key.json")) &&
+                      existsSync(join(drafted.folder, "brief.md")))),
               ),
           );
         },
@@ -307,24 +323,33 @@ function makeDraftEvalCommand(
           "DOMAIN_RETRO_CASE_EXISTS",
           `${drafted.folder} already exists; nothing was written. Repair: ${draftRepairs.exists}`,
         );
-      if (
-        drafted?.kind !== "drafted" ||
-        outcome.proof.transactionState !== "completed"
-      ) {
-        const detail =
-          drafted?.kind === "write-failed" ? drafted.detail : "unconfirmed";
+      if (drafted?.kind === "write-failed")
         return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_RETRO_WRITE_FAILED",
           },
           {
-            message: `Could not write the case in ${targetFolder} (${detail}). Repair: ${draftRepairs.write}`,
+            message: `Could not write the case in ${targetFolder} (${drafted.detail}). Repair: ${draftRepairs.write}`,
             data: null,
             transaction: outcome.proof,
           },
         );
-      }
+      if (
+        drafted?.kind !== "drafted" ||
+        outcome.proof.transactionState !== "completed"
+      )
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_RETRO_DRAFT_UNCONFIRMED",
+          },
+          {
+            message: `Could not confirm the case in ${targetFolder}. Repair: ${draftRepairs.unconfirmed}`,
+            data: null,
+            transaction: outcome.proof,
+          },
+        );
       return context.result(
         { commandIdentity: identity, causeCode: completed },
         {

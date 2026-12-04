@@ -10,7 +10,7 @@ import {
   renameSync,
   writeSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { ParsedRecord, RecordProblem } from "./use-record.ts";
 
 type CappedRead =
@@ -18,9 +18,10 @@ type CappedRead =
   | { readonly kind: "oversized" };
 
 export type RecordFiles = {
-  readonly makeFolder: (folder: string) => void;
+  readonly makeFolder: (folder: string) => readonly string[];
   readonly writeNew: (path: string, text: string) => void;
   readonly rename: (from: string, to: string) => void;
+  readonly syncFolder: (folder: string) => void;
   readonly names: (folder: string) => readonly string[] | null;
   readonly readCapped: (path: string, maxBytes: number) => CappedRead;
 };
@@ -110,13 +111,46 @@ function writeAll(
   }
 }
 
+type SyncFolder = (folder: string) => void;
+
+function syncDirectory(folder: string): void {
+  const descriptor = openSync(folder, "r");
+  try {
+    fsyncSync(descriptor);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function createdAncestors(
+  folder: string,
+  firstCreated: string | undefined,
+): readonly string[] {
+  if (firstCreated === undefined) return [];
+  const stop = dirname(resolve(firstCreated));
+  const ancestors: string[] = [];
+  let current = resolve(folder);
+  while (current !== stop) {
+    const parent = dirname(current);
+    if (parent === current) break;
+    ancestors.push(parent);
+    current = parent;
+  }
+  return ancestors;
+}
+
 export function createRecordFiles(
   writeChunk: WriteChunk = writeSync,
+  syncFolder: SyncFolder = syncDirectory,
 ): RecordFiles {
   return {
     makeFolder: (folder) => {
-      mkdirSync(folder, { recursive: true, mode: folderMode });
+      const firstCreated = mkdirSync(folder, {
+        recursive: true,
+        mode: folderMode,
+      });
       chmodSync(folder, folderMode);
+      return createdAncestors(folder, firstCreated);
     },
     writeNew: (path, text) => {
       const descriptor = openSync(path, "wx", fileMode);
@@ -130,6 +164,7 @@ export function createRecordFiles(
     rename: (from, to) => {
       renameSync(from, to);
     },
+    syncFolder,
     names: (folder) => {
       try {
         return readdirSync(folder);
@@ -181,9 +216,11 @@ export function recordLog<T>(options: RecordLogOptions<T>): RecordLog<T> {
       const final = join(root, `${name}${recordSuffix}`);
       const temp = join(root, `.${name}${recordSuffix}${tempSuffix}`);
       try {
-        files.makeFolder(root);
+        const ancestors = files.makeFolder(root);
         files.writeNew(temp, options.format(record));
         files.rename(temp, final);
+        files.syncFolder(root);
+        for (const ancestor of ancestors) files.syncFolder(ancestor);
         return { kind: "appended", path: final };
       } catch (error) {
         return { kind: "failed", detail: errorCode(error) };
