@@ -5,6 +5,11 @@
     "skills/experimental/node-design/owned-copies.md",
     "skills/experimental/typescript-design/owned-copies.md"
   ],
+  "report": [
+    "skills/engineering/test-design/report.md",
+    "skills/experimental/node-design/report.md",
+    "skills/experimental/typescript-design/report.md"
+  ],
   "report-step@review": [
     "skills/engineering/test-design/SKILL.md",
     "skills/experimental/node-design/SKILL.md",

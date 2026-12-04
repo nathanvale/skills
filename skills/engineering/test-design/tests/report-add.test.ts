@@ -261,7 +261,7 @@ const refusals: readonly (readonly [string, Fields, Refusal])[] = [
     "--file outside the skill",
     withField(gapUse, "--file", ["README.md"]),
     usage(
-      "The option --file must be one of: SKILL.md, owned-copies.md, review-checklist.md, situations.md, sources.md, vocabulary.md.",
+      "The option --file must be one of: SKILL.md, owned-copies.md, report.md, review-checklist.md, situations.md, sources.md, vocabulary.md.",
     ),
   ],
   [

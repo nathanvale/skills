@@ -20,6 +20,7 @@ await runProcess(
         "SKILL.md",
         "gates.md",
         "owned-copies.md",
+        "report.md",
         "review-checklist.md",
         "situations.md",
         "sources.md",

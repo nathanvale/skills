@@ -156,7 +156,7 @@ One gap kind on rules of one family (`decide`, `check` or `row`) seen with known
 _Avoid_: suite pattern, global pattern
 
 **Report step**:
-The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design and node-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
+The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design and node-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It points to the skill's `report.md` (synced from `skills/marked-blocks/report.md`), which tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
 _Avoid_: feedback step, self-report, closing survey
 
 **Eval case draft**:

@@ -5,12 +5,12 @@ description: "Design or change tests, fixtures, test doubles or harnesses, or re
 
 # Test Design
 
-- **Situations:** scan [situations.md](situations.md) before a review, before writing new code or tests, and when a decision below does not settle the case: it maps what you see in the code to what to reach for.
+- **Situations:** scan [situations.md](situations.md) before review, new code or tests, or when no decision below applies.
 - **Citing a book, chapter, item or section** (any mode): first follow [owned-copies.md](owned-copies.md).
 
 ## Steer (default)
 
-You were asked to design, write or change tests.
+Design, write or change tests.
 
 1. **Brief.** Before your first edit, write these five lines, and repeat them in your final reply:
    - **Behaviour:** the promise a consumer can see.
@@ -31,22 +31,13 @@ Steer is done when your final reply gives the result of every line of Done and n
 
 <!-- BEGIN:skills-blocks-report-step@steer -->
 
-**Report.** Run `bun <skill-dir>/dist/cli.mjs report add` with this use's facts, where `<skill-dir>` is the folder holding this `SKILL.md`:
-
-- `--mode`: steer, review or teach, the mode you are ending.
-- `--task-kind`: one of the kinds `report add --help` lists.
-- `--rule` for each rule you applied and `--file` for each skill file you opened, repeated; a rule id is the code span that opens each Decide line, review checklist line and situations row.
-- `--outcome clean`, or `--outcome gap` with `--gap` and `--gap-rule`: `missing-rule` (no rule covered the case; give the nearest rule), `wrong-rule` (a rule led you wrong), `unclear` (you could not apply a rule as written) or `not-reached` (a rule applied but you reached it too late or not at all).
-- `--pushback disagreed` when the person or a reviewer disagreed with this skill's advice; otherwise `--pushback none`.
-- `--note`: at most one plain sentence; no code, secrets or paths.
-
-Done when it confirms or refuses. On a refusal, fix the named field once if the repair line says how; otherwise state the refusal in one line and finish. Records are written only by this command.
+**Report.** Follow [report.md](report.md).
 
 <!-- END:skills-blocks-report-step@steer -->
 
 ## Review
 
-You were asked to review tests.
+Review tests.
 
 <!-- BEGIN:skills-blocks-review-mode -->
 
@@ -62,41 +53,23 @@ Review is done when your reply names every line of review-checklist.md as a find
 
 <!-- BEGIN:skills-blocks-report-step@review -->
 
-**Report.** Run `bun <skill-dir>/dist/cli.mjs report add` with this use's facts, where `<skill-dir>` is the folder holding this `SKILL.md`:
-
-- `--mode`: steer, review or teach, the mode you are ending.
-- `--task-kind`: one of the kinds `report add --help` lists.
-- `--rule` for each rule you applied and `--file` for each skill file you opened, repeated; a rule id is the code span that opens each Decide line, review checklist line and situations row.
-- `--outcome clean`, or `--outcome gap` with `--gap` and `--gap-rule`: `missing-rule` (no rule covered the case; give the nearest rule), `wrong-rule` (a rule led you wrong), `unclear` (you could not apply a rule as written) or `not-reached` (a rule applied but you reached it too late or not at all).
-- `--pushback disagreed` when the person or a reviewer disagreed with this skill's advice; otherwise `--pushback none`.
-- `--note`: at most one plain sentence; no code, secrets or paths.
-
-Done when it confirms or refuses. On a refusal, fix the named field once if the repair line says how; otherwise state the refusal in one line and finish. Records are written only by this command.
+**Report.** Follow [report.md](report.md).
 
 <!-- END:skills-blocks-report-step@review -->
 
 ## Teach
 
-A person asks for help understanding, for example "how should we test this?" or "what does that mean?".
+Explain a decision or term when asked.
 
 1. **Ground** it: state each case at the code's public seam, as the caller sees it: the input there and what comes back.
 2. **Name** the decision and its situations row.
-3. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it yourself; a row with no lesson has none.
+3. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it; skip if none.
 4. **Cite** the row's source after following [owned-copies.md](owned-copies.md).
 5. **Answer** their questions, taking any term from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
 
 <!-- BEGIN:skills-blocks-report-step@teach -->
 
-**Report.** Run `bun <skill-dir>/dist/cli.mjs report add` with this use's facts, where `<skill-dir>` is the folder holding this `SKILL.md`:
-
-- `--mode`: steer, review or teach, the mode you are ending.
-- `--task-kind`: one of the kinds `report add --help` lists.
-- `--rule` for each rule you applied and `--file` for each skill file you opened, repeated; a rule id is the code span that opens each Decide line, review checklist line and situations row.
-- `--outcome clean`, or `--outcome gap` with `--gap` and `--gap-rule`: `missing-rule` (no rule covered the case; give the nearest rule), `wrong-rule` (a rule led you wrong), `unclear` (you could not apply a rule as written) or `not-reached` (a rule applied but you reached it too late or not at all).
-- `--pushback disagreed` when the person or a reviewer disagreed with this skill's advice; otherwise `--pushback none`.
-- `--note`: at most one plain sentence; no code, secrets or paths.
-
-Done when it confirms or refuses. On a refusal, fix the named field once if the repair line says how; otherwise state the refusal in one line and finish. Records are written only by this command.
+**Report.** Follow [report.md](report.md).
 
 <!-- END:skills-blocks-report-step@teach -->
 

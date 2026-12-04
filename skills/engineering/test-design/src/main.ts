@@ -20,6 +20,7 @@ await runProcess(
       files: [
         "SKILL.md",
         "owned-copies.md",
+        "report.md",
         "review-checklist.md",
         "situations.md",
         "sources.md",
