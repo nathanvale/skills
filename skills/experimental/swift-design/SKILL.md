@@ -1,6 +1,6 @@
 ---
 name: swift-design
-description: "Write, change or review Swift for macOS apps and CLIs: Accessibility observers, CGEventTap, hotkeys, permissions, SMAppService login items, Developer ID signing and notarisation, Swift 6 concurrency, SwiftPM and Swift Testing; prefer a compiler or test gate over prose, and teach when asked."
+description: "Write, change or review Swift for macOS apps and CLIs: Accessibility observers, CGEventTap, hotkeys, permissions, SMAppService login items, Developer ID signing and notarisation, Swift 6 concurrency, SwiftPM and Swift Testing; prefer a compiler, lint or test gate over prose, and teach when asked."
 ---
 
 # Swift Design
@@ -12,7 +12,7 @@ description: "Write, change or review Swift for macOS apps and CLIs: Accessibili
 
 ## Steer (default)
 
-You were asked to design, write or change Swift for a macOS app or CLI.
+Design, write or change Swift for a macOS app or CLI.
 
 1. **Apply** Decide below; keep the window system behind a protocol port, and point TypeScript spec work to `typescript-design`.
 2. **Update** every reader and test: search old names; list unseen ones. For test edits, call the Skill tool with `test-design` (prove guards red with a planted fault).
