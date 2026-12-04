@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AXUIElement lifetimes, window identity and native Spaces</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Swift design, lesson 2 · Source: <a href="https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue">AXUIElementCopyAttributeValue</a>; <a href="https://developer.apple.com/forums/thread/794253">Thread 794253</a>; AeroSpace <code>AxAppThreadToken.swift</code>, <code>private.h</code> and <a href="https://nikitabobko.github.io/AeroSpace/guide">Guide section 4</a>; HyperFlow #17, #18, #19, #25; Swift 6.4.2 probes</p>
+  <h1><code>AXUIElement</code> lifetimes, window identity and native Spaces</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can confine Accessibility handles safely, match windows by stable numeric identity without Screen Recording, and work with macOS Spaces rather than corner-parking hacks.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Confine <code>AXUIElement</code> and <code>AXObserver</code> inside one owning wrapper and send only plain Sendable values out: Swift 6's region checking does refuse reusing them after sending them into a task, but only in a real build, not under <code>swiftc -typecheck</code>, and <code>@preconcurrency import</code> silences it for the whole file (Swift 6.4.2 probe). Treat <code>kAXErrorInvalidUIElement</code> as a normal closed-window answer. Key apps by pid and bundle identifier, key windows by <code>kCGWindowNumber</code> matched via pid and exact frame (isolating any private <code>_AXUIElementGetWindow</code> behind one target and protocol), and never park hidden windows in a screen corner.</p>
+
+<h2>Why it matters</h2>
+<p>An <code>AXUIElement</code> is a Core Foundation handle pointing at a window that can vanish mid-press. Treating <code>kAXErrorInvalidUIElement</code> as a fatal error breaks normal closing flows; instead, re-resolve by window number and fall back to app activation. Identifying windows by title or display name fails on two fronts: <code>kCGWindowName</code> requires Screen Recording permission, full-screen windows can report subrole <code>AXUnknown</code> with an empty title (HyperFlow #18), and display names vary between APIs ("Ghostty" from <code>NSWorkspace</code> vs "ghostty" from System Events in HyperFlow #25).</p>
+<p>Keep private symbols such as <code>_AXUIElementGetWindow</code> or <code>SLS*</code> isolated in one SwiftPM target (AeroSpace's <code>Sources/PrivateApi</code> implementation pattern) with a public number-and-frame fallback. Finally, treat AeroSpace's virtual-workspace trick of parking hidden windows in a screen corner as an anti-pattern: its own guide documents 1-pixel slivers, stranded windows after crashes, lost corner space on every monitor, tiny Mission Control previews and conflict with "Displays have separate Spaces". Work with macOS's own windows and Spaces.</p>
+
+<h2>Before and after</h2>
+<p>Before: leaks <code>AXUIElement</code> across a <code>Task</code> and matches windows by title string.</p>
+<pre><code>func findWindow(named title: String, element: AXUIElement) async -&gt; AXUIElement? {
+  await Task.detached {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &amp;value) == .success else {
+      return nil
+    }
+    return (value as? String) == title ? element : nil
+  }.value
+}</code></pre>
+
+<p>After: confines the handle to its owning thread with a runtime precondition, decodes the position and size <code>AXValue</code> pair into the real frame (any failed read or unexpected type is <code>nil</code>), and exports plain <code>Sendable</code> identity values.</p>
+<pre><code>import ApplicationServices
+import CoreGraphics
+import Foundation
+
+struct WindowNumber: Hashable, Sendable {
+  let rawValue: CGWindowID
+}
+
+struct WindowSnapshot: Equatable, Sendable {
+  let number: WindowNumber
+  let pid: pid_t
+  let bundleIdentifier: String?
+  let frame: CGRect
+}
+
+protocol WindowIdResolver: Sendable {
+  func windowNumber(pid: pid_t, frame: CGRect, zOrderIndex: Int) -&gt; WindowNumber?
+}
+
+final class ThreadConfinedAx {
+  private let ownerThread: Thread
+  private let element: AXUIElement
+
+  init(element: AXUIElement, ownerThread: Thread = .current) {
+    self.ownerThread = ownerThread
+    self.element = element
+  }
+
+  func copyFrame() -&gt; CGRect? {
+    precondition(Thread.current === ownerThread, "AXUIElement used off owning worker thread")
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    guard let position = copyAxValue(kAXPositionAttribute), AXValueGetValue(position, .cgPoint, &amp;origin),
+      let extent = copyAxValue(kAXSizeAttribute), AXValueGetValue(extent, .cgSize, &amp;size)
+    else { return nil }
+    return CGRect(origin: origin, size: size)
+  }
+
+  // nil covers a closed window (invalidUIElement), any other error, and a value that is not an AXValue.
+  private func copyAxValue(_ attribute: String) -&gt; AXValue? {
+    var ref: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &amp;ref) == .success,
+      let ref, CFGetTypeID(ref) == AXValueGetTypeID()
+    else { return nil }
+    return (ref as! AXValue)
+  }
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Will Swift 6 strict concurrency stop you from passing an <code>AXUIElement</code> into a detached <code>Task</code>?</summary>
+  <p>Only in a full build (or <code>-emit-sil</code>), and only for data-race safety: a Swift 6.4.2 probe showed <code>swiftc -typecheck</code> misses region-based isolation completely, while a full build rejects reusing <code>AXUIElement</code> or <code>AXObserver</code> after sending it into a <code>Task</code> (and rejects sending a nonisolated parameter) with <code>RegionIsolation::SendingRisksDataRace</code>. A local sent once and never reused still compiles, and <code>@preconcurrency import</code> silences the check for the whole file, so confinement to the worker run-loop thread still needs an owning wrapper and runtime thread check.</p>
+</details>
+<details>
+  <summary>Why avoid reading <code>kCGWindowName</code> when matching Core Graphics windows?</summary>
+  <p>Reading <code>kCGWindowName</code> triggers Screen Recording permission requirements. Matching on <code>kCGWindowNumber</code>, owner pid and exact frame works without Screen Recording.</p>
+</details>
+<details>
+  <summary>Why is corner-parking hidden windows an anti-pattern here?</summary>
+  <p>macOS still renders a 1-pixel sliver, crashes can strand windows off-screen, Mission Control previews shrink, and it conflicts with "Displays have separate Spaces". Work with native macOS windows and Spaces.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue">AXUIElementCopyAttributeValue</a>; <a href="https://developer.apple.com/forums/thread/794253">Apple Developer Forums 794253</a>; <a href="https://nikitabobko.github.io/AeroSpace/guide">AeroSpace Guide section 4</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
+</footer>
+</main>
+</body>
+</html>

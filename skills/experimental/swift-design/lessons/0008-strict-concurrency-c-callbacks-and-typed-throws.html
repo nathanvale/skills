@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swift 6 strict concurrency, C callbacks and typed throws</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Swift design, lesson 8 · Source: <a href="https://www.swift.org/migration/documentation/migrationguide/">Swift 6 Concurrency Migration Guide</a>, <a href="https://docs.swift.org/swift-book/documentation/the-swift-programming-language/concurrency/">Swift Concurrency</a>, <a href="https://developer.apple.com/documentation/synchronization/mutex">Synchronization Mutex</a>, <a href="https://docs.swift.org/swiftpm/documentation/packagedescription/swiftsetting">SwiftSetting</a>, <a href="https://docs.swift.org/swift-book/documentation/the-swift-programming-language/errorhandling/">Error Handling</a>, <a href="https://github.com/swiftlang/swift-evolution/blob/main/proposals/0413-typed-throws.md">SE-0413</a></p>
+  <h1>Swift 6 strict concurrency, C callbacks and typed throws</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can enforce Swift 6 data-race safety from commit one, guard shared state with <code>Mutex</code>, bridge C callbacks safely, and choose typed throws only inside a single module.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Turn on Swift 6 language mode and warnings as errors in <code>Package.swift</code>, keep <code>.defaultIsolation(MainActor.self)</code> on UI targets only, replace global mutable <code>var</code> state with <code>Mutex</code> or an actor, and call <code>MainActor.assumeIsolated</code> only on a run loop proven to be the main one. Map raw <code>AXError</code> values to an internal <code>throws(WindowSystemFailure)</code> enum (including an <code>unknown(Int32)</code> case), while keeping untyped <code>throws</code> or a result value at public library boundaries.</p>
+
+<h2>Why it matters</h2>
+<p>Three concurrency mistakes slip past casual review in macOS apps. First, setting <code>.defaultIsolation(MainActor.self)</code> package-wide drags domain and Accessibility code onto the main thread. Second, reaching for <code>MainActor.assumeIsolated</code> inside a C callback on a background run loop traps at runtime, and resuming a <code>withCheckedContinuation</code> zero times hangs while resuming twice crashes. Third, SE-0413 explains why typed throws belong inside a module rather than across a public library API: exposing a fixed concrete error type prevents adding new failure modes later without breaking callers.</p>
+
+<h2>Before and after</h2>
+<p>Before: uses a global mutable dictionary, leaks raw <code>AXError</code>, and applies <code>MainActor</code> isolation to the whole package.</p>
+<pre><code>var activeObservers: [pid_t: AXObserver] = [:]
+
+public struct RawAxError: Error { public let code: AXError }
+
+public func readFocusedWindow(app: AXUIElement) throws(RawAxError) -&gt; CFTypeRef {
+  var value: CFTypeRef?
+  let err = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &amp;value)
+  guard err == .success, let value else { throw RawAxError(code: err) }
+  return value
+}</code></pre>
+
+<p>After: protects state with <code>Mutex</code>, maps <code>AXError</code> to an internal domain failure with <code>unknown(Int32)</code> (only <code>apiDisabled</code> is a permission problem; <code>notImplemented</code> is unsupported), and keeps public seams open for evolution.</p>
+<pre><code>import ApplicationServices
+import Synchronization
+
+enum WindowSystemFailure: Error, Equatable, Sendable {
+  case permissionDenied
+  case invalidElement
+  case unsupported
+  case timedOutOrBusy
+  case unknown(Int32)
+
+  init(axError: AXError) {
+    switch axError {
+    case .apiDisabled: self = .permissionDenied
+    case .notImplemented: self = .unsupported
+    case .invalidUIElement: self = .invalidElement
+    case .cannotComplete: self = .timedOutOrBusy
+    default: self = .unknown(axError.rawValue)
+    }
+  }
+}
+
+final class PidRegistry: Sendable {
+  private let tracked = Mutex&lt;Set&lt;pid_t&gt;&gt;([])
+
+  func insert(_ pid: pid_t) -&gt; Bool {
+    tracked.withLock { $0.insert(pid).inserted }
+  }
+
+  func remove(_ pid: pid_t) {
+    tracked.withLock { _ = $0.remove(pid) }
+  }
+}
+
+internal func readAttribute(_ element: AXUIElement, _ name: CFString) throws(WindowSystemFailure) -&gt; CFTypeRef {
+  var value: CFTypeRef?
+  let status = AXUIElementCopyAttributeValue(element, name, &amp;value)
+  guard status == .success, let value else {
+    throw WindowSystemFailure(axError: status)
+  }
+  return value
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why keep <code>.defaultIsolation(MainActor.self)</code> off the domain core target?</summary>
+  <p>Defaulting the core target to <code>MainActor</code> forces domain and adapter helpers onto the main thread, where stalls block UI and event handling.</p>
+</details>
+<details>
+  <summary>When is <code>MainActor.assumeIsolated</code> safe inside a C callback?</summary>
+  <p>Only when the callback is guaranteed to execute on the main run loop; calling it from a worker thread or dedicated tap run loop traps immediately.</p>
+</details>
+<details>
+  <summary>Why use typed throws inside the adapter module but not on a public library API?</summary>
+  <p>Inside one module, callers exhaustively handle every mapped failure (such as <code>WindowSystemFailure</code>). On a public library seam, SE-0413 warns that a concrete error type locks callers into a fixed set that cannot grow without a breaking change.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://www.swift.org/migration/documentation/swift-6-concurrency-migration-guide/commonproblems">Swift 6 Concurrency Migration Guide: Common Compiler Errors</a>; <a href="https://developer.apple.com/documentation/synchronization/mutex">Synchronization Mutex</a>; <a href="https://github.com/swiftlang/swift-evolution/blob/main/proposals/0413-typed-throws.md">SE-0413 Typed Throws</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
+</footer>
+</main>
+</body>
+</html>

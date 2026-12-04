@@ -74,6 +74,13 @@ export const expectedPromotedSkills = [
     portableCli: "skills/experimental/node-design/dist/cli.mjs",
   },
   {
+    name: "swift-design",
+    bucket: "experimental",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: null,
+  },
+  {
     name: "test-runner",
     bucket: "experimental",
     invocation: "model-invoked",
@@ -114,5 +121,6 @@ export const sharedBlockSkillFolders = [
   "skills/engineering/test-design",
   "skills/experimental/bun-design",
   "skills/experimental/node-design",
+  "skills/experimental/swift-design",
   "skills/experimental/typescript-design",
 ] as const;

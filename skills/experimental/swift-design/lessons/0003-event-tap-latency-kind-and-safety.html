@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CGEventTap latency, tap kinds, Unmanaged refcons and safety</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Swift design, lesson 3 · Source: <a href="https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate(tap:place:options:eventsofinterest:callback:userinfo:)">CGEvent.tapCreate</a>, <a href="https://developer.apple.com/documentation/coregraphics/cgevent/tapenable(tap:enable:)">CGEvent.tapEnable</a>, <a href="https://developer.apple.com/documentation/coregraphics/cgeventtapoptions">CGEventTapOptions</a>, <a href="https://developer.apple.com/documentation/coregraphics/cgeventtype/tapdisabledbytimeout">tapDisabledByTimeout</a>; <a href="https://developer.apple.com/forums/thread/707680">Thread 707680</a>, <a href="https://developer.apple.com/forums/thread/744440">Thread 744440</a>, <a href="https://developer.apple.com/forums/thread/844416">Thread 844416</a>; HyperFlow #20</p>
+  <h1><code>CGEventTap</code> latency, tap kinds, <code>Unmanaged</code> refcons and safety</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can run a <code>CGEventTap</code> on its own run-loop thread that never stalls typing, recovers safely from timeouts, and tears down cleanly when permission is lost.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Put <code>CGEventTap</code> on a dedicated <code>.userInteractive</code> run-loop thread (never the main thread or an Accessibility worker) and keep the callback a pure lookup over an immutable table with zero awaits, logging I/O or main-actor hops. Choose <code>.defaultTap</code> only when rewriting or dropping events (use <code>hidutil</code> for system remaps like Caps Lock to Control), pass state via <code>Unmanaged</code> in <code>userInfo</code>, and tear down conservatively on disabled events rather than treating <code>AXIsProcessTrusted()</code> as a live permission test.</p>
+
+<h2>Why it matters</h2>
+<p>Apple documents that a tap callback runs on whichever run loop owns its source. Sharing the main run loop means any UI stall freezes every keystroke across macOS, until macOS disables the tap and delivers <code>tapDisabledByTimeout</code>. Blindly re-enabling inside the callback creates an infinite loop when Accessibility was revoked, and <code>AXIsProcessTrusted()</code> can stay <code>true</code> after revocation rather than updating live (Apple Forums 744440). Worse, open Apple report FB24619068 (Apple Forums 844416) describes all input hanging when Accessibility is revoked while a <code>.defaultTap</code> is active. Create the tap late, tear down immediately on <code>tapDisabledByUserInput</code>, gate any timeout re-enable behind a watchdog and tight retry cap, and treat this mitigation for FB24619068 as unproven.</p>
+
+<h2>Before and after</h2>
+<p>Before: logs inside the callback, attaches to the main run loop, and blindly re-enables on timeout.</p>
+<pre><code>let tap = CGEvent.tapCreate(
+  tap: .cgSessionEventTap,
+  place: .headInsertEventTap,
+  options: .listenOnly,
+  eventsOfInterest: CGEventMask(1 &lt;&lt; CGEventType.keyDown.rawValue),
+  callback: { proxy, type, event, _ in
+    print("key:", event.getIntegerValueField(.keyboardEventKeycode))
+    if type == .tapDisabledByTimeout {
+      // Blind re-enable loops if permission was revoked
+    }
+    return Unmanaged.passUnretained(event)
+  },
+  userInfo: nil
+)
+// Attached to CFRunLoopGetMain() and cannot rewrite with .listenOnly</code></pre>
+
+<p>After: splits pure decision logic from the thin C callback, runs the tap thread at <code>.userInteractive</code> QoS, passes <code>self</code> through <code>Unmanaged</code>, returns <code>nil</code> for disabled control events without touching <code>event</code>, tears down immediately on <code>tapDisabledByUserInput</code> or when the watchdog or retry cap fails (marking FB24619068 mitigation unproven), and releases after <code>CFMachPortInvalidate</code>. The start flag, port, run loop and retry count sit behind a <code>Mutex</code>, so a second start is ignored, <code>stop()</code> is safe from any thread and the class is plain <code>Sendable</code>; key events never take the lock.</p>
+<pre><code>import ApplicationServices
+import CoreGraphics
+import Foundation
+import Synchronization
+
+enum TapDecision: Equatable, Sendable {
+  case pass
+  case drop
+  case rewriteKeyCode(Int64)
+}
+
+struct KeyRewriteTable: Sendable {
+  let remaps: [Int64: Int64]
+
+  func decide(keyCode: Int64, controlHeld: Bool) -&gt; TapDecision {
+    guard controlHeld, let mapped = remaps[keyCode] else { return .pass }
+    return .rewriteKeyCode(mapped)
+  }
+}
+
+final class EventTapController: Sendable {
+  private struct TapState {
+    var started = false
+    var machPort: CFMachPort?
+    var runLoop: CFRunLoop?
+    var reenableAttempts = 0
+    var stopped = false
+  }
+
+  private let table: KeyRewriteTable
+  private let maxReenableAttempts = 3
+  private let watchdogPermitsReenable: @Sendable () -&gt; Bool
+  // stop() may run on any thread while the tap thread sets up or re-enables, so this state
+  // sits behind a lock. Key events read only the immutable table and never take it.
+  private let state = Mutex(TapState())
+
+  init(
+    table: KeyRewriteTable,
+    watchdogPermitsReenable: @escaping @Sendable () -&gt; Bool
+  ) {
+    self.table = table
+    self.watchdogPermitsReenable = watchdogPermitsReenable
+  }
+
+  // AXIsProcessTrusted() can stay true after revocation (Thread 744440), so it is not a live
+  // permission test. Tear down on user-input disable or whenever the watchdog doubts the grant
+  // (FB24619068: re-enabling a revoked .defaultTap can hang input; mitigation is unproven).
+  func handleDisabledEvent(reason: CGEventType) -&gt; Bool {
+    guard reason == .tapDisabledByTimeout else {
+      stop()
+      return false
+    }
+    let trusted = AXIsProcessTrusted() &amp;&amp; watchdogPermitsReenable()
+    let reenabled = state.withLock { state in
+      guard trusted, state.reenableAttempts &lt; maxReenableAttempts, let port = state.machPort else {
+        return false
+      }
+      state.reenableAttempts += 1
+      CGEvent.tapEnable(tap: port, enable: true)
+      return true
+    }
+    if !reenabled { stop() }
+    return reenabled
+  }
+
+  func startOnDedicatedRunLoop() {
+    let claimed = state.withLock { state -&gt; Bool in
+      guard !state.started, !state.stopped else { return false }
+      state.started = true
+      return true
+    }
+    guard claimed else { return }
+    let thread = Thread { [self] in
+      // Create and publish the tap in one locked step, so stop() sees all of it or none of it.
+      let live = state.withLock { state in
+        guard !state.stopped, state.machPort == nil, state.runLoop == nil else { return false }
+        let refcon = Unmanaged.passRetained(self).toOpaque()
+        let mask = CGEventMask(1 &lt;&lt; CGEventType.keyDown.rawValue)
+        guard let port = CGEvent.tapCreate(
+          tap: .cgSessionEventTap,
+          place: .headInsertEventTap,
+          options: .defaultTap,
+          eventsOfInterest: mask,
+          callback: { _, type, event, userInfo in
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+              if let userInfo {
+                let controller = Unmanaged&lt;EventTapController&gt;.fromOpaque(userInfo).takeUnretainedValue()
+                _ = controller.handleDisabledEvent(reason: type)
+              }
+              return nil
+            }
+            guard let userInfo else { return Unmanaged.passUnretained(event) }
+            let controller = Unmanaged&lt;EventTapController&gt;.fromOpaque(userInfo).takeUnretainedValue()
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            let ctrl = event.flags.contains(.maskControl)
+            switch controller.table.decide(keyCode: code, controlHeld: ctrl) {
+            case .pass: return Unmanaged.passUnretained(event)
+            case .drop: return nil
+            case .rewriteKeyCode(let next):
+              event.setIntegerValueField(.keyboardEventKeycode, value: next)
+              return Unmanaged.passUnretained(event)
+            }
+          },
+          userInfo: refcon
+        ) else {
+          Unmanaged&lt;EventTapController&gt;.fromOpaque(refcon).release()
+          return false
+        }
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
+        let loop = CFRunLoopGetCurrent()
+        CFRunLoopAddSource(loop, source, .commonModes)
+        CGEvent.tapEnable(tap: port, enable: true)
+        state.machPort = port
+        state.runLoop = loop
+        return true
+      }
+      if live { CFRunLoopRun() }
+    }
+    thread.name = "event-tap-runloop"
+    thread.qualityOfService = .userInteractive
+    thread.start()
+  }
+
+  func stop() {
+    let ownedRetain = state.withLock { state in
+      state.stopped = true
+      guard let port = state.machPort else { return false }
+      state.machPort = nil
+      CFMachPortInvalidate(port)
+      if let loop = state.runLoop { CFRunLoopStop(loop) }
+      state.runLoop = nil
+      return true
+    }
+    if ownedRetain { Unmanaged.passUnretained(self).release() }
+  }
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why split <code>KeyRewriteTable.decide</code> out of the <code>CGEventTap</code> callback?</summary>
+  <p>The pure decision function is fast, lock-free and fully unit-testable with a timing budget, while the thin <code>@convention(c)</code> shim stays small and does no I/O or actor hopping.</p>
+</details>
+<details>
+  <summary>Why use a watchdog and retry cap on <code>tapDisabledByTimeout</code> instead of trusting <code>AXIsProcessTrusted()</code> alone?</summary>
+  <p><code>AXIsProcessTrusted()</code> can stay <code>true</code> after Accessibility is revoked (Apple Forums 744440), and macOS can deliver repeated timeout events. Tearing down on <code>tapDisabledByUserInput</code> and gating timeout re-enable behind a watchdog and tight retry cap prevents a tight loop and avoids re-enabling a revoked tap, though mitigation for FB24619068 remains unproven.</p>
+</details>
+<details>
+  <summary>Why use <code>.defaultTap</code> instead of <code>.listenOnly</code> for key rewriting?</summary>
+  <p><code>.listenOnly</code> is a passive observer that cannot modify or drop events. Rewriting or dropping keys requires <code>.defaultTap</code>, while system remaps like Caps Lock to Control belong in <code>hidutil</code>.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate(tap:place:options:eventsofinterest:callback:userinfo:)">CGEvent.tapCreate</a>; <a href="https://developer.apple.com/documentation/coregraphics/cgevent/tapenable(tap:enable:)">CGEvent.tapEnable</a>; <a href="https://developer.apple.com/forums/thread/707680">Apple Developer Forums 707680</a>; <a href="https://developer.apple.com/forums/thread/744440">Apple Developer Forums 744440</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
+</footer>
+</main>
+</body>
+</html>
