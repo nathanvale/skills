@@ -201,6 +201,7 @@ test("each skill that carries shared text, copied alone out of the repository, h
     });
     expect(missing).toEqual([]);
     expect(Object.keys(copies).toSorted()).toEqual([
+      "gate-order",
       "owned-copies",
       "report",
       "report-step@review",

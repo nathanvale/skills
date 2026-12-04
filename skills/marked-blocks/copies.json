@@ -1,4 +1,9 @@
 {
+  "gate-order": [
+    "skills/experimental/bun-design/gates.md",
+    "skills/experimental/node-design/gates.md",
+    "skills/experimental/typescript-design/gates.md"
+  ],
   "owned-copies": [
     "skills/engineering/test-design/owned-copies.md",
     "skills/experimental/bun-design/owned-copies.md",
