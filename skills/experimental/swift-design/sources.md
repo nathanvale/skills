@@ -103,7 +103,7 @@ Xcode ships agent skills (`xcrun agent skills export`). None covers the Accessib
 ## Background reading
 
 - Jonathan Levin, *Mac OS X and iOS Internals: To the Apple's Core* (Wrox, 2012), cited as "Levin (2012), chapter N, section, pre-TCC". It describes OS X 10.7 and iOS 5, before TCC, the hardened runtime, notarisation, `SMAppService`, System Integrity Protection, Apple silicon and Swift. Rows cite it only after a current Apple source, for the mechanism behind a decision: chapter 2 (bundle identifier, sealed resources), chapter 4 (signals, process lifecycle), chapter 7 (launchd daemons and agents), chapter 10 (Mach ports, blocking sends and receives) and chapter 11 (scheduling, wait queues).
-- Where it disagrees with a current source, the current source governs: it calls code signing optional on the Mac, the sandbox voluntary, library injection through `dyld` a normal tool, and launchd property lists the way to start at login.
+- Where an owned copy of Levin (2012) disagrees with this skill about what the book says, the copy wins (see [owned-copies.md](owned-copies.md)); where the book disagrees with a current Apple or Swift source on platform behaviour, the current source governs: it calls code signing optional on the Mac, the sandbox voluntary, library injection through `dyld` a normal tool, and launchd property lists the way to start at login.
 - Not adopted for want of a current source or a decision here: an XPC helper to isolate AX work (whether Accessibility trust reaches it is unknown) and treating FSEvents callbacks as hints (the skill has no file-watcher decision).
 
 ## Refresh

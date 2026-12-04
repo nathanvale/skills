@@ -190,9 +190,19 @@ struct LoginItemManager {
     case .notRegistered:
       do {
         try service.register()
-        return service.status == .requiresApproval ? .needsUserApproval : .enabled
       } catch {
         return .failed(error.localizedDescription)
+      }
+      switch service.status {
+      case .enabled:
+        return .enabled
+      case .requiresApproval:
+        SMAppService.openSystemSettingsLoginItems()
+        return .needsUserApproval
+      case .notFound, .notRegistered:
+        return .unavailable
+      @unknown default:
+        return .unavailable
       }
     @unknown default:
       return .unavailable

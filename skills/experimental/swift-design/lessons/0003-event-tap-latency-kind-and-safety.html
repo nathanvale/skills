@@ -307,6 +307,7 @@ final class EventTapController: Sendable {
     if ownedRetain { Unmanaged.passUnretained(self).release() }
   }
 }</code></pre>
+<p>This excerpt masks only <code>keyDown</code> to keep the callback stateless. A production key rewriter must also include <code>keyUp</code> in the mask and retain the press-time rewrite decision until release (without recomputing from live modifier flags, because the user may release Control before the key), so downstream consumers receive a matching <code>keyUp</code> for the rewritten key code.</p>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>

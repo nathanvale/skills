@@ -13,3 +13,7 @@ Read the person's book library once per session, before that first citation: `ca
 - **Book text stays with the book.** Keep it out of repositories, commits, pull requests and lessons; quote at most one sentence to the person.
 
 <!-- END:skills-blocks-owned-copies -->
+
+## Swift and macOS platform precedence
+
+The copy-wins rule above applies to what a book says. On current macOS and Swift platform behaviour, a current Apple or Swift source in [sources.md](sources.md) wins over an older book such as Levin (2012) (pre-TCC background only).

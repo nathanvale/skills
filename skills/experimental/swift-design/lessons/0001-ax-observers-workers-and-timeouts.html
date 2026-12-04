@@ -229,7 +229,10 @@ final class AppAxWorker: Sendable {
         attemptsLeft -= 1
         guard pending.isEmpty || attemptsLeft == 0 else { return }
         CFRunLoopTimerInvalidate(timer)
-        if !pending.isEmpty { self.registrationExhausted(self.pid, pending) }
+        if !pending.isEmpty {
+          let wasStopped = self.lifecycle.withLock { $0.stopped }
+          if !wasStopped { self.registrationExhausted(self.pid, pending) }
+        }
       }
       let source = AXObserverGetRunLoopSource(obs)
       CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .defaultMode)
@@ -264,7 +267,8 @@ final class AppAxWorker: Sendable {
 
 @MainActor
 final class AppAxWorkers {
-  private var workers: [pid_t: AppAxWorker] = [:]
+  private var nextGeneration: UInt64 = 0
+  private var workers: [pid_t: (generation: UInt64, worker: AppAxWorker)] = [:]
   private var terminationObserver: (any NSObjectProtocol)?
 
   // An app that exits takes its worker with it: stop the thread and drop the worker.
@@ -274,7 +278,7 @@ final class AppAxWorkers {
     ) { [weak self] note in
       guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
       let pid = app.processIdentifier
-      MainActor.assumeIsolated { self?.workers.removeValue(forKey: pid)?.stop() }
+      MainActor.assumeIsolated { self?.workers.removeValue(forKey: pid)?.worker.stop() }
     }
   }
 
@@ -283,14 +287,17 @@ final class AppAxWorkers {
     callback: AXObserverCallback,
     onExhausted: @escaping @Sendable (pid_t, [String]) -&gt; Void
   ) {
-    workers.removeValue(forKey: pid)?.stop()
+    workers.removeValue(forKey: pid)?.worker.stop()
+    nextGeneration &amp;+= 1
+    let generation = nextGeneration
     let worker = AppAxWorker(pid: pid) { [weak self] failedPid, missing in
       Task { @MainActor in
-        self?.workers.removeValue(forKey: failedPid)?.stop()
+        guard let self, self.workers[failedPid]?.generation == generation else { return }
+        self.workers.removeValue(forKey: failedPid)?.worker.stop()
         onExhausted(failedPid, missing)
       }
     }
-    workers[pid] = worker
+    workers[pid] = (generation, worker)
     worker.start(callback: callback)
   }
 }</code></pre>

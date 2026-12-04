@@ -162,7 +162,7 @@ footer {
   #expect(try await system.frontmost()?.bundleId == "com.google.Chrome")
 }</code></pre>
 
-<p>After: shares one scenario table across the fake and a serialised opt-in real-Mac parity suite, requires trust before touching windows in each test, and counts calls through a wrapper.</p>
+<p>After: shares one scenario table with symbolic targets across the fake and a serialised opt-in real-Mac parity suite, creates test-owned windows to resolve live window numbers, requires trust before touching windows in each real-Mac test, asserts the post-action window result on both adapters, and checks the call budget separately through a counting wrapper.</p>
 <pre><code>import ApplicationServices
 import Foundation
 import Testing
@@ -172,10 +172,41 @@ protocol WindowSystem: Sendable {
   func raise(windowNumber: WindowNumber) async throws
 }
 
+enum FixtureWindow: Sendable {
+  case frontSlot
+  case secondSlot
+}
+
 struct PressScenario: Sendable {
   let name: String
-  let target: WindowNumber
+  let target: FixtureWindow
   let maxAxReads: Int
+}
+
+let parityScenarios = [
+  PressScenario(name: "raise-second-slot", target: .secondSlot, maxAxReads: 2),
+]
+
+func runParityScenario(
+  _ scenario: PressScenario,
+  system: some WindowSystem,
+  resolve: (FixtureWindow) throws -&gt; WindowNumber
+) async throws {
+  let target = try resolve(scenario.target)
+  let counter = CountingWindowSystem(wrapping: system)
+  try await counter.raise(windowNumber: target)
+  let after = try await counter.snapshot()
+  #expect(after.first?.number == target)
+  #expect(counter.readCount &lt;= scenario.maxAxReads)
+}
+
+@Suite
+struct FakeWindowParityTests {
+  @Test(arguments: parityScenarios)
+  func scenarioRaisesTargetWithinBudget(_ scenario: PressScenario) async throws {
+    let fixture = FakeWindowFixture.twoWindows()
+    try await runParityScenario(scenario, system: fixture.system) { fixture.windowNumber(for: $0) }
+  }
 }
 
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["HYPERFLOW_REAL_WINDOWS"] == "1"))
@@ -187,15 +218,12 @@ struct RealMacParityTests {
     )
   }
 
-  @Test(arguments: [
-    PressScenario(name: "raise-front-slot", target: WindowNumber(rawValue: 101), maxAxReads: 2),
-  ])
-  func parityScenarioMatchesBudget(_ scenario: PressScenario) async throws {
+  @Test(arguments: parityScenarios)
+  func scenarioRaisesTargetWithinBudget(_ scenario: PressScenario) async throws {
     try requireAccessibilityTrust()
-    let counter = CountingWindowSystem(wrapping: RealWindowSystem())
-    _ = try await counter.snapshot()
-    try await counter.raise(windowNumber: scenario.target)
-    #expect(counter.readCount &lt;= scenario.maxAxReads)
+    let fixture = try await RealWindowFixture.launchOwnedWindows()
+    defer { fixture.close() }
+    try await runParityScenario(scenario, system: RealWindowSystem()) { try fixture.windowNumber(for: $0) }
   }
 }</code></pre>
 

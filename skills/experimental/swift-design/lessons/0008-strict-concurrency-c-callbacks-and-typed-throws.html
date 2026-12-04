@@ -147,10 +147,10 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson you can enforce Swift 6 data-race safety from commit one, guard shared state with <code>Mutex</code>, bridge C callbacks safely, and choose typed throws only inside a single module.</p>
 
 <h2>The idea in two sentences</h2>
-<p>Turn on Swift 6 language mode and warnings as errors in <code>Package.swift</code>, keep <code>.defaultIsolation(MainActor.self)</code> on UI targets only, replace global mutable <code>var</code> state with <code>Mutex</code> or an actor, and call <code>MainActor.assumeIsolated</code> only on a run loop proven to be the main one. Map raw <code>AXError</code> values to an internal <code>throws(WindowSystemFailure)</code> enum (including an <code>unknown(Int32)</code> case), while keeping untyped <code>throws</code> or a result value at public library boundaries.</p>
+<p>Turn on Swift 6 language mode and warnings as errors in <code>Package.swift</code>, keep <code>.defaultIsolation(MainActor.self)</code> (requires Swift tools 6.2 or later, separate from Swift 6 language mode) on UI targets only, replace global mutable <code>var</code> state with <code>Mutex</code> or an actor, and call <code>MainActor.assumeIsolated</code> only on a run loop proven to be the main one. Map raw <code>AXError</code> values to an internal <code>throws(WindowSystemFailure)</code> enum (including an <code>unknown(Int32)</code> case), while keeping untyped <code>throws</code> or a result value at public library boundaries.</p>
 
 <h2>Why it matters</h2>
-<p>Three concurrency mistakes slip past casual review in macOS apps. First, setting <code>.defaultIsolation(MainActor.self)</code> package-wide drags domain and Accessibility code onto the main thread. Second, reaching for <code>MainActor.assumeIsolated</code> inside a C callback on a background run loop traps at runtime, and resuming a <code>withCheckedContinuation</code> zero times hangs while resuming twice crashes. Third, SE-0413 explains why typed throws belong inside a module rather than across a public library API: exposing a fixed concrete error type prevents adding new failure modes later without breaking callers.</p>
+<p>Three concurrency mistakes slip past casual review in macOS apps. First, setting <code>.defaultIsolation(MainActor.self)</code> package-wide drags domain and Accessibility code onto the main thread. Second, reaching for <code>MainActor.assumeIsolated</code> inside a C callback on a background run loop traps at runtime, and resuming a <code>withCheckedContinuation</code> zero times hangs while resuming twice crashes. Third, SE-0413 explains why typed throws belong inside a module rather than across a public library API: committing to a concrete thrown error type prevents changing or generalizing that error type later without breaking callers (even though a non-frozen error enum can still add cases under library evolution).</p>
 
 <h2>Before and after</h2>
 <p>Before: uses a global mutable dictionary, leaks raw <code>AXError</code>, and applies <code>MainActor</code> isolation to the whole package.</p>
@@ -165,7 +165,7 @@ public func readFocusedWindow(app: AXUIElement) throws(RawAxError) -&gt; CFTypeR
   return value
 }</code></pre>
 
-<p>After: protects state with <code>Mutex</code>, maps <code>AXError</code> to an internal domain failure with <code>unknown(Int32)</code> (only <code>apiDisabled</code> is a permission problem; <code>notImplemented</code> is unsupported), and keeps public seams open for evolution.</p>
+<p>After: protects state with <code>Synchronization.Mutex</code> (requires macOS 15 or later; use <code>OSAllocatedUnfairLock</code> on macOS 13 to 14), maps <code>AXError</code> to an internal domain failure with <code>unknown(Int32)</code> (only <code>apiDisabled</code> is a permission problem; <code>notImplemented</code> is unsupported), and keeps public seams open for evolution.</p>
 <pre><code>import ApplicationServices
 import Synchronization
 
@@ -220,7 +220,7 @@ internal func readAttribute(_ element: AXUIElement, _ name: CFString) throws(Win
 </details>
 <details>
   <summary>Why use typed throws inside the adapter module but not on a public library API?</summary>
-  <p>Inside one module, callers exhaustively handle every mapped failure (such as <code>WindowSystemFailure</code>). On a public library seam, SE-0413 warns that a concrete error type locks callers into a fixed set that cannot grow without a breaking change.</p>
+  <p>Inside one module, callers exhaustively handle every mapped failure (such as <code>WindowSystemFailure</code>). On a public library seam, SE-0413 warns that committing to a concrete thrown type prevents changing or generalizing the thrown error type later without a breaking change (even though a non-frozen error enum can still add cases under library evolution); untyped <code>throws</code> leaves the error type open to evolve.</p>
 </details>
 
 <h2>Read next</h2>
@@ -228,7 +228,7 @@ internal func readAttribute(_ element: AXUIElement, _ name: CFString) throws(Win
 
 <footer>
   Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
-  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt targets macOS 15+ (for <code>Synchronization.Mutex</code>) and was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
 </footer>
 </main>
 </body>

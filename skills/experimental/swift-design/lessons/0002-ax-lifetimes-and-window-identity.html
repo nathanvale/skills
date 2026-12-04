@@ -147,7 +147,7 @@ footer {
 <p class="win"><strong>Your win:</strong> after this lesson you can confine Accessibility handles safely, match windows by stable numeric identity without Screen Recording, and work with macOS Spaces rather than corner-parking hacks.</p>
 
 <h2>The idea in two sentences</h2>
-<p>Confine <code>AXUIElement</code> and <code>AXObserver</code> inside one owning wrapper and send only plain Sendable values out: Swift 6's region checking does refuse reusing them after sending them into a task, but only in a real build, not under <code>swiftc -typecheck</code>, and <code>@preconcurrency import</code> silences it for the whole file (Swift 6.4.2 probe). Treat <code>kAXErrorInvalidUIElement</code> as a normal closed-window answer. Key apps by pid and bundle identifier, key windows by <code>kCGWindowNumber</code> matched via pid and exact frame (isolating any private <code>_AXUIElementGetWindow</code> behind one target and protocol), and never park hidden windows in a screen corner.</p>
+<p>Confine <code>AXUIElement</code> and <code>AXObserver</code> inside one owning wrapper and send only plain Sendable values out: Swift 6's region checking does refuse reusing them after sending them into a task, but only in a real build, not under <code>swiftc -typecheck</code>, and <code>@preconcurrency import</code> silences it for the whole file (Swift 6.4.2 probe). Treat <code>kAXErrorInvalidUIElement</code> as a normal closed-window answer. Key apps by pid and bundle identifier, key windows by <code>kCGWindowNumber</code> matched via pid and exact frame (breaking ties by front-to-back order, or returning <code>nil</code> to fall back to app activation when still ambiguous, and isolating any private <code>_AXUIElementGetWindow</code> behind one target and protocol), and never park hidden windows in a screen corner.</p>
 
 <h2>Why it matters</h2>
 <p>An <code>AXUIElement</code> is a Core Foundation handle pointing at a window that can vanish mid-press. Treating <code>kAXErrorInvalidUIElement</code> as a fatal error breaks normal closing flows; instead, re-resolve by window number and fall back to app activation. Identifying windows by title or display name fails on two fronts: <code>kCGWindowName</code> requires Screen Recording permission, full-screen windows can report subrole <code>AXUnknown</code> with an empty title (HyperFlow #18), and display names vary between APIs ("Ghostty" from <code>NSWorkspace</code> vs "ghostty" from System Events in HyperFlow #25).</p>
@@ -165,7 +165,7 @@ footer {
   }.value
 }</code></pre>
 
-<p>After: confines the handle to its owning thread with a runtime precondition, decodes the position and size <code>AXValue</code> pair into the real frame (any failed read or unexpected type is <code>nil</code>), and exports plain <code>Sendable</code> identity values.</p>
+<p>After: confines the handle to its owning thread with a runtime precondition, decodes the position and size <code>AXValue</code> pair into the real frame (any failed read or unexpected type is <code>nil</code>), and exports plain <code>Sendable</code> identity values. Because two windows from the same app can share an exact frame, the public <code>WindowIdResolver</code> matches <code>zOrderIndex</code> against the front-to-back order returned by <code>CGWindowListCopyWindowInfo</code> and returns <code>nil</code> (so the caller falls back to app activation) whenever candidates remain ambiguous.</p>
 <pre><code>import ApplicationServices
 import CoreGraphics
 import Foundation
