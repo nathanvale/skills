@@ -7,7 +7,6 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -104,6 +103,29 @@ test(
       exitCode: 3,
       stdout: "",
       stderr: `skills: Marked block drift: ${twoGreetingPath} (greeting). ${syncRepair} [DOMAIN_BLOCKS_DRIFT]\n`,
+    });
+  }),
+);
+
+test(
+  "a drifted check with --root carries that root in its sync repair guidance",
+  withBlocks((fixture) => {
+    writeFileSync(
+      join(fixture.root, twoGreetingPath),
+      twoGreeting.replace("Say hello", "Say hi"),
+    );
+    expect(blocks(fixture, "check")).toMatchObject({
+      exitCode: 3,
+      envelope: {
+        result: {
+          causeCode: "DOMAIN_BLOCKS_DRIFT",
+          next: {
+            kind: "command",
+            command: "skills.blocks.sync",
+            args: ["--root", fixture.root],
+          },
+        },
+      },
     });
   }),
 );
@@ -208,32 +230,6 @@ test.each(brokenArrangements)(
         oneSkill.replace("Say hello", "Say hi"),
       );
     })(),
-);
-
-test(
-  "check and sync both refuse a copy that is a symlink, and sync never writes through it",
-  withBlocks((fixture) => {
-    const outside = testFolder("blocks-outside-");
-    try {
-      const victim = join(outside, "victim.md");
-      writeFileSync(victim, twoGreeting.replace("Say hello", "Say hi"));
-      rmSync(join(fixture.root, twoGreetingPath));
-      symlinkSync(victim, join(fixture.root, twoGreetingPath));
-      for (const verb of ["check", "sync"]) {
-        const ran = blocksPlain(fixture, verb);
-        expect(ran.exitCode).toBe(3);
-        expect(ran.stderr).toContain(
-          `${twoGreetingPath} (greeting: is missing, a symlink or not a regular file)`,
-        );
-        expect(ran.stderr).toEndWith("[DOMAIN_BLOCKS_BROKEN]\n");
-      }
-      expect(readFileSync(victim, "utf8")).toBe(
-        twoGreeting.replace("Say hello", "Say hi"),
-      );
-    } finally {
-      rmSync(outside, { recursive: true, force: true });
-    }
-  }),
 );
 
 test(

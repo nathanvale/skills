@@ -162,7 +162,7 @@ footer {
   return Promise.race([work, timeout]);
 }</code></pre>
 
-<p>After: pass <code>signal</code> into each step, check it at await boundaries, abort when <code>ms</code> elapses, wait at most <code>graceMs</code> for cleanup before rejecting with the abort reason (even if <code>run</code> returns a value during grace), and clear both timers in <code>finally</code>.</p>
+<p>After: pass <code>signal</code> into each step, check it at await boundaries, abort when <code>ms</code> elapses, wait at most <code>graceMs</code> for cleanup before rejecting with the abort reason (even if <code>run</code> returns a value or rejects during grace), and clear both timers in <code>finally</code>.</p>
 <pre><code>async function runSteps(
   steps: readonly ((signal: AbortSignal) =&gt; Promise&lt;void&gt;)[],
   signal: AbortSignal,
@@ -193,6 +193,9 @@ async function withDeadline&lt;T&gt;(
     const result = await Promise.race([run(controller.signal), graceExpired]);
     if (timedOut) throw controller.signal.reason;
     return result;
+  } catch (error) {
+    if (timedOut) throw controller.signal.reason;
+    throw error;
   } finally {
     clearTimeout(deadlineTimer);
     clearTimeout(graceTimer);

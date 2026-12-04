@@ -170,7 +170,7 @@ async function runTool(payload: readonly string[]): Promise&lt;number&gt; {
   return await proc.exited;
 }</code></pre>
 
-<p>After: passes live <code>env</code>, pipes <code>stderr</code>, paces <code>stdin</code>, enforces an overall deadline and caps output bytes on both streams, escalates <code>SIGTERM</code> to <code>SIGKILL</code> after a grace period so a quiet or <code>SIGTERM</code>-ignoring child cannot hang the caller, and branches on <code>signalCode</code> first.</p>
+<p>After: passes live <code>env</code>, pipes <code>stderr</code>, paces <code>stdin</code>, spawns into its own process group (<code>detached: true</code>, backed by a pinned-Bun <code>pgid === pid</code> test), enforces an overall deadline and caps output bytes on both streams, escalates <code>SIGTERM</code> to <code>SIGKILL</code> across <code>-proc.pid</code> after a grace period so a quiet, <code>SIGTERM</code>-ignoring, or grandchild-spawning child cannot hang the caller, and branches on <code>signalCode</code> first.</p>
 <pre><code>type RunOutcome =
   | { readonly kind: "signalled"; readonly signal: NodeJS.Signals | number; readonly stdout: string; readonly truncated: boolean }
   | { readonly kind: "exited"; readonly exitCode: number; readonly stdout: string; readonly truncated: boolean };
@@ -208,19 +208,29 @@ async function runTool(
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
+    detached: true,
   });
+  const killGroup = (signal: NodeJS.Signals): void =&gt; {
+    try {
+      process.kill(-proc.pid, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+        throw error;
+      }
+    }
+  };
   let stopping = false;
   let hardStop: ReturnType&lt;typeof setTimeout&gt; | undefined;
-  const stopChild = (): void =&gt; {
+  const stopGroup = (): void =&gt; {
     if (stopping) return;
     stopping = true;
-    proc.kill("SIGTERM");
-    hardStop = setTimeout(() =&gt; proc.kill("SIGKILL"), graceMs);
+    killGroup("SIGTERM");
+    hardStop = setTimeout(() =&gt; killGroup("SIGKILL"), graceMs);
   };
-  const deadline = setTimeout(stopChild, timeoutMs);
+  const deadline = setTimeout(stopGroup, timeoutMs);
+  const stdoutPromise = readCapped(proc.stdout, limitBytes, stopGroup);
+  const stderrPromise = readCapped(proc.stderr, limitBytes, stopGroup);
   try {
-    const stdoutPromise = readCapped(proc.stdout, limitBytes, stopChild);
-    const stderrPromise = readCapped(proc.stderr, limitBytes, stopChild);
     for (const line of payload) {
       await proc.stdin.write(`${line}\n`);
       await proc.stdin.flush();
@@ -233,6 +243,11 @@ async function runTool(
       return { kind: "signalled", signal: proc.signalCode, stdout: stdoutResult.text, truncated };
     }
     return { kind: "exited", exitCode: proc.exitCode ?? 1, stdout: stdoutResult.text, truncated };
+  } catch (error) {
+    stopGroup();
+    await proc.exited;
+    await Promise.allSettled([stdoutPromise, stderrPromise]);
+    throw error;
   } finally {
     clearTimeout(deadline);
     clearTimeout(hardStop);

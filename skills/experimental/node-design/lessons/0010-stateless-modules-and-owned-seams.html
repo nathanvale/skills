@@ -151,7 +151,7 @@ footer {
 
 <h2>Why it matters</h2>
 <p>Because ESM caches modules by resolved path, top-level <code>let</code> variables leak state across every caller and test, while a second resolved copy of a package silently creates a second singleton. TypeScript <code>private</code> is erased at runtime, whereas closures and <code>#private</code> enforce encapsulation genuinely. Returning an inert null-object twin from a factory also removes repeated <code>if (enabled)</code> checks across call sites.</p>
-<p>On Bun (adapt), guard executable scripts with <code>import.meta.main</code> (on Node compare <code>import.meta.url</code> with <code>process.argv[1]</code>), avoid non-portable <code>__dirname</code> or <code>import.meta.dir</code> in shared code, and if a test genuinely must mock a module, isolate it in a child process with <code>mock.module</code> from <code>bun:test</code> rather than mutating globals.</p>
+<p>On Bun (adapt), guard executable scripts with <code>import.meta.main</code> (on Node guard that <code>process.argv[1]</code> is defined and compare <code>import.meta.url</code> with <code>pathToFileURL(process.argv[1]).href</code>), avoid non-portable <code>__dirname</code> or <code>import.meta.dir</code> in shared code, and if a test genuinely must mock a module, isolate it in a child process with <code>mock.module</code> from <code>bun:test</code> rather than mutating globals.</p>
 
 <h2>Before and after</h2>
 <p>Before: module-level mutable state leaks across tests, and the returned object hands callers both safe writes and privileged shutdown controls.</p>
