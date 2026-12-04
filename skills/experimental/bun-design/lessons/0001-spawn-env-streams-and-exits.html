@@ -228,9 +228,9 @@ async function runTool(
     hardStop = setTimeout(() =&gt; killGroup("SIGKILL"), graceMs);
   };
   const deadline = setTimeout(stopGroup, timeoutMs);
+  const stdoutPromise = readCapped(proc.stdout, limitBytes, stopGroup);
+  const stderrPromise = readCapped(proc.stderr, limitBytes, stopGroup);
   try {
-    const stdoutPromise = readCapped(proc.stdout, limitBytes, stopGroup);
-    const stderrPromise = readCapped(proc.stderr, limitBytes, stopGroup);
     for (const line of payload) {
       await proc.stdin.write(`${line}\n`);
       await proc.stdin.flush();
@@ -243,6 +243,11 @@ async function runTool(
       return { kind: "signalled", signal: proc.signalCode, stdout: stdoutResult.text, truncated };
     }
     return { kind: "exited", exitCode: proc.exitCode ?? 1, stdout: stdoutResult.text, truncated };
+  } catch (error) {
+    stopGroup();
+    await proc.exited;
+    await Promise.allSettled([stdoutPromise, stderrPromise]);
+    throw error;
   } finally {
     clearTimeout(deadline);
     clearTimeout(hardStop);

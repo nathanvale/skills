@@ -179,6 +179,9 @@ async function waitForRetry(delayMs: number, signal: AbortSignal): Promise&lt;vo
 }
 
 function startLagProbe(intervalMs: number, onSample: (lagMs: number) =&gt; void): () =&gt; void {
+  if (!Number.isInteger(intervalMs) || intervalMs &lt;= 0 || intervalMs &gt; maxTimerMs) {
+    throw new RangeError(`intervalMs out of range: ${String(intervalMs)}`);
+  }
   let stopped = false;
   let expected = performance.now() + intervalMs;
   let timer: ReturnType&lt;typeof setTimeout&gt; | undefined;
