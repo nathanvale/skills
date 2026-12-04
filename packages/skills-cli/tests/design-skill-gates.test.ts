@@ -1,14 +1,15 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repositoryRoot } from "@repo/test-support";
+import { sharedBlockSkillFolders } from "./support/promoted-catalog.ts";
 
-const designSkillGatesFolders = [
-  "skills/experimental/bun-design",
-  "skills/experimental/node-design",
-  "skills/experimental/swift-design",
-  "skills/experimental/typescript-design",
-] as const;
+type GatesShapeIssue =
+  | "missing-heading"
+  | "missing-lead"
+  | "missing-owner-order"
+  | "missing-never-rule"
+  | "missing-gate-bullets";
 
 const gatesLeadPrefix =
   "A gate holds a decision better than review does. Propose each one below that the repository lacks.";
@@ -23,9 +24,9 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-function gatesShapeIssues(markdown: string): string[] {
+function gatesShapeIssues(markdown: string): GatesShapeIssue[] {
   const lines = markdown.trimEnd().split(/\r?\n/);
-  const issues: string[] = [];
+  const issues: GatesShapeIssue[] = [];
   if (lines[0] !== "# Gates") {
     issues.push("missing-heading");
   }
@@ -70,7 +71,8 @@ test("for 30 generated gates documents, shape validation isolates each missing s
   ];
   for (let sample = 0; sample < 30; sample += 1) {
     const ownerCount = Math.floor(random() * 3) + 2;
-    const owners = ownerPool.slice(0, ownerCount);
+    const start = Math.floor(random() * (ownerPool.length - ownerCount + 1));
+    const owners = ownerPool.slice(start, start + ownerCount);
     const ordered = owners.map(
       (owner, index) =>
         `${String(index + 1)}. **${owner}:** checks owned by ${owner}.`,
@@ -78,8 +80,7 @@ test("for 30 generated gates documents, shape validation isolates each missing s
     const bullets = owners.map((owner) => `- ${owner}: check ${owner} rule.`);
     const neverLine =
       "Never duplicate a cheaper gate. For example, keep compiler checks in the compiler.";
-
-    const valid = [
+    const prefix = [
       "# Gates",
       "",
       gatesLeadPrefix,
@@ -89,9 +90,8 @@ test("for 30 generated gates documents, shape validation isolates each missing s
       ...ordered,
       "",
       neverLine,
-      "",
-      ...bullets,
-    ].join("\n");
+    ];
+    const valid = [...prefix, "", ...bullets].join("\n");
 
     expect(gatesShapeIssues(valid)).toEqual([]);
     expect(gatesShapeIssues(valid.replace("# Gates", "# Other"))).toEqual([
@@ -106,25 +106,22 @@ test("for 30 generated gates documents, shape validation isolates each missing s
     expect(
       gatesShapeIssues(valid.replace(neverLine, "Avoid duplication.")),
     ).toEqual(["missing-never-rule"]);
-    expect(
-      gatesShapeIssues(
-        [
-          "# Gates",
-          "",
-          gatesLeadPrefix,
-          "",
-          gatesOrderHeader,
-          "",
-          ...ordered,
-          "",
-          neverLine,
-        ].join("\n"),
-      ),
-    ).toEqual(["missing-gate-bullets"]);
+    expect(gatesShapeIssues(prefix.join("\n"))).toEqual([
+      "missing-gate-bullets",
+    ]);
   }
 
   const root = repositoryRoot();
-  for (const folder of designSkillGatesFolders) {
+  const gatesFolders = sharedBlockSkillFolders.filter((folder) =>
+    existsSync(join(root, folder, "gates.md")),
+  );
+  expect(gatesFolders).toEqual([
+    "skills/experimental/bun-design",
+    "skills/experimental/node-design",
+    "skills/experimental/swift-design",
+    "skills/experimental/typescript-design",
+  ]);
+  for (const folder of gatesFolders) {
     const text = readFileSync(join(root, folder, "gates.md"), "utf8");
     expect({ folder, issues: gatesShapeIssues(text) }).toEqual({
       folder,
