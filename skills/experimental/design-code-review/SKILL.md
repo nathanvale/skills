@@ -14,7 +14,7 @@ Every reviewer runs as a fresh sub-agent, in parallel. This skill only routes, b
 
 ## 1. Pin the fixed point
 
-No fixed point given: ask for one. Resolve it (`git rev-parse <fixed-point>`), capture `git diff <fixed-point>...HEAD` and `git log <fixed-point>..HEAD --oneline`, and stop if the ref is bad or the diff empty. List the changed files with `git diff --name-only <fixed-point>...HEAD`. For work in progress, use `git diff <fixed-point>` and `git diff --name-only <fixed-point>` instead, which include uncommitted edits, and add the untracked files from `git status --short`.
+No fixed point given: ask for one. Resolve it (`git rev-parse <fixed-point>`), capture `git diff <fixed-point>...HEAD` and `git log <fixed-point>..HEAD --oneline`, and stop if the ref is bad or the diff empty. List the changed files with `git diff --name-only <fixed-point>...HEAD`. For work in progress, the review input is `git diff <fixed-point>` (uncommitted edits included) followed by `git diff --no-index /dev/null <file>` for each untracked file from `git ls-files --others --exclude-standard`; the changed files are `git diff --name-only <fixed-point>` plus those untracked files. Run the empty check on that combined input, and give every reviewer the same commands.
 
 ## 2. Find the spec and the standards
 
