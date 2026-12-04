@@ -1,6 +1,6 @@
 ---
 name: typescript-design
-description: "Design, write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsing at trust boundaries, result unions, unions over flags), prefer a compiler or lint gate over a decision kept in prose, and teach the ideas to a person who asks."
+description: "Design, write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsing at trust boundaries, result unions, unions over flags), prefer a compiler, fallow or lint gate over a decision kept in prose, and teach the ideas to a person who asks."
 ---
 
 # TypeScript Design

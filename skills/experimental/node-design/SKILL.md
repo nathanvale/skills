@@ -1,6 +1,6 @@
 ---
 name: node-design
-description: "Write, change or review Node-style TypeScript on Node or Bun: apply runtime and architecture decisions agents skip (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer lint or test gates over prose, and teach when asked."
+description: "Write, change or review Node-style TypeScript on Node or Bun: apply runtime and architecture decisions agents skip (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a compiler, fallow or lint gate over prose, and teach when asked."
 ---
 
 # Node Design
