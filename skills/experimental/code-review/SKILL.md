@@ -1,9 +1,9 @@
 ---
-name: design-code-review
-description: "Review the changes since a fixed point on two axes, Spec and Standards, where Standards also runs the review checklist of every design skill the diff touches (typescript-design, test-design, node-design, bun-design, codebase-design). Use to review a branch, a pull request or work in progress against its ticket, spec and coding standards."
+name: code-review
+description: "Review the changes since a fixed point on two axes, Spec and Standards, where Standards also runs the review checklist of every design skill the diff touches (typescript-design, test-design, node-design, bun-design, swift-design, codebase-design). Use to review a branch, a pull request or work in progress against its ticket, spec and coding standards."
 ---
 
-# Design Code Review
+# Code Review
 
 Two axes on the diff between `HEAD` and a fixed point:
 
@@ -31,6 +31,7 @@ Match the changed files and hunks against this table. A row matches when any cha
 | changes a test, fixture, test double, snapshot or harness (`*.test.*`, `*.spec.*`, `tests/`, `__tests__/`, `fixtures/`) | `test-design` | its Review mode |
 | imports `node:*` or uses streams, child processes, signals, `AbortController`, timers or process exit in non-test source | `node-design` | its Review mode |
 | uses `Bun.*`, any `bun:*` import (`bun:test` included), `$` from Bun Shell, `bunfig.toml`, `bun build` or a Bun version pin, in source or tests | `bun-design` | its Review mode |
+| changes a `.swift` file, `Package.swift`, an Xcode project (`.xcodeproj`, `.pbxproj`, `.xcconfig`), an entitlements file or an `Info.plist` | `swift-design` | its Review mode |
 | adds or changes a module's exported interface, a seam or an adapter | `codebase-design` | its seven tests (depth is a property of the interface, deletion test, interface as test surface, one adapter is a hypothetical seam, accept dependencies, return results, small surface area) |
 
 Rows apply to test files like any other file: a `.ts` test routes `typescript-design` and `test-design`, and a test importing `bun:test` also routes `bun-design`, whose checklist owns the `bun:test` lines. The one exception: `node:*` imports in test files alone do not route `node-design`.
@@ -46,7 +47,7 @@ Every reviewer uses one scale; paste this paragraph into every brief in step 4. 
 Send every call in one message:
 
 - **Spec reviewer**: diff command, commit list, spec text or path. Brief: "Report (a) requirements missing or partial, (b) behaviour nobody asked for, (c) requirements that look implemented but wrong. Quote the spec line for each. Under 400 words."
-- **Repository standards reviewer**: diff command, commit list, the standards files from step 2, and the smell baseline from Matt Pocock's `code-review` skill (read it from its installed `SKILL.md` and paste the list; if it is not installed, the reviewer runs without it and the report names the missing baseline as a gap). Brief: "Report every breach of a documented standard, citing file and rule, and every baseline smell as a judgement call. A documented standard overrides the baseline. Skip what tooling enforces. Under 400 words."
+- **Repository standards reviewer**: diff command, commit list, the standards files from step 2, and the smell baseline from Matt Pocock's `code-review` skill (`mattpocock-skills:code-review`, not this one) (read it from its installed `SKILL.md` and paste the list; if it is not installed, the reviewer runs without it and the report names the missing baseline as a gap). Brief: "Report every breach of a documented standard, citing file and rule, and every baseline smell as a judgement call. A documented standard overrides the baseline. Skip what tooling enforces. Under 400 words."
 - **One design reviewer per routed skill**: diff command, commit list, the skill's `SKILL.md` path and the matching evidence from step 3. Brief: "Read `<path>` in full, then follow its Review mode on this diff: change nothing, open its `review-checklist.md` and name every line as a finding or as clean. Give each finding a priority, file, line, the checklist line it breaks and why. Name each line by its id; where the checklist has no ids, quote enough of the line's opening words to tell it from every other line. Name clean lines the same way; a group is fine when every line is named. Do not run the skill's `report add` step or write any file: the reviewer stays read-only, so list anything that step would record (a missing rule, an unclear line) under `Skill gaps` at the end of your reply. First line of your reply: `READ: <every file you opened from the skill folder>`." For `codebase-design`, which has no Review mode or checklist, the brief is instead: "Read `<path>` in full. Change nothing. Judge this diff against each of these seven tests: <paste the seven from step 3>. Name every test as a finding or as clean, with priority, file, line and why for each finding. First line of your reply: `READ: <every file you opened>`."
 
 ## 5. Check each design reply

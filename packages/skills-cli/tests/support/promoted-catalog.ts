@@ -60,14 +60,14 @@ export const expectedPromotedSkills = [
     portableCli: null,
   },
   {
-    name: "delivery-slice",
+    name: "code-review",
     bucket: "experimental",
     invocation: "model-invoked",
     promoted: true,
     portableCli: null,
   },
   {
-    name: "design-code-review",
+    name: "delivery-slice",
     bucket: "experimental",
     invocation: "model-invoked",
     promoted: true,
