@@ -16,6 +16,7 @@
     "./skills/engineering/test-design",
     "./skills/engineering/weekly-hardening",
     "./skills/engineering/xdg",
+    "./skills/experimental/bun-design",
     "./skills/experimental/delivery-slice",
     "./skills/experimental/node-design",
     "./skills/experimental/test-runner",
