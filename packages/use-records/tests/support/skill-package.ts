@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cpSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
@@ -76,6 +76,52 @@ function modeEndings(skillText: string): readonly string[] {
   });
 }
 
+function shippedFiles(folder: string): readonly string[] {
+  const rootFiles = readdirSync(folder).filter((entry) =>
+    entry.endsWith(".md"),
+  );
+  const lessonsFolder = join(folder, "lessons");
+  const lessonFiles = existsSync(lessonsFolder)
+    ? readdirSync(lessonsFolder)
+        .filter((entry) => entry.endsWith(".html") || entry.endsWith(".md"))
+        .map((entry) => `lessons/${entry}`)
+    : [];
+  return [...rootFiles, ...lessonFiles].toSorted();
+}
+
+function recordOf(value: unknown): Readonly<Record<string, unknown>> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null;
+}
+
+function declaredFileChoices(folder: string, name: string): readonly string[] {
+  const ran = runCli(
+    join(folder, "dist", "cli.mjs"),
+    ["--discover-command", `${name}.report.add`, "--json"],
+    { cwd: folder, env: baseEnv(folder) },
+  );
+  if (ran.exitCode !== 0)
+    throw new Error(
+      `Discovery failed for ${name} with exit ${String(ran.exitCode)}: ${ran.stderr || ran.stdout}`,
+    );
+  const envelope = recordOf(envelopeOf(ran));
+  const result = recordOf(envelope?.["result"]);
+  const data = recordOf(result?.["data"]);
+  const input = recordOf(data?.["input"]);
+  const options = Array.isArray(input?.["options"]) ? input["options"] : [];
+  const fileOption = options
+    .map((item) => recordOf(item))
+    .find((item) => item?.["name"] === "--file");
+  const value = recordOf(fileOption?.["value"]);
+  const choices = Array.isArray(value?.["choices"]) ? value["choices"] : null;
+  if (choices === null)
+    throw new Error(`No --file choices found in discovery for ${name}.`);
+  return choices
+    .flatMap((choice) => (typeof choice === "string" ? [choice] : []))
+    .toSorted();
+}
+
 export function testSkillPackage(folder: string, skill: SkillPackage): void {
   const name = basename(folder);
 
@@ -102,6 +148,10 @@ export function testSkillPackage(folder: string, skill: SkillPackage): void {
       ),
     ).toBe("");
     expect(idsByFamily(found)).toEqual(skill.counts);
+  });
+
+  test(`${name}: report add --file lists every shipped skill file and lesson`, () => {
+    expect(declaredFileChoices(folder, name)).toEqual(shippedFiles(folder));
   });
 
   test(`${name}: a copy without node_modules records one use from an unrelated folder`, () => {
