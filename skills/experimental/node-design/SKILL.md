@@ -53,7 +53,7 @@ Review is done when your reply names every line of review-checklist.md as a find
 
 ## Teach
 
-Explain a decision or term when asked.
+Explain a decision or term.
 
 1. **Name** the decision and its situations row.
 2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it; skip if none.
