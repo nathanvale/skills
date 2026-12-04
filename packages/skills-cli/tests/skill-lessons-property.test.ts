@@ -227,16 +227,19 @@ test("bun-design ships required files, 6 to 10 lessons, grounded Bun sources wit
   }
 });
 
-test("for 30 generated lesson-bearing skills holding three Marked blocks, blocks sync updates only the blocks and check passes", async () => {
+test("for 30 generated lesson-bearing skills holding four Marked blocks, blocks sync updates only the blocks and check passes", async () => {
   const random = seededRandom(20_261_203);
   const root = realpathSync(testFolder("skill-blocks-prop-"));
   const stateHome = join(testFolder("skill-blocks-prop-state-"), "state");
   const sourcesDir = join(root, "skills", "marked-blocks");
   const skillRel = "skills/experimental/demo-design/SKILL.md";
   const copiesRel = "skills/experimental/demo-design/owned-copies.md";
+  const gatesRel = "skills/experimental/demo-design/gates.md";
   const steerBody = "Steer is done when checks pass.\n";
   const reviewBody = "Review is done when every line is named.\n";
   const ownedBody = "# Owned copies\n\nNever copy book text.\n";
+  const gateOrderBody =
+    "Choose compiler, fallow, turbo boundaries, lint, then tests.\n";
 
   try {
     mkdirSync(sourcesDir, { recursive: true });
@@ -246,9 +249,11 @@ test("for 30 generated lesson-bearing skills holding three Marked blocks, blocks
     writeFileSync(join(sourcesDir, "steer-mode-done.md"), steerBody);
     writeFileSync(join(sourcesDir, "review-mode.md"), reviewBody);
     writeFileSync(join(sourcesDir, "owned-copies.md"), ownedBody);
+    writeFileSync(join(sourcesDir, "gate-order.md"), gateOrderBody);
     writeFileSync(
       join(sourcesDir, "copies.json"),
       JSON.stringify({
+        "gate-order": [gatesRel],
         "owned-copies": [copiesRel],
         "review-mode": [skillRel],
         "steer-mode-done": [skillRel],
@@ -257,14 +262,18 @@ test("for 30 generated lesson-bearing skills holding three Marked blocks, blocks
 
     const skillPath = join(root, skillRel);
     const copiesPath = join(root, copiesRel);
+    const gatesPath = join(root, gatesRel);
     const syncedSteer = blockEnvelope("steer-mode-done", steerBody);
     const syncedReview = blockEnvelope("review-mode", reviewBody);
     const syncedOwned = blockEnvelope("owned-copies", ownedBody);
+    const syncedGateOrder = blockEnvelope("gate-order", gateOrderBody);
 
     for (let index = 0; index < 30; index += 1) {
       const top = randomLines(random);
       const mid = randomLines(random);
       const bottom = randomLines(random);
+      const gatesTop = randomLines(random);
+      const gatesBottom = randomLines(random);
       const staleSkill = [
         top,
         blockEnvelope("steer-mode-done", "Stale steer line."),
@@ -275,19 +284,29 @@ test("for 30 generated lesson-bearing skills holding three Marked blocks, blocks
       const expectedSkill = [top, syncedSteer, mid, syncedReview, bottom].join(
         "\n\n",
       );
+      const staleGates = [
+        gatesTop,
+        blockEnvelope("gate-order", "Stale gate order."),
+        gatesBottom,
+      ].join("\n\n");
+      const expectedGates = [gatesTop, syncedGateOrder, gatesBottom].join(
+        "\n\n",
+      );
 
       writeFileSync(skillPath, `${staleSkill}\n`);
       writeFileSync(
         copiesPath,
         `${blockEnvelope("owned-copies", "Stale owned body.")}\n`,
       );
+      writeFileSync(gatesPath, `${staleGates}\n`);
 
       expect(await runBlocks(root, stateHome, "sync")).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
-        data: { rewritten: [skillRel, copiesRel] },
+        data: { rewritten: [skillRel, gatesRel, copiesRel] },
       });
       expect(readFileSync(skillPath, "utf8")).toBe(`${expectedSkill}\n`);
       expect(readFileSync(copiesPath, "utf8")).toBe(`${syncedOwned}\n`);
+      expect(readFileSync(gatesPath, "utf8")).toBe(`${expectedGates}\n`);
       expect(await runBlocks(root, stateHome, "check")).toMatchObject({
         causeCode: "SUCCESS_UNCHANGED",
       });

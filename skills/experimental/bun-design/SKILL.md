@@ -1,6 +1,6 @@
 ---
 name: bun-design
-description: "Write, change or review Bun-native TypeScript: Bun.spawn, Bun Shell ($), Bun.file and Bun.write, Web Workers, bun:test, bunfig.toml, bun build and Bun upgrades; prefer a lint or test gate over prose, and teach when asked."
+description: "Write, change or review Bun-native TypeScript: Bun.spawn, Bun Shell ($), Bun.file and Bun.write, Web Workers, bun:test, bunfig.toml, bun build and Bun upgrades; prefer a compiler, fallow or lint gate over prose, and teach when asked."
 ---
 
 # Bun Design
