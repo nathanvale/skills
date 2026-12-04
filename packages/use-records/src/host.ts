@@ -105,7 +105,8 @@ const remoteUrlPattern =
   /^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+\/|[^\s@/]+@[^\s:/]+:)(\S+?)(?:\.git)?\/?$/i;
 
 function remotePath(url: string): string | undefined {
-  return remoteUrlPattern.exec(url)?.[1]?.split("/").slice(-2).join("/");
+  const segments = remoteUrlPattern.exec(url)?.[1]?.split("/");
+  return segments?.length === 2 ? segments.join("/") : undefined;
 }
 
 export function repositoryAt(cwd: string): RepositoryRef {

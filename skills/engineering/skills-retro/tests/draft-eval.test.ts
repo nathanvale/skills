@@ -61,7 +61,15 @@ describe("skills-retro draft-eval writes a draft eval case into a pack", () => {
         envelope: {
           message: `Drafted ${join(pack, caseFolder)} from 2 records; write its task before you run it.`,
           result: {
-            causeCode: "SUCCESS_UNCHANGED",
+            effectClass: "repository-local",
+            causeCode: "SUCCESS_COMPLETED",
+            transactionState: "completed",
+            effects: {
+              completed: ["eval-case.draft"],
+              remaining: [],
+              uncertain: [],
+              inventoryComplete: true,
+            },
             data: {
               folder: join(pack, caseFolder),
               files: ["answer-key.json", "brief.md"],
@@ -98,7 +106,15 @@ describe("skills-retro draft-eval writes a draft eval case into a pack", () => {
         exitCode: 3,
         envelope: {
           message: `${join(pack, caseFolder)} already exists; nothing was written. Repair: Edit the existing case, or move it out of the pack, then run draft-eval again.`,
-          result: { causeCode: "DOMAIN_RETRO_CASE_EXISTS" },
+          result: {
+            causeCode: "DOMAIN_RETRO_CASE_EXISTS",
+            effects: {
+              completed: [],
+              remaining: [],
+              uncertain: [],
+              inventoryComplete: true,
+            },
+          },
         },
       });
       expect(readFileSync(join(pack, caseFolder, "brief.md"), "utf8")).toBe(

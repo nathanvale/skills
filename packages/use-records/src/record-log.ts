@@ -83,44 +83,77 @@ function readAtMost(descriptor: number, limit: number): Buffer {
   return buffer.subarray(0, filled);
 }
 
-export const nodeRecordFiles: RecordFiles = {
-  makeFolder: (folder) => {
-    mkdirSync(folder, { recursive: true, mode: folderMode });
-    chmodSync(folder, folderMode);
-  },
-  writeNew: (path, text) => {
-    const descriptor = openSync(path, "wx", fileMode);
-    try {
-      writeSync(descriptor, text);
-      fsyncSync(descriptor);
-    } finally {
-      closeSync(descriptor);
+type WriteChunk = (
+  descriptor: number,
+  bytes: Uint8Array,
+  offset: number,
+  length: number,
+) => number;
+
+function writeAll(
+  descriptor: number,
+  bytes: Uint8Array,
+  writeChunk: WriteChunk,
+): void {
+  let written = 0;
+  while (written < bytes.length) {
+    const count = writeChunk(
+      descriptor,
+      bytes,
+      written,
+      bytes.length - written,
+    );
+    if (count <= 0) {
+      throw new Error("Short write made no progress.");
     }
-  },
-  rename: (from, to) => {
-    renameSync(from, to);
-  },
-  names: (folder) => {
-    try {
-      return readdirSync(folder);
-    } catch (error) {
-      if (errorCode(error) === "ENOENT") return null;
-      throw error;
-    }
-  },
-  readCapped: (path, maxBytes) => {
-    const descriptor = openSync(path, "r");
-    try {
-      if (fstatSync(descriptor).size > maxBytes) return { kind: "oversized" };
-      const bytes = readAtMost(descriptor, maxBytes + 1);
-      return bytes.length > maxBytes
-        ? { kind: "oversized" }
-        : { kind: "text", text: bytes.toString("utf8") };
-    } finally {
-      closeSync(descriptor);
-    }
-  },
-};
+    written += count;
+  }
+}
+
+export function createRecordFiles(
+  writeChunk: WriteChunk = writeSync,
+): RecordFiles {
+  return {
+    makeFolder: (folder) => {
+      mkdirSync(folder, { recursive: true, mode: folderMode });
+      chmodSync(folder, folderMode);
+    },
+    writeNew: (path, text) => {
+      const descriptor = openSync(path, "wx", fileMode);
+      try {
+        writeAll(descriptor, Buffer.from(text, "utf8"), writeChunk);
+        fsyncSync(descriptor);
+      } finally {
+        closeSync(descriptor);
+      }
+    },
+    rename: (from, to) => {
+      renameSync(from, to);
+    },
+    names: (folder) => {
+      try {
+        return readdirSync(folder);
+      } catch (error) {
+        if (errorCode(error) === "ENOENT") return null;
+        throw error;
+      }
+    },
+    readCapped: (path, maxBytes) => {
+      const descriptor = openSync(path, "r");
+      try {
+        if (fstatSync(descriptor).size > maxBytes) return { kind: "oversized" };
+        const bytes = readAtMost(descriptor, maxBytes + 1);
+        return bytes.length > maxBytes
+          ? { kind: "oversized" }
+          : { kind: "text", text: bytes.toString("utf8") };
+      } finally {
+        closeSync(descriptor);
+      }
+    },
+  };
+}
+
+export const nodeRecordFiles: RecordFiles = createRecordFiles();
 
 type Reading<T> =
   | { readonly kind: "read"; readonly item: ListedRecord<T> }

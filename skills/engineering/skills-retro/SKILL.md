@@ -20,7 +20,7 @@ bun <skill-dir>/dist/cli.mjs pattern list --json
 
 1. **Patterns first:** for each, give its signature (`<skill>:<rule id>:<gap kind>`), its sessions and repositories, and the notes of the records behind it.
 2. **Cross-skill patterns** next: one gap kind on one rule family (`decide`, `check` or `row`) in two or more skills points at the shared pattern words, not one skill.
-3. **Candidates** last: one session so far; name them and move on.
+3. **Candidates** last: fewer known sessions than the threshold; name them and move on.
 4. **Refused records and missing folders:** name every refused record with its problem (unparseable, oversized or unknown-format) and every missing records folder. A missing folder means that skill has written no record here yet.
 5. **Agree actions** with the person, one pattern at a time.
 6. **Draft an eval case** for each pattern the person wants held, into the eval pack folder they name:

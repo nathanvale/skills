@@ -22,8 +22,12 @@ type Drafted =
       readonly detail: string;
     };
 
-function isFolder(path: string): boolean {
+export function isFolder(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+}
+
+export function caseFolderPath(pack: string, signature: string): string {
+  return join(pack, signature.replaceAll(":", "--"));
 }
 
 function briefOf(group: SignatureGroup): string {

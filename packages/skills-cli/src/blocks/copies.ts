@@ -252,9 +252,7 @@ function readSources(
         sources.set(block, readFileSync(file, "utf8"));
       }
     } catch {
-      problems.push(
-        `${sourcesFolder}/${source}.md (${block}: cannot be read)`,
-      );
+      problems.push(`${sourcesFolder}/${source}.md (${block}: cannot be read)`);
     }
   }
   return problems.length > 0 ? problems.join(", ") : sources;

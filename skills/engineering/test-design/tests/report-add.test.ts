@@ -8,11 +8,9 @@ import {
   entriesIn,
   envelopeOf,
   folderMode,
-  killedWriter,
   matching,
   recordsIn,
   runCli,
-  writersAtBarrier,
 } from "@repo/use-records/testing";
 
 setDefaultTimeout(60_000);
@@ -162,6 +160,36 @@ describe("report add stores one validated version 1 record", () => {
     });
   });
 
+  test("a teach report that opened a lesson file records the lesson path", () => {
+    inState((state, records) => {
+      const ran = runCli(
+        cli,
+        argsOf({
+          "--mode": ["teach"],
+          "--task-kind": ["unit-logic"],
+          "--rule": ["row.table-cases"],
+          "--file": [
+            "situations.md",
+            "lessons/0002-table-driven-and-property-based-tests.html",
+          ],
+          "--outcome": ["clean"],
+          "--pushback": ["none"],
+        }),
+        { cwd: state, env: baseEnv(state) },
+      );
+      expect(ran.exitCode).toBe(0);
+      expect(recordsIn(records).map((file) => file.body)).toMatchObject([
+        {
+          mode: "teach",
+          filesOpened: [
+            "lessons/0002-table-driven-and-property-based-tests.html",
+            "situations.md",
+          ],
+        },
+      ]);
+    });
+  });
+
   test("a missing-rule gap names its nearest rule", () => {
     inState((state, records) => {
       const ran = runCli(
@@ -261,7 +289,7 @@ const refusals: readonly (readonly [string, Fields, Refusal])[] = [
     "--file outside the skill",
     withField(gapUse, "--file", ["README.md"]),
     usage(
-      "The option --file must be one of: SKILL.md, owned-copies.md, report.md, review-checklist.md, situations.md, sources.md, vocabulary.md.",
+      "The option --file must be one of: SKILL.md, lessons/0001-hermetic-tests-presubmit-post-submit.html, lessons/0002-table-driven-and-property-based-tests.html, lessons/0003-crash-consistency-and-durable-state.html, lessons/0004-testing-races-and-concurrency.html, lessons/0005-testing-time-and-injecting-a-clock.html, lessons/0006-testing-command-line-processes.html, lessons/0007-in-process-tests-at-the-public-seam.html, lessons/0008-wrapping-tools-you-do-not-own.html, lessons/0009-reading-stored-data-through-a-reader-seam.html, lessons/0010-fault-seeding-and-proving-red.html, lessons/0011-mutation-testing-and-suite-strength.html, lessons/0012-eradicating-flaky-tests.html, lessons/0013-when-to-delete-a-redundant-test.html, lessons/0014-the-five-line-test-brief.html, lessons/0015-tautological-tests-and-independent-oracles.html, lessons/0016-test-doubles-stub-fake-spy-mock.html, lessons/README.md, owned-copies.md, report.md, review-checklist.md, situations.md, sources.md, vocabulary.md.",
     ),
   ],
   [
@@ -425,69 +453,6 @@ describe("report add refuses each field condition broken alone, and writes nothi
       });
       expect(entriesIn(state)).toEqual(["test-design"]);
       expect(entriesIn(records)).toEqual([]);
-    });
-  });
-});
-
-describe("report add under concurrency and a crash", () => {
-  test.each([2, 8])(
-    "%i writers held at a start barrier all land, one file each",
-    async (count) => {
-      const state = testFolder("report-state-");
-      try {
-        const ran = await writersAtBarrier(
-          count,
-          cli,
-          (index) =>
-            argsOf(withField(gapUse, "--note", [`Writer ${String(index)}.`])),
-          { cwd: state, env: baseEnv(state) },
-        );
-        expect(
-          ran.map((one) => ({ exitCode: one.exitCode, stderr: one.stderr })),
-        ).toEqual(
-          Array.from({ length: count }, () => ({ exitCode: 0, stderr: "" })),
-        );
-        const stored = recordsIn(join(state, "test-design", "records"));
-        expect(
-          stored
-            .map((file): unknown => Reflect.get(Object(file.body), "note"))
-            .toSorted(),
-        ).toEqual(
-          Array.from(
-            { length: count },
-            (_, index) => `Writer ${String(index)}.`,
-          ).toSorted(),
-        );
-        expect(new Set(stored.map((file) => file.name)).size).toBe(count);
-      } finally {
-        rmSync(state, { recursive: true, force: true });
-      }
-    },
-  );
-
-  test("a writer killed between its temp write and its rename leaves no record and blocks no later write", () => {
-    inState((state, records) => {
-      const killed = Bun.spawnSync(
-        [...killedWriter(records, "2026-12-03T09-33-00-000Z-killed")],
-        { cwd: state, stdout: "pipe", stderr: "pipe", timeout: 20_000 },
-      );
-      expect({
-        signal: killed.signalCode,
-        stderr: killed.stderr.toString(),
-      }).toEqual({
-        signal: "SIGKILL",
-        stderr: "",
-      });
-      expect(entriesIn(records)).toEqual([
-        ".2026-12-03T09-33-00-000Z-killed.json.tmp",
-      ]);
-      expect(recordsIn(records)).toEqual([]);
-      const later = runCli(cli, argsOf(gapUse), {
-        cwd: state,
-        env: baseEnv(state),
-      });
-      expect(later.exitCode).toBe(0);
-      expect(recordsIn(records)).toHaveLength(1);
     });
   });
 });

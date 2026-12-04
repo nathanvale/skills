@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, rmSync } from "node:fs";
+import { cpSync, readFileSync, rmSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
@@ -268,6 +268,12 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
       });
     });
   });
+});
+
+test("skills-retro SKILL.md describes candidates relative to the configured threshold", () => {
+  const skill = readFileSync(join(skillFolder, "SKILL.md"), "utf8");
+  expect(skill).toContain("fewer known sessions than the threshold");
+  expect(skill).not.toContain("one session so far");
 });
 
 test("a copy of skills-retro without node_modules lists patterns from an unrelated folder", () => {

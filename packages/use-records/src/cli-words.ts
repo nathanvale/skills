@@ -11,6 +11,15 @@ const refusedRow = {
   guidance: "next",
 } as const;
 
+const handoffRow = {
+  outcome: "refused",
+  transactionState: "unchanged",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "handoff",
+} as const;
+
 export const causes = {
   ...commonCauses,
   DOMAIN_REPORT_GAP_MISSING: refusedRow,
@@ -22,7 +31,17 @@ export const causes = {
   DOMAIN_RETRO_SIGNATURE_UNKNOWN: refusedRow,
   DOMAIN_RETRO_PACK_MISSING: refusedRow,
   DOMAIN_RETRO_CASE_EXISTS: refusedRow,
-  DOMAIN_RETRO_WRITE_FAILED: refusedRow,
+  DOMAIN_RETRO_WRITE_FAILED: {
+    outcome: "failed",
+    transactionState: "unknown",
+    failureClass: "domain",
+    exitCode: 3,
+    retryable: false,
+    guidance: "handoff",
+  },
+  DOMAIN_RETRO_DRAFT_HELD: handoffRow,
+  DOMAIN_RETRO_DRAFT_UNRESOLVED: handoffRow,
+  DOMAIN_RETRO_STATE_UNAVAILABLE: handoffRow,
   DOMAIN_RUNTIME_UNSUPPORTED: refusedRow,
 } as const satisfies CauseTable;
 
@@ -41,6 +60,8 @@ export const stationWords = {
 
 export const succeeded =
   "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses;
+export const completed =
+  "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 const supportedBunMajor = "1";
 
 export const runtimeRepair = `Run this CLI with Bun ${supportedBunMajor}.x, the version the skills repository pins in package.json devEngines.`;

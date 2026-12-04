@@ -166,6 +166,26 @@ describe("repositoryAt", () => {
         writeFileSync(join(folder, ".git", "config"), config("/srv/repo"));
       },
     ],
+    [
+      "an SSH origin with a nested namespace",
+      (folder: string) => {
+        mkdirSync(join(folder, ".git"));
+        writeFileSync(
+          join(folder, ".git", "config"),
+          config("git@gitlab.com:team-a/platform/widgets.git"),
+        );
+      },
+    ],
+    [
+      "an HTTPS origin with a nested namespace",
+      (folder: string) => {
+        mkdirSync(join(folder, ".git"));
+        writeFileSync(
+          join(folder, ".git", "config"),
+          config("https://gitlab.com/team-b/platform/widgets.git"),
+        );
+      },
+    ],
   ])("%s is an unknown repository", (_name, plant) => {
     inFolder((folder) => {
       const project = join(folder, "project");
