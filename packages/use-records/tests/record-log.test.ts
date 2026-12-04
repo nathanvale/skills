@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
+import { runInProcess } from "agent-cli-kernel";
+import { hostFrom, reportCli } from "../src/index.ts";
 import {
   createRecordFiles,
   nodeRecordFiles,
@@ -29,6 +31,17 @@ function inFolder<T>(run: (folder: string) => T): T {
   const folder = testFolder("record-log-");
   try {
     return run(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+async function inFolderAsync<T>(
+  run: (folder: string) => Promise<T>,
+): Promise<T> {
+  const folder = testFolder("record-log-");
+  try {
+    return await run(folder);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -132,7 +145,7 @@ describe("recordLog fsyncs the records directory and created ancestors after ren
     });
   });
 
-  test("directory fsync failure returns failed instead of appended", () => {
+  test("directory fsync failure after rename returns appended-unconfirmed and keeps the published record", () => {
     inFolder((folder) => {
       const root = join(folder, "records");
       const files = createRecordFiles(writeSync, () => {
@@ -148,8 +161,81 @@ describe("recordLog fsyncs the records directory and created ancestors after ren
         files,
       });
       expect(log.append({ note: "unsynced" }, "fail")).toEqual({
-        kind: "failed",
+        kind: "appended-unconfirmed",
+        path: join(root, "fail.json"),
         detail: "EIO",
+      });
+      expect(log.list()).toEqual({
+        kind: "listed",
+        folder: root,
+        records: [{ name: "fail.json", record: { note: "unsynced" } }],
+        refused: [],
+        temps: 0,
+      });
+    });
+  });
+
+  test("created ancestor fsync failure after rename returns appended-unconfirmed and keeps the published record", () => {
+    inFolder((folder) => {
+      const root = join(folder, "skill", "records");
+      const files = createRecordFiles(writeSync, (dir) => {
+        if (dir === join(folder, "skill")) {
+          const error = new Error("ancestor sync failed");
+          Reflect.set(error, "code", "EROFS");
+          throw error;
+        }
+      });
+      const log = recordLog<Sample>({
+        root,
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 1024,
+        files,
+      });
+      expect(log.append({ note: "ancestor-unsynced" }, "anc")).toEqual({
+        kind: "appended-unconfirmed",
+        path: join(root, "anc.json"),
+        detail: "EROFS",
+      });
+      expect(log.list()).toEqual({
+        kind: "listed",
+        folder: root,
+        records: [{ name: "anc.json", record: { note: "ancestor-unsynced" } }],
+        refused: [],
+        temps: 0,
+      });
+    });
+  });
+
+  test("rename failure before publish stays failed and publishes no record", () => {
+    inFolder((folder) => {
+      const root = join(folder, "records");
+      const base = createRecordFiles();
+      const files = {
+        ...base,
+        rename: () => {
+          const error = new Error("rename failed");
+          Reflect.set(error, "code", "EACCES");
+          throw error;
+        },
+      };
+      const log = recordLog<Sample>({
+        root,
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 1024,
+        files,
+      });
+      expect(log.append({ note: "unrenamed" }, "blocked")).toEqual({
+        kind: "failed",
+        detail: "EACCES",
+      });
+      expect(log.list()).toEqual({
+        kind: "listed",
+        folder: root,
+        records: [],
+        refused: [],
+        temps: 1,
       });
     });
   });
@@ -173,6 +259,137 @@ describe("recordLog fsyncs the records directory and created ancestors after ren
         records: [{ name: "real.json", record: { note: "real-sync" } }],
         refused: [],
         temps: 0,
+      });
+    });
+  });
+});
+
+describe("report add distinguishes post-rename sync failure from pre-rename failure", () => {
+  const definition = {
+    skill: "demo-design",
+    ledger: { active: ["decide.tag"], retired: [] },
+    taskKinds: ["other"],
+    files: ["SKILL.md"],
+  };
+
+  const reportArgs = [
+    "report",
+    "add",
+    "--mode",
+    "steer",
+    "--task-kind",
+    "other",
+    "--outcome",
+    "clean",
+    "--pushback",
+    "none",
+  ] as const;
+
+  test("post-rename directory sync failure reports the record as written with a warning, not a refusal", async () => {
+    await inFolderAsync(async (folder) => {
+      const files = createRecordFiles(writeSync, () => {
+        const error = new Error("sync failed");
+        Reflect.set(error, "code", "EIO");
+        throw error;
+      });
+      const run = runInProcess(
+        reportCli(definition, {
+          ...hostFrom(
+            { NATHANVALE_SKILLS_STATE_HOME: folder },
+            folder,
+            process.versions.bun,
+          ),
+          now: () => new Date("2026-12-03T09:33:00.000Z"),
+          newId: () => "sync-warn-id",
+          files,
+        }),
+      );
+      const ran = await run([...reportArgs]);
+      if (ran.kind !== "envelope")
+        throw new Error(`Expected an envelope, got ${ran.kind}.`);
+      const expectedPath = join(
+        folder,
+        "demo-design",
+        "records",
+        "2026-12-03T09-33-00-000Z-sync-warn-id.json",
+      );
+      expect(ran.envelope).toMatchObject({
+        message: `Recorded this demo-design use in ${expectedPath}. Warning: Directory sync failed (EIO); durability was not confirmed. Do not retry report add.`,
+        result: {
+          causeCode: "SUCCESS_UNCHANGED",
+          exitCode: 0,
+          outcome: "success",
+          data: {
+            path: expectedPath,
+            warning:
+              "Directory sync failed (EIO); durability was not confirmed. Do not retry report add.",
+          },
+        },
+      });
+      expect(ran.envelope.message).not.toContain("no record was added");
+      const listed = recordLog<Sample>({
+        root: join(folder, "demo-design", "records"),
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 4096,
+        files: nodeRecordFiles,
+      }).list();
+      expect(listed).toMatchObject({
+        kind: "listed",
+        records: [{ name: "2026-12-03T09-33-00-000Z-sync-warn-id.json" }],
+        temps: 0,
+      });
+    });
+  });
+
+  test("pre-rename failure still refuses with DOMAIN_REPORT_WRITE_FAILED and publishes no record", async () => {
+    await inFolderAsync(async (folder) => {
+      const base = createRecordFiles();
+      const files = {
+        ...base,
+        rename: () => {
+          const error = new Error("rename failed");
+          Reflect.set(error, "code", "EACCES");
+          throw error;
+        },
+      };
+      const run = runInProcess(
+        reportCli(definition, {
+          ...hostFrom(
+            { NATHANVALE_SKILLS_STATE_HOME: folder },
+            folder,
+            process.versions.bun,
+          ),
+          now: () => new Date("2026-12-03T09:33:00.000Z"),
+          newId: () => "rename-fail-id",
+          files,
+        }),
+      );
+      const ran = await run([...reportArgs]);
+      if (ran.kind !== "envelope")
+        throw new Error(`Expected an envelope, got ${ran.kind}.`);
+      expect(ran.envelope.message).toMatch(
+        /^Could not write a record in .+ \(EACCES\); no record was added\. Repair: /,
+      );
+      expect(ran.envelope).toMatchObject({
+        result: {
+          causeCode: "DOMAIN_REPORT_WRITE_FAILED",
+          exitCode: 3,
+          outcome: "refused",
+          data: null,
+        },
+      });
+      const listed = recordLog<Sample>({
+        root: join(folder, "demo-design", "records"),
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 4096,
+        files: nodeRecordFiles,
+      }).list();
+      expect(listed).toMatchObject({
+        kind: "listed",
+        records: [],
+        temps: 1,
       });
     });
   });

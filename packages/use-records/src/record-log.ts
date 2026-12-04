@@ -28,6 +28,11 @@ export type RecordFiles = {
 
 type AppendResult =
   | { readonly kind: "appended"; readonly path: string }
+  | {
+      readonly kind: "appended-unconfirmed";
+      readonly path: string;
+      readonly detail: string;
+    }
   | { readonly kind: "failed"; readonly detail: string };
 
 type ListedRecord<T> = { readonly name: string; readonly record: T };
@@ -215,16 +220,25 @@ export function recordLog<T>(options: RecordLogOptions<T>): RecordLog<T> {
     append: (record, name) => {
       const final = join(root, `${name}${recordSuffix}`);
       const temp = join(root, `.${name}${recordSuffix}${tempSuffix}`);
+      let ancestors: readonly string[];
       try {
-        const ancestors = files.makeFolder(root);
+        ancestors = files.makeFolder(root);
         files.writeNew(temp, options.format(record));
         files.rename(temp, final);
-        files.syncFolder(root);
-        for (const ancestor of ancestors) files.syncFolder(ancestor);
-        return { kind: "appended", path: final };
       } catch (error) {
         return { kind: "failed", detail: errorCode(error) };
       }
+      try {
+        files.syncFolder(root);
+        for (const ancestor of ancestors) files.syncFolder(ancestor);
+      } catch (error) {
+        return {
+          kind: "appended-unconfirmed",
+          path: final,
+          detail: errorCode(error),
+        };
+      }
+      return { kind: "appended", path: final };
     },
     list: () => {
       const names = files.names(root);

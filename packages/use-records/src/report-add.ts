@@ -373,6 +373,21 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
           causeCode: "DOMAIN_REPORT_WRITE_FAILED",
           message: `Could not write a record in ${folder} (${appended.detail}); no record was added. Repair: ${repairs.write}`,
         });
+      if (appended.kind === "appended-unconfirmed") {
+        const warning = `Directory sync failed (${appended.detail}); durability was not confirmed. Do not retry report add.`;
+        return context.result(
+          { commandIdentity: identity, causeCode: succeeded },
+          {
+            message: `Recorded this ${skill.value} use in ${appended.path}. Warning: ${warning}`,
+            data: {
+              path: appended.path,
+              record: recordFile(record),
+              warning,
+            },
+            effects: noEffects,
+          },
+        );
+      }
       return context.result(
         { commandIdentity: identity, causeCode: succeeded },
         {
