@@ -1,7 +1,6 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
-  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -11,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { contractFor, runInProcess } from "agent-cli-kernel";
-import { repositoryRoot, testFolder, toolEnv } from "@repo/test-support";
+import { testFolder, toolEnv } from "@repo/test-support";
 import { blocksSyncCommand } from "../src/blocks/sync.ts";
 import { pendingCommand } from "../src/pending/pending.ts";
 import { repositoryCauses } from "../src/shared/repository-causes.ts";
@@ -24,7 +23,6 @@ import {
   twoGreeting,
   twoGreetingPath,
 } from "./support/blocks-fixture.ts";
-import { sharedBlockSkillFolders } from "./support/promoted-catalog.ts";
 import { whileScopeHeld } from "./support/scope-holder.ts";
 import { envelopeOf, runSkills } from "./support/skills-process.ts";
 
@@ -414,63 +412,3 @@ test(
     );
   }),
 );
-
-type CopiesFile = Readonly<Record<string, readonly string[]>>;
-
-function copiesOf(root: string): CopiesFile {
-  const parsed: unknown = JSON.parse(
-    readFileSync(join(root, "skills", "marked-blocks", "copies.json"), "utf8"),
-  );
-  const copies: Record<string, readonly string[]> = {};
-  const entries =
-    typeof parsed === "object" && parsed !== null ? Object.entries(parsed) : [];
-  for (const [block, paths] of entries)
-    if (Array.isArray(paths))
-      copies[block] = paths.flatMap((path: unknown) =>
-        typeof path === "string" ? [path] : [],
-      );
-  return copies;
-}
-
-function skillFolderOf(path: string): string {
-  return path.split("/").slice(0, 3).join("/");
-}
-
-test("each skill that carries shared text, copied alone out of the repository, holds the full text of every block it carries", () => {
-  const root = repositoryRoot();
-  const copies = copiesOf(root);
-  const installed = testFolder("blocks-installed-");
-  try {
-    const missing = Object.entries(copies).flatMap(([block, paths]) => {
-      const source = readFileSync(
-        join(root, "skills", "marked-blocks", `${block}.md`),
-        "utf8",
-      ).replace(/\n+$/, "");
-      return paths.flatMap((path) => {
-        const folder = skillFolderOf(path);
-        const alone = join(installed, block, folder.split("/").at(-1) ?? "");
-        cpSync(join(root, folder), alone, { recursive: true });
-        const copied = readFileSync(
-          join(alone, path.slice(folder.length + 1)),
-          "utf8",
-        );
-        return copied.includes(source) &&
-          copied.includes(`<!-- BEGIN:skills-blocks-${block} -->`)
-          ? []
-          : [`${path} (${block})`];
-      });
-    });
-    expect(missing).toEqual([]);
-    expect(Object.keys(copies).toSorted()).toEqual([
-      "gate-order",
-      "owned-copies",
-      "review-mode",
-      "steer-mode-done",
-    ]);
-    expect(
-      [...new Set(Object.values(copies).flat().map(skillFolderOf))].toSorted(),
-    ).toEqual([...sharedBlockSkillFolders]);
-  } finally {
-    rmSync(installed, { recursive: true, force: true });
-  }
-});

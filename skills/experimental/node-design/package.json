@@ -1,0 +1,18 @@
+{
+  "name": "@repo/node-design",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bundle src/main.ts dist/cli.mjs",
+    "test": "test-run tests"
+  },
+  "devDependencies": {
+    "@repo/bundler": "workspace:*",
+    "@repo/test-support": "workspace:*"
+  },
+  "dependencies": {
+    "agent-cli-kernel": "catalog:",
+    "@repo/use-records": "workspace:*"
+  }
+}

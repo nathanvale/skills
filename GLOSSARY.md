@@ -57,7 +57,7 @@ Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nath
 _Avoid_: managed block, generated block, region, fence
 
 **Block marker**:
-Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nathanvale/agent-repo-template/blob/main/GLOSSARY.md#marked-blocks)); this entry only points there. Here, a shared skill text marker reads `<!-- BEGIN:skills-blocks-<block> -->` or `<!-- END:skills-blocks-<block> -->`, naming the block and `skills blocks`, the command that owns it.
+Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nathanvale/agent-repo-template/blob/main/GLOSSARY.md#marked-blocks)); this entry only points there. Here, a shared skill text marker reads `<!-- BEGIN:skills-blocks-<block> -->` or `<!-- END:skills-blocks-<block> -->`, naming the block and `skills blocks`, the command that owns it. A file that carries one source more than once names each copy `<source>@<place>`, such as `report-step@teach`.
 _Avoid_: anchor, fence, sentinel, delimiter, tag
 
 **Dependency advisory**:
@@ -122,3 +122,43 @@ _Avoid_: Guard (a check inside the code under test)
 **Finding**:
 One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding is part of a **Review mode** report; a Doctor finding such as **Dependency advisory** comes from the repository doctor.
 _Avoid_: Issue; correction (for the smallest fix)
+
+**Rule id**:
+The short stable id, such as `decide.tag`, `check.masked-guard` or `row.child-process-cost`, that opens each Decide line, review checklist line and **Situations table** row of test-design, typescript-design and node-design. Its first word is its family: `decide`, `check` or `row`. A **Use record** names rules by it.
+_Avoid_: rule number, anchor, rule key
+
+**Rule ledger**:
+A skill's `rule-ledger.json`: its active **Rule id**s, which its rule lines carry exactly once, and its retired ones, which never come back. The skill's tests refuse a duplicate, dangling, silently removed or malformed id. Removing a rule moves its id from active to retired.
+_Avoid_: rule registry, id list
+
+**Use record**:
+One JSON file a skill's `report add` writes about one use of that skill: its mode, task kind, **Rule id**s used, files opened, outcome (clean or a gap), pushback and a short note, stamped by the CLI with time, session and repository. Records live one per file under `<state root>/<skill>/records/`, where the state root is `$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`. Only `report add` writes one.
+_Avoid_: feedback entry, log line, sighting
+
+**Record log**:
+The store behind **Use record**s in `@repo/use-records`: `recordLog({ root, format, parse, maxBytes, files })` gives `append`, which writes a temp file in the folder, renames it into place, and syncs the folder and any created ancestors (returning `appended`, `appended-unconfirmed` when the rename published the record but folder sync failed, or `failed` before rename), and `list`, which reads every record and counts the oversized, unparseable and unknown-format ones and the leftover temp files. It is shaped so it can move into agent-cli-kernel as an add-on.
+_Avoid_: ledger (the Google Contacts word), journal, state add-on
+
+**Signature**:
+`<skill>:<rule id>:<gap kind>`, built by `skills-retro` from each gap **Use record** when it reads, never stored; a `missing-rule` gap is keyed on its nearest rule. Old records regroup when the signature rule changes.
+_Avoid_: fingerprint, key
+
+**Candidate**:
+A **Signature** seen in at least one, but fewer than the threshold of, distinct known sessions. Repeats in one session count once, and records with an unknown session never count.
+_Avoid_: weak pattern, single
+
+**Retro pattern**:
+A **Signature** seen in the threshold (two unless `--threshold` says otherwise) or more distinct known sessions. `skills-retro` ranks them by sessions, then distinct repositories, then signature. The CLI's data calls them `patterns`.
+_Avoid_: trend, recurring gap
+
+**Cross-skill pattern**:
+One gap kind on rules of one family (`decide`, `check` or `row`) seen with known sessions in two or more skills. It points at the shared pattern words, such as a **Marked block**, rather than one skill.
+_Avoid_: suite pattern, global pattern
+
+**Report step**:
+The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design and node-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It points to the skill's `report.md` (synced from `skills/marked-blocks/report.md`), which tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
+_Avoid_: feedback step, self-report, closing survey
+
+**Eval case draft**:
+The folder `<skill>--<rule id>--<gap kind>` that `skills-retro draft-eval <signature> --pack <folder>` makes in an eval pack, holding `brief.md` (what the records say and the task still to write) and `answer-key.json` (the rule and gap kind a run must report). It never overwrites a case that exists. The case must go red on the current skill and green after the fix.
+_Avoid_: eval stub, test case

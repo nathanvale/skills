@@ -88,10 +88,68 @@
         "@repo/known-flaky": "workspace:*",
       },
     },
+    "packages/use-records": {
+      "name": "@repo/use-records",
+      "version": "0.0.0",
+      "dependencies": {
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/test-support": "workspace:*",
+      },
+    },
     "skills/engineering/hello-world": {
       "name": "@repo/hello-world",
       "version": "0.0.0",
       "dependencies": {
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "skills/engineering/skills-retro": {
+      "name": "@repo/skills-retro",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "skills/engineering/test-design": {
+      "name": "@repo/test-design",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "skills/experimental/node-design": {
+      "name": "@repo/node-design",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "skills/experimental/typescript-design": {
+      "name": "@repo/typescript-design",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/use-records": "workspace:*",
         "agent-cli-kernel": "catalog:",
       },
       "devDependencies": {
@@ -271,11 +329,21 @@
 
     "@repo/known-flaky": ["@repo/known-flaky@workspace:packages/known-flaky"],
 
+    "@repo/node-design": ["@repo/node-design@workspace:skills/experimental/node-design"],
+
     "@repo/repository-checks": ["@repo/repository-checks@workspace:packages/repository-checks"],
 
     "@repo/skills-cli": ["@repo/skills-cli@workspace:packages/skills-cli"],
 
+    "@repo/skills-retro": ["@repo/skills-retro@workspace:skills/engineering/skills-retro"],
+
+    "@repo/test-design": ["@repo/test-design@workspace:skills/engineering/test-design"],
+
     "@repo/test-support": ["@repo/test-support@workspace:packages/test-support"],
+
+    "@repo/typescript-design": ["@repo/typescript-design@workspace:skills/experimental/typescript-design"],
+
+    "@repo/use-records": ["@repo/use-records@workspace:packages/use-records"],
 
     "@rumdl/cli-darwin-arm64": ["@rumdl/cli-darwin-arm64@0.3.5", "", { "os": "darwin", "cpu": "arm64" }, "sha512-nkPC9Jz3QRi6taXY8JpMMUAPAmy8zXqtUZtnWM1xLXn6ZiGkOpJN1fxIz6BOwe1DGO6OZIPqG8g60ETgDSuf3w=="],
 

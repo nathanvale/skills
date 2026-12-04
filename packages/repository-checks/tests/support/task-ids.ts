@@ -14,11 +14,24 @@ export const helloWorld = {
   build: "@repo/hello-world#build",
   test: "@repo/hello-world#test",
 } as const;
+const useRecordsTest = "@repo/use-records#test";
 export const agentEvalsTest = "@repo/agent-evals#test";
 export const repositoryChecksTest = "@repo/repository-checks#test";
 export const skillsCliTest = "@repo/skills-cli#test";
 
+const reportingSkillTasks: readonly string[] = [
+  "@repo/test-design#build",
+  "@repo/test-design#test",
+  "@repo/typescript-design#build",
+  "@repo/typescript-design#test",
+  "@repo/node-design#build",
+  "@repo/node-design#test",
+  "@repo/skills-retro#build",
+  "@repo/skills-retro#test",
+];
+
 export const bundledPackageTasks: readonly string[] = [
+  ...reportingSkillTasks,
   reground.build,
   reground.test,
   cvTailor.build,
@@ -29,8 +42,14 @@ export const bundledPackageTasks: readonly string[] = [
   helloWorld.test,
 ];
 
+export const useRecordsDependents: readonly string[] = [
+  useRecordsTest,
+  ...reportingSkillTasks,
+];
+
 export const everyCommandTask: readonly string[] = [
   ...bundledPackageTasks,
+  useRecordsTest,
   agentEvalsTest,
   repositoryChecksTest,
   skillsCliTest,

@@ -20,6 +20,12 @@ export const expectedPromotedSkills = [
     portableCli: "skills/engineering/hello-world/dist/cli.mjs",
   },
   {
+    name: "skills-retro",
+    bucket: "engineering",
+    promoted: true,
+    portableCli: "skills/engineering/skills-retro/dist/cli.mjs",
+  },
+  {
     name: "taxonomy-design",
     bucket: "engineering",
     invocation: "model-invoked",
@@ -31,7 +37,7 @@ export const expectedPromotedSkills = [
     bucket: "engineering",
     invocation: "model-invoked",
     promoted: true,
-    portableCli: null,
+    portableCli: "skills/engineering/test-design/dist/cli.mjs",
   },
   {
     name: "weekly-hardening",
@@ -65,7 +71,7 @@ export const expectedPromotedSkills = [
     bucket: "experimental",
     invocation: "model-invoked",
     promoted: true,
-    portableCli: null,
+    portableCli: "skills/experimental/node-design/dist/cli.mjs",
   },
   {
     name: "test-runner",
@@ -79,7 +85,7 @@ export const expectedPromotedSkills = [
     bucket: "experimental",
     invocation: "model-invoked",
     promoted: true,
-    portableCli: null,
+    portableCli: "skills/experimental/typescript-design/dist/cli.mjs",
   },
   {
     name: "cv-tailor",

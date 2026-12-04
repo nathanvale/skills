@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { repositoryRoot, testFolder } from "@repo/test-support";
+import {
+  ciTestResultsFolder,
+  repositoryRoot,
+  testFolder,
+} from "@repo/test-support";
 import {
   layoutProblems,
   testDeclarations,
@@ -294,16 +298,47 @@ test("each former tests/ file keeps main's test declarations in its package", ()
   expect(formerTests).toHaveLength(40);
 });
 
-test("the test-design skill is prose and lessons only: no package, tests or evals", () => {
-  const folder = "skills/engineering/test-design";
-  expect(
-    workspaceManifests(root).some((manifest) => manifest.folder === folder),
-  ).toBe(false);
-  expect(
-    readdirSync(join(root, folder)).filter(
-      (name) => !name.endsWith(".md") && name !== "lessons",
-    ),
-  ).toEqual([]);
+const reportPackageEntries = [
+  ciTestResultsFolder,
+  ".turbo",
+  "bunfig.toml",
+  "dist",
+  "lessons",
+  "node_modules",
+  "package.json",
+  "rule-ledger.json",
+  "src",
+  "tests",
+];
+
+function extraReportPackageEntries(folderPath: string): string[] {
+  return readdirSync(folderPath).filter(
+    (name) => !name.endsWith(".md") && !reportPackageEntries.includes(name),
+  );
+}
+
+test("test-design, typescript-design and node-design hold prose, lessons and their report CLI package only: no evals", () => {
+  for (const folder of [
+    "skills/engineering/test-design",
+    "skills/experimental/node-design",
+    "skills/experimental/typescript-design",
+  ])
+    expect({
+      folder,
+      extra: extraReportPackageEntries(join(root, folder)),
+    }).toEqual({ folder, extra: [] });
+});
+
+test("report CLI skill folder check ignores the CI test results folder while still refusing evals", () => {
+  const copy = testFolder("layout-report-skill-");
+  try {
+    mkdirSync(join(copy, ciTestResultsFolder));
+    mkdirSync(join(copy, "evals"));
+    writeFileSync(join(copy, "SKILL.md"), "# skill\n");
+    expect(extraReportPackageEntries(copy)).toEqual(["evals"]);
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
 });
 
 test("a planted package without private, a misnamed package and a top-level src/ are each refused", () => {
