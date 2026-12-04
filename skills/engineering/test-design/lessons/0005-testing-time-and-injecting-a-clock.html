@@ -175,7 +175,7 @@ footer {
 <p>Answer before you open each one.</p>
 <details>
   <summary>Your retry loop waits 30 seconds between attempts. How do you test three retries in under a millisecond?</summary>
-  <p>Pass a fake clock into the retry code. The test advances the fake clock by 30 seconds at a time and checks each attempt immediately.</p>
+  <p>Control both the clock and the timer: pass an injected clock for elapsed-time checks and use fake timers or an injected scheduler for the 30-second waits, then advance time by 30 seconds and await each retry immediately.</p>
 </details>
 <details>
   <summary>A parent test spawns a child process and asserts that the child finished in under 200 milliseconds. Why is that flaky?</summary>

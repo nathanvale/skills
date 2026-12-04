@@ -186,6 +186,7 @@ footer {
     };
     source.on("key", onKey);
     signal.addEventListener("abort", onAbort);
+    if (signal.aborted) onAbort();
   });
 }</code></pre>
 

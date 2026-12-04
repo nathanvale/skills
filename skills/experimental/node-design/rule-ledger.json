@@ -28,6 +28,7 @@
     "check.check-then-act",
     "check.unshared-fan-out",
     "check.cached-rejection",
+    "check.evicted-in-flight",
     "check.uncapped-cache",
     "check.unbounded-pre-init-queue",
     "check.waiters-on-init-failure",

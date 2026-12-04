@@ -1,6 +1,6 @@
 {
   "name": "skills",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -34,6 +34,7 @@
       "./skills/engineering/test-design",
       "./skills/engineering/weekly-hardening",
       "./skills/engineering/xdg",
+      "./skills/experimental/bun-design",
       "./skills/experimental/delivery-slice",
       "./skills/experimental/node-design",
       "./skills/experimental/test-runner",
@@ -82,6 +83,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
+    "@changesets/changelog-github": "2.0.0",
     "@changesets/cli": "3.0.3",
     "@eslint/js": "10.0.1",
     "@types/bun": "1.4.4",

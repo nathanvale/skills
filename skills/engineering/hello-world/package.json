@@ -8,7 +8,8 @@
   },
   "scripts": {
     "build": "bundle src/main.ts dist/cli.mjs",
-    "test": "test-run tests"
+    "test": "test-run tests",
+    "test:quick": "test-run tests --bail=3"
   },
   "dependencies": {
     "agent-cli-kernel": "catalog:"

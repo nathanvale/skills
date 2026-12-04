@@ -1,5 +1,5 @@
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { checkoutRoot } from "../shared/programs.ts";
 import { noEffects } from "../shared/repository-causes.ts";
 import { blockMarkers, blockPlace, withBlock } from "../shared/marked-block.ts";
@@ -116,14 +116,96 @@ type CopyReading =
   | { readonly kind: "read"; readonly copy: BlockCopy }
   | { readonly kind: "broken"; readonly words: readonly string[] };
 
+type PlacedBlock = {
+  readonly block: string;
+  readonly begin: number;
+  readonly end: number;
+};
+
+function withinRoot(realRoot: string, target: string): boolean {
+  const rel = relative(realRoot, target);
+  return (
+    rel !== "" &&
+    rel !== ".." &&
+    !rel.startsWith(`..${sep}`) &&
+    !isAbsolute(rel)
+  );
+}
+
+export function resolveInsideRoot(
+  root: string,
+  path: string,
+): string | undefined {
+  try {
+    const realRoot = realpathSync(root);
+    let current = realRoot;
+    const parts = path.split("/");
+    for (const segment of parts.slice(0, -1)) {
+      current = join(current, segment);
+      if (!lstatSync(current).isDirectory()) return undefined;
+    }
+    const file = join(realRoot, path);
+    if (!lstatSync(file).isFile()) return undefined;
+    const realFile = realpathSync(file);
+    return withinRoot(realRoot, realFile) ? realFile : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function overlappingProblems(
+  path: string,
+  places: readonly PlacedBlock[],
+): string[] {
+  const ordered = places.toSorted(
+    (left, right) => left.begin - right.begin || left.end - right.end,
+  );
+  const problems: string[] = [];
+  for (let index = 1; index < ordered.length; index += 1) {
+    const previous = ordered[index - 1];
+    const current = ordered[index];
+    if (
+      previous !== undefined &&
+      current !== undefined &&
+      current.begin <= previous.end
+    )
+      problems.push(
+        `${path} (${previous.block}, ${current.block}: Block marker ranges overlap)`,
+      );
+  }
+  return problems;
+}
+
+function validateBlocks(
+  path: string,
+  text: string,
+  blocks: readonly string[],
+): {
+  readonly places: readonly PlacedBlock[];
+  readonly broken: readonly string[];
+} {
+  const places: PlacedBlock[] = [];
+  const broken: string[] = [];
+  for (const block of blocks) {
+    const place = blockPlace(text, `${markerPrefix}${block}`);
+    if (place.kind === "none")
+      broken.push(`${path} (${block}: it has no Block markers)`);
+    else if (place.kind === "broken")
+      broken.push(`${path} (${block}: ${place.reason})`);
+    else places.push({ block, begin: place.begin, end: place.end });
+  }
+  if (broken.length > 0) return { places, broken };
+  return { places, broken: overlappingProblems(path, places) };
+}
+
 function readCopy(
   root: string,
   path: string,
   blocks: readonly string[],
   sources: ReadonlyMap<string, string>,
 ): CopyReading {
-  const file = join(root, path);
-  if (!existsSync(file) || !lstatSync(file).isFile())
+  const file = resolveInsideRoot(root, path);
+  if (file === undefined)
     return {
       kind: "broken",
       words: [
@@ -131,28 +213,51 @@ function readCopy(
       ],
     };
   const current = readFileSync(file, "utf8");
+  const initial = validateBlocks(path, current, blocks);
+  if (initial.broken.length > 0)
+    return { kind: "broken", words: initial.broken };
   let wanted = current;
   const drifted: string[] = [];
-  const broken: string[] = [];
   for (const block of blocks) {
     const place = blockPlace(wanted, `${markerPrefix}${block}`);
-    if (place.kind === "none")
-      broken.push(`${path} (${block}: it has no Block markers)`);
-    else if (place.kind === "broken")
-      broken.push(`${path} (${block}: ${place.reason})`);
-    else {
-      const rewritten = withBlock(
-        wanted,
-        place,
-        renderBlock(block, sources.get(block) ?? ""),
+    const rewritten = withBlock(
+      wanted,
+      place,
+      renderBlock(block, sources.get(block) ?? ""),
+    );
+    if (rewritten !== wanted) drifted.push(block);
+    wanted = rewritten;
+  }
+  const finalCheck = validateBlocks(path, wanted, blocks);
+  return finalCheck.broken.length > 0
+    ? { kind: "broken", words: finalCheck.broken }
+    : { kind: "read", copy: { path, current, wanted, drifted } };
+}
+
+function readSources(
+  root: string,
+  copies: Copies,
+): ReadonlyMap<string, string> | string {
+  const sources = new Map<string, string>();
+  const problems: string[] = [];
+  for (const block of copies.keys()) {
+    const source = sourceOf(block);
+    const file = join(root, sourcesFolder, `${source}.md`);
+    try {
+      if (!lstatSync(file).isFile()) {
+        problems.push(
+          `${sourcesFolder}/${source}.md (${block}: is not a regular file)`,
+        );
+      } else {
+        sources.set(block, readFileSync(file, "utf8"));
+      }
+    } catch {
+      problems.push(
+        `${sourcesFolder}/${source}.md (${block}: cannot be read)`,
       );
-      if (rewritten !== wanted) drifted.push(block);
-      wanted = rewritten;
     }
   }
-  return broken.length > 0
-    ? { kind: "broken", words: broken }
-    : { kind: "read", copy: { path, current, wanted, drifted } };
+  return problems.length > 0 ? problems.join(", ") : sources;
 }
 
 export function blocksPlan(rootOption: string | undefined): BlocksPlan {
@@ -161,12 +266,8 @@ export function blocksPlan(rootOption: string | undefined): BlocksPlan {
   if (typeof copies === "string") return refused("sources-invalid", copies);
   const missing = sourceProblems(root, copies);
   if (missing.length > 0) return refused("sources-invalid", missing.join(", "));
-  const sources = new Map(
-    [...copies.keys()].map((block) => [
-      block,
-      readFileSync(join(root, sourcesFolder, `${sourceOf(block)}.md`), "utf8"),
-    ]),
-  );
+  const sources = readSources(root, copies);
+  if (typeof sources === "string") return refused("sources-invalid", sources);
   const paths = [...new Set([...copies.values()].flat())].toSorted();
   const readings = paths.map((path) =>
     readCopy(

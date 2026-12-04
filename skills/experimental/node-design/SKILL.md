@@ -1,21 +1,21 @@
 ---
 name: node-design
-description: "Write, change or review Node-style TypeScript on Node or Bun: apply the runtime and architecture decisions agents skip by default (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a lint or test gate over prose, and teach the ideas to a person who asks."
+description: "Write, change or review Node-style TypeScript on Node or Bun: apply runtime and architecture decisions agents skip (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer lint or test gates over prose, and teach when asked."
 ---
 
 # Node Design
 
-- **Situations:** scan [situations.md](situations.md) before a review, new code or tests, or when no decision below settles the case.
+- **Situations:** scan [situations.md](situations.md) before review, new code or tests, or when no decision below applies.
 - **Citing a book, chapter, item or section** (any mode): first follow [owned-copies.md](owned-copies.md).
-- **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate that would hold it.
+- **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate holding it.
 
 ## Steer (default)
 
-You were asked to design, write or change Node or Bun TypeScript.
+Design, write or change Node or Bun TypeScript.
 
-1. **Apply** every decision under Decide to the code, with the Bun note of each situations row you use.
-2. **Update** every reader of what you changed, tests included: search for the old names; list any you cannot see. Test edits follow test-design.
-3. **Check** your change against every line of [review-checklist.md](review-checklist.md); for a one-function change, its **Always** lines and each line the change touches.
+1. **Apply** every Decide decision, plus the Bun note on each situations row used.
+2. **Update** every reader of changed code, tests included: search old names; list unseen readers. Test edits follow test-design.
+3. **Check** against every line of [review-checklist.md](review-checklist.md); for a one-function change, check **Always** and touched lines.
 
 <!-- BEGIN:skills-blocks-steer-mode-done -->
 
@@ -40,7 +40,7 @@ Done when it confirms or refuses. On a refusal, fix the named field once if the 
 
 ## Review
 
-You were asked to review Node or Bun TypeScript.
+Review Node or Bun TypeScript.
 
 <!-- BEGIN:skills-blocks-review-mode -->
 
@@ -71,12 +71,12 @@ Done when it confirms or refuses. On a refusal, fix the named field once if the 
 
 ## Teach
 
-A person asks to understand a decision or a term.
+Explain a decision or term when asked.
 
 1. **Name** the decision and its situations row.
-2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it yourself; a row with no lesson has none.
+2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it; skip if none.
 3. **Cite** the row's source.
-4. **Answer** their questions, with terms from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
+4. **Answer** using [vocabulary.md](vocabulary.md) terms. Teach is done when they decide; then return to Steer.
 
 <!-- BEGIN:skills-blocks-report-step@teach -->
 
@@ -101,7 +101,7 @@ Done when it confirms or refuses. On a refusal, fix the named field once if the 
 - `decide.bound-streams` **Bound streams with `pipeline()`,** which destroys every stage on error. Decode with a streaming `TextDecoder` or joined bytes, flush held tails at EOF, and pass `end: false` when merging.
 - `decide.bound-concurrency` **Bound concurrency.** Set guards before the first `await`, or share the in-flight promise (single flight): never evict it, and delete it only while the map still holds it. Cache fulfilled values separately with a cap, never a rejection. Release "seen" keys on completion. Put fan-out under one shared queue with a stated failure policy.
 - `decide.bound-readiness` **Bound readiness and channels.** Model readiness as explicit states; bound pre-init queues and reject waiters if init fails. Give duplex channels client-minted correlation IDs, a reply path that settles the waiter, timeouts and reject-all-on-close.
-- `decide.cancel-cooperatively` **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work without stopping it, unless its timeout path aborts it (before the race, or fired by its timeout) or the loser is kept and awaited again; read the caller first. Pass an `AbortSignal`, check it at await boundaries, and give it to every sleep or timer helper. Share one bounded-wait helper that takes the signal; ban `Promise.race` outside it.
+- `decide.cancel-cooperatively` **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work without stopping it: aborting on timeout is not proof the work stopped, so observe settlement (or wait a bounded grace and state a policy for work that outlives the timeout) or keep and await the loser again; read the caller first. Pass an `AbortSignal`, check it at await boundaries, and give it to every sleep or timer helper. Share one bounded-wait helper that takes the signal; ban `Promise.race` outside it.
 - `decide.free-event-loop` **Cancel needs a free event loop.** Keep sync I/O, unbounded regexes and whole-file parses off deadline or user-driven paths: slice rare loops with `setImmediate`, or offload to a `Worker` or detached child with an external timer.
 - `decide.release-handles` **Release every keep-alive handle** in `finally`: listeners, timers and async iterators (`return()`). `unref` non-essential handles, set an `error` policy per emitter, and test that finished commands exit alone.
 - `decide.release-on-shutdown` **Release on shutdown; fail fast on crashes.** Set `process.exitCode` after writes, not `process.exit`. Stop child groups in two stages (`SIGTERM`, bounded grace, `SIGKILL`), classify exits before respawn, and on uncaught errors do bounded cleanup then exit non-zero.

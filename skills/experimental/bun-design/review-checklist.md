@@ -1,0 +1,54 @@
+# Review checklist
+
+Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md), in the same order. Name every line a finding or clean. Lines marked **Always** are the ones Steer checks on a one-function change, with each line the change touches.
+
+- **Always:** `Bun.spawn` or `Bun.spawnSync` called without an explicit `env` object after runtime `process.env` changes;
+- **Always:** `Bun.spawn` with `stdout: "pipe"` left unread or uncapped in memory;
+- `Bun.spawn` reading `proc.stderr` without setting `stderr: "pipe"`;
+- undocumented async `maxBuffer` on `Bun.spawn` relied on instead of a capped reader;
+- `await proc.exited` used instead of branching on `proc.signalCode` before `proc.exitCode`;
+- `Bun.spawnSync` timeout checked via `exitCode` instead of `exitedDueToTimeout`;
+- `Bun.spawn({ timeout })` assumed to kill grandchildren or a `SIGTERM`-ignoring child without a process-group ladder or `SIGKILL`;
+- `Bun.spawn({ detached: true })` relied on without a pinned-Bun test asserting `pgid === pid`;
+- `proc.stdin.write()` in a loop without awaiting `proc.stdin.flush()` and `proc.stdin.end()`;
+- `Bun.spawn` `ipc` with default `"advanced"` serialization used with a Node or foreign child;
+- **Always:** Bun Shell `$` raced against a timeout;
+- **Always:** Bun Shell `$` used to capture unbounded output;
+- **Always:** interpolated values passed through `sh -c` or `bash -c` inside `$`;
+- **Always:** `{ raw: ... }` passed a non-literal inside `$`;
+- **Always:** an untrusted or `-`-prefixed value interpolated into `$` without validation or a `./`/absolute path prefix for builtins (`rm`, `ls`, `mv`, `mkdir`, `touch` refuse `--` on Bun 1.4.4), or without `--`, `--flag=value` or validation for external programs;
+- an interpolated string expected to glob-expand in `$`;
+- backticks used instead of `$(...)` for command substitution in `$`;
+- global `$.nothrow()`, `$.throws(false)`, `$.env(...)` or `$.cwd(...)` mutated in shared or library code;
+- a `$` script relying on GNU/BSD flags of a Bun Shell builtin (`rm`, `ls`, `cat`, `mv`, `mkdir`) or assuming `/bin/sh` behaviour for `bun ./script.sh`;
+- **Always:** `process.stdout.write(big)` followed by `process.exit()` on a pipe;
+- **Always:** an unawaited `Bun.write()` before process exit;
+- `Bun.write` or `FileSink` trusted for durable, atomic journal writes instead of `node:fs` (unique temp `open`, `write`, `fsync`, `rename`, directory `fsync`);
+- a Bun web stream (`Bun.spawn`, `Bun.file().stream()`) passed to `node:stream` `isReadable`, `isWritable`, `isErrored` or `Readable.isDisturbed`;
+- an async generator stream awaiting without passing an `AbortSignal`;
+- **Always:** a `Worker` script (or its static imports) running a top-level `await` before installing `self.onmessage`;
+- messages posted to a `Worker` before a `"ready"` handshake (or relying on Bun-only `"open"`);
+- a `Worker` termination deadline missing a `"close"` settlement handler, reusing a terminated worker, or lacking a pinned-Bun regression test;
+- `resourceLimits` relied on for Bun worker memory bounds;
+- large non-primitive objects sent on a hot `Worker` `postMessage` path;
+- `AsyncLocalStorage` assumed to propagate across a `Worker`, `MessagePort` or `BroadcastChannel` boundary;
+- **Always:** `Bun.sleep` passed an `AbortSignal`;
+- **Always:** `Bun.sleepSync` called on a deadline path;
+- an unclamped delay above `2,147,483,647` ms passed to `setTimeout`;
+- `Bun.peek()` called in library code;
+- `perf_hooks.eventLoopUtilization()` or `monitorEventLoopDelay()` used as the Bun event-loop lag probe;
+- `process.getActiveResourcesInfo()` or `_getActiveHandles()` used to assert zero leaked handles on Bun;
+- a Bun child, `Worker`, `FileSink` or `Terminal` left open without release or `unref()`;
+- **Always:** a Bun CLI reading `process.env` without disabling automatic cwd `.env` loading (`--no-env-file` or `env = false` in `bunfig.toml`);
+- entry-point side effects outside `if (import.meta.main)`;
+- a `#!/usr/bin/env node` shebang run through `bun run` without `--bun`;
+- `Bun.ModuleGraph` treated as a security sandbox;
+- **Always:** `bun:test` `useFakeTimers()` assumed to fake `node:timers`, `net`, `http` or `child_process` timers instead of injecting a clock;
+- leaked handles (even `.unref()`'d) or disabled timeouts (`0`/`Infinity`) in `bun:test` masking an unsettled top-level `await`;
+- **Always:** `mock.module` called after first import or expected to be undone by `mock.restore()`;
+- **Always:** built-in module exports (`fs.readFileSync = ...`) patched in a test;
+- **Always:** an unawaited `.resolves`, `.rejects` or async `toThrow()` matcher;
+- a `done` callback kept in a `"vitest"` test;
+- an unpinned Bun version or unverified `bun build --compile` flags/size across a Bun upgrade;
+- `instanceof tty.WriteStream` used on piped stdout instead of `isTTY`;
+- error classification matching `error.name` instead of `error.code`.

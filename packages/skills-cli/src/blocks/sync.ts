@@ -1,5 +1,5 @@
-import { constants } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { constants, lstatSync } from "node:fs";
+import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { commonCauses } from "agent-cli-kernel";
 import { changing, station } from "agent-cli-kernel";
@@ -13,7 +13,7 @@ import type { SkillsState } from "../shared/state.ts";
 import { pendingStep, realPathOf } from "../shared/state.ts";
 import { blocksBrokenStation, blocksSourcesStation } from "./check.ts";
 import type { BlockCopy } from "./copies.ts";
-import { blocksPlan, sourcesFolder } from "./copies.ts";
+import { blocksPlan, resolveInsideRoot, sourcesFolder } from "./copies.ts";
 
 const completed = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 const identity = "skills.blocks.sync";
@@ -100,23 +100,53 @@ function refusal(kind: string) {
   } as const;
 }
 
-const writeNoFollow =
-  constants.O_WRONLY |
-  constants.O_CREAT |
-  constants.O_TRUNC |
-  constants.O_NOFOLLOW;
+const readWriteNoFollow = constants.O_RDWR | constants.O_NOFOLLOW;
+
+async function rewriteOne(root: string, file: BlockCopy): Promise<void> {
+  const realFile = resolveInsideRoot(root, file.path);
+  if (realFile === undefined)
+    throw new Error(`${file.path} is no longer a regular file inside ${root}.`);
+  const handle = await open(realFile, readWriteNoFollow);
+  try {
+    const opened = await handle.stat();
+    if (!opened.isFile())
+      throw new Error(`${file.path} is not a regular file.`);
+    const rechecked = resolveInsideRoot(root, file.path);
+    if (rechecked !== realFile)
+      throw new Error(`${file.path} changed path before write.`);
+    const currentEntry = lstatSync(realFile);
+    if (currentEntry.dev !== opened.dev || currentEntry.ino !== opened.ino)
+      throw new Error(`${file.path} was replaced before write.`);
+    const onDisk = await handle.readFile({ encoding: "utf8" });
+    if (onDisk !== file.current)
+      throw new Error(`${file.path} changed after planning.`);
+    const bytes = Buffer.from(file.wanted, "utf8");
+    await handle.truncate(0);
+    let written = 0;
+    while (written < bytes.byteLength) {
+      const step = await handle.write(
+        bytes,
+        written,
+        bytes.byteLength - written,
+        written,
+      );
+      written += step.bytesWritten;
+    }
+  } finally {
+    await handle.close();
+  }
+}
 
 async function rewrite(root: string, stale: readonly BlockCopy[]) {
-  for (const file of stale)
-    await writeFile(join(root, file.path), file.wanted, {
-      flag: writeNoFollow,
-    });
+  for (const file of stale) await rewriteOne(root, file);
 }
 
 async function confirmed(root: string, files: readonly BlockCopy[]) {
-  for (const file of files)
-    if ((await readFile(join(root, file.path), "utf8")) !== file.wanted)
-      return false;
+  for (const file of files) {
+    const realFile = resolveInsideRoot(root, file.path);
+    if (realFile === undefined) return false;
+    if ((await readFile(realFile, "utf8")) !== file.wanted) return false;
+  }
   return true;
 }
 

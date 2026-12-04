@@ -7,6 +7,8 @@ Check command: `bun run check`
 The whole gate: `bun run check`. Types only: `bun check` (Bun's own type checker, agent-friendly output).
 Fresh worktree: `bun install --frozen-lockfile && bun run setup`
 Build and test through Turborepo: `bun run tasks build test` (add `--filter=@repo/<package>` or `--affected`; failures name each task and its log file)
+Quick test loop (stops after 3 failures): `bun run test:quick` in a package folder; full runs (`bun run check`, CI) never bail
+Test output: passing test bodies print nothing, not even their `console.log` (hooks still print); coverage goes to `<package>/.coverage/lcov.info`; CI uploads each package's JUnit report as the `test-results` artifact (`gh run download <run> -n test-results`)
 Ask what a change would rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code` (exit 1: some task is affected; 0: none)
 List packages, their paths and tasks: `bunx turbo ls --output=json`
 Did my change add code problems? `bunx fallow audit --format json --quiet --explain` (changed files, new findings only; the commit hook runs it on the staged tree against its merge base with `origin/main`, so a merge of main is not blamed for main's lines, and `bun run check` and CI keep the full root-wide run)
@@ -17,7 +19,7 @@ Fallow recorded hits live in `recorded-hits/`; `bun run check` fails when a fixe
 Build portable skill CLIs and bundles: `bun run build:bundles`
 Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (the out-dir must be new or empty; it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
 Package `AGENTS.md` facts: `bun run agents:sync` rewrites the generated package-facts block from `package.json` and `turbo.json`; `bun run agents:check` refuses a stale one. Hand-write at most five gotcha lines outside the block.
-Shared skill text (owned copies, the Review steps and the Steer done line in test-design, typescript-design and node-design): edit its source in `skills/marked-blocks/`, then `bun run blocks:sync`; `bun run blocks:check` (in `bun run check`) refuses a copy that drifted.
+Shared skill text (owned copies, the Review steps and the Steer done line in test-design, typescript-design, node-design and bun-design): edit its source in `skills/marked-blocks/`, then `bun run blocks:sync`; `bun run blocks:check` (in `bun run check`) refuses a copy that drifted.
 Stop gate: the Claude Code Stop hook in `.claude/settings.json` runs `skills stop-gate` (`turbo run build test --affected`); it blocks a stop while tasks fail and steps aside after three blocked stops in a row.
 Unfinished changes from `prune`, `stop-gate` or `agents sync`: `bun run start -- pending`
 Smoke: `bun run start -- --help`

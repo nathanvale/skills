@@ -19,6 +19,7 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - `check.check-then-act` **Always:** a check-then-act across an `await`;
 - `check.unshared-fan-out` fan-out with no single shared limit (unbounded `Promise.all`, per-call limits that multiply);
 - `check.cached-rejection` a cached rejection;
+- `check.evicted-in-flight` an in-flight promise evicted before it settles;
 - `check.uncapped-cache` a cache with no size cap;
 - `check.unbounded-pre-init-queue` a pre-init queue with no bound;
 - `check.waiters-on-init-failure` waiters left pending when init fails;

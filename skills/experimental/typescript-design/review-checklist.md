@@ -3,7 +3,7 @@
 Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md), in the same order. Name every line a finding or clean.
 
 - `check.bare-unit-or-id` a bare `number` or `string` carrying a unit of measure or an identifier across a function, type or module boundary;
-- `check.assertion-outside-constructor` `as`, `!` or `any` anywhere, a brand included;
+- `check.assertion-outside-constructor` `as` (other than `as const`, including `as const satisfies T`), `!` or `any` anywhere, a brand included;
 - `check.skipped-narrowing` narrowing that skips a stronger form: discriminant switch, then `in`, then `typeof` or `instanceof`, then a type guard, and `as` never;
 - `check.hand-written-guard` a hand-written property-by-property guard where the repository has a schema library;
 - `check.unconstructive-type` a `!`, cast or "never happens" throw that a constructive type (`[T, ...T[]]`) would remove;

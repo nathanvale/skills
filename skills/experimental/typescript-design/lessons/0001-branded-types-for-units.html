@@ -170,12 +170,17 @@ function isMilliseconds(value: number): value is Milliseconds {
   return Number.isInteger(value) &amp;&amp; value &gt;= 0;
 }
 
-const delay = 5000;
-if (isMilliseconds(delay)) retryAfter(delay, limit);
+function isBytes(value: number): value is Bytes {
+  return Number.isInteger(value) &amp;&amp; value &gt;= 0;
+}
 
 function retryAfter(delay: Milliseconds, limit: Bytes): void {
   schedule(delay, limit);
-}</code></pre>
+}
+
+const delay = 5000;
+const limit = 1024;
+if (isMilliseconds(delay) &amp;&amp; isBytes(limit)) retryAfter(delay, limit);</code></pre>
 
 <h2>Check yourself</h2>
 <p>Answer before you open each one.</p>

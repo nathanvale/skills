@@ -84,7 +84,11 @@ export const blocksCheckCommand = command({
       causeCode: "DOMAIN_BLOCKS_DRIFT",
       trigger: "A copy holds a block that differs from its source.",
       guidance: {
-        next: { kind: "command", command: "skills.blocks.sync", args: [] },
+        next: {
+          kind: "command",
+          command: "skills.blocks.sync",
+          args: ["--root", "{binding.root}"],
+        },
       },
       repairAction: `Repair: ${syncRepair}`,
       independentObservable: "A rendered block differs from the file.",
@@ -106,6 +110,7 @@ export const blocksCheckCommand = command({
           message: `Marked block drift: ${driftWords(plan.stale)}. Repair: ${syncRepair}`,
           data: null,
           effects: noEffects,
+          bindings: { root: plan.root },
         },
       );
     return context.result(
