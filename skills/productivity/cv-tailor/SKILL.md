@@ -1,6 +1,7 @@
 ---
 name: cv-tailor
-description: Tailor a candidate's CV to one job ad from confirmed evidence and prove it with parse, recruiter-search, and blind reader tests through the cv-tailor CLI. Use when asked to tailor, rewrite, or screen-test a CV for a specific role.
+description: Tailor a CV to one job ad from confirmed evidence and prove it with parse, recruiter-search, and blind reader tests through the cv-tailor CLI.
+disable-model-invocation: true
 ---
 
 # CV tailor
