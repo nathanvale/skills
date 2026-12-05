@@ -41,7 +41,7 @@ State it in one line before the first edit: "Tidying only what the change to X n
 - One tidying type per commit. A tidy that exposes the next: note it, stop.
 - Needs more than the boundary allows: leave the code whole and park it. A half-tidy hides the smell.
 - At a size or Fallow limit, move a cohesive part to a new module. Keep code and assertions whole; a deleted assertion is behaviour.
-- Stopped mid-move: save the diff outside the repository (`git diff > "$TMPDIR/tidy.patch"`) or on a parked branch, return to last green, note the planned move.
+- Stopped mid-move: save the diff (`git diff`) in your prefixed temp folder or on a parked branch, return to last green, note the planned move.
 
 ## Before you move code
 
