@@ -80,4 +80,4 @@ The reviewer is never the author. Through `code-review`, walk [review-checklist.
 
 Review is done when every checklist line is named as a finding or as clean.
 
-Gates, existing and proposed: [gates.md](gates.md).
+Gates: [gates.md](gates.md). Builder card paragraph: [builder.md](builder.md).
