@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
   baseEnv,
@@ -75,7 +75,9 @@ export function commitFile(
   content: string,
   message: string,
 ): string {
-  writeFileSync(join(repo, file), content);
+  const fullPath = join(repo, file);
+  mkdirSync(dirname(fullPath), { recursive: true });
+  writeFileSync(fullPath, content);
   runGit(repo, home, ["add", file]);
   runGit(repo, home, ["commit", "-m", message]);
   return runGit(repo, home, ["rev-parse", "HEAD"]);
@@ -87,8 +89,9 @@ export function inHarness<T>(
     readonly repo: string;
     readonly records: string;
   }) => T,
+  prefix = "skills-rt-63-",
 ): T {
-  const root = testFolder("skills-rt-63-");
+  const root = testFolder(prefix);
   const state = join(root, "state");
   const repo = join(root, "repo");
   mkdirSync(state, { recursive: true });
