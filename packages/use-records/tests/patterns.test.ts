@@ -32,7 +32,8 @@ function use(spec: Use): { name: string; record: UseRecord } {
   return {
     name: spec.name,
     record: {
-      format: 1,
+      format: 2,
+      kind: "build",
       time: must(instant("2026-12-03T09:33:00.000Z")),
       session:
         spec.session === null
@@ -61,6 +62,7 @@ function use(spec: Use): { name: string; record: UseRecord } {
               kind: "known",
               id: must(repositoryId(spec.repository ?? "example/widgets")),
             },
+      commits: "unknown",
       note: must(note(`Use ${spec.name}.`)),
     },
   };

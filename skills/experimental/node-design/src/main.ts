@@ -1,9 +1,7 @@
-import { runProcess } from "agent-cli-kernel";
-import { hostFrom, reportCli } from "@repo/use-records";
+import { hostFrom, runReportProcess } from "@repo/use-records";
 import ledger from "../rule-ledger.json" with { type: "json" };
 
-const host = hostFrom(process.env, process.cwd(), Bun.version);
-const cli = reportCli(
+await runReportProcess(
   {
     skill: "node-design",
     ledger,
@@ -39,7 +37,6 @@ const cli = reportCli(
       "vocabulary.md",
     ],
   },
-  host,
+  hostFrom(process.env, process.cwd(), Bun.version),
+  process.argv.slice(2),
 );
-
-await runProcess(cli.contract, cli.setup)(process.argv.slice(2));

@@ -9,7 +9,7 @@ import {
   runCli,
 } from "@repo/use-records/testing";
 
-import { inState, plant, record } from "./support/records.ts";
+import { inState, plant, record, recordV2 } from "./support/records.ts";
 
 setDefaultTimeout(60_000);
 
@@ -97,7 +97,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         "b.json": record({ session: "s2" }),
         "corrupt.json": "{ not json",
         "oversized.json": `${record({}).slice(0, -2)}${" ".repeat(16_384)}}\n`,
-        "future.json": JSON.stringify({ format: 2, anything: true }),
+        "future.json": JSON.stringify({ format: 3, anything: true }),
         "missing-field.json": JSON.stringify({ format: 1, time: "now" }),
         ".c.json.tmp": record({}),
       });
@@ -186,6 +186,119 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         envelope: {
           result: {
             data: { candidates: [{ records: [summary("a.json")] }] },
+          },
+        },
+      });
+    });
+  });
+
+  test("a folder holding a format 1 record and a format 2 build record reads both, while format 3 is unknown-format", () => {
+    inState((state) => {
+      plant(state, "test-design", {
+        "a-v1.json": record({ session: "s1" }),
+        "b-v2.json": recordV2({ session: "s2", commits: ["c".repeat(40)] }),
+        "c-v3.json": JSON.stringify({ format: 3, kind: "build" }),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message:
+            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 1 record refused (1 unknown-format); 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+          result: {
+            data: {
+              folders: [
+                { skill: "node-design", status: "missing" },
+                {
+                  skill: "test-design",
+                  status: "read",
+                  records: 2,
+                  temps: 0,
+                  refused: [{ name: "c-v3.json", problem: "unknown-format" }],
+                },
+                { skill: "typescript-design", status: "missing" },
+              ],
+              patterns: [
+                {
+                  signature: "test-design:row.races:not-reached",
+                  sessions: 2,
+                  records: [
+                    summary("a-v1.json", "s1"),
+                    summary("b-v2.json", "s2"),
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      });
+    });
+  });
+
+  test("malformed format 2 records report the offending field in pattern list --json", () => {
+    inState((state) => {
+      const parsed: unknown = JSON.parse(recordV2({}));
+      if (typeof parsed !== "object" || parsed === null)
+        throw new Error("Expected JSON object.");
+      const entries = Object.entries(parsed);
+      const base = Object.fromEntries(entries);
+      const withoutKind = Object.fromEntries(
+        entries.filter(([key]) => key !== "kind"),
+      );
+      const withoutCommits = Object.fromEntries(
+        entries.filter(([key]) => key !== "commits"),
+      );
+      plant(state, "test-design", {
+        "a-review-kind.json": JSON.stringify({ ...base, kind: "review" }),
+        "b-missing-kind.json": JSON.stringify(withoutKind),
+        "c-bad-commits.json": JSON.stringify({ ...base, commits: ["ABC"] }),
+        "d-missing-commits.json": JSON.stringify(withoutCommits),
+        "e-bad-mode.json": JSON.stringify({ ...base, mode: "invalid" }),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message:
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 5 records refused (4 unparseable, 1 unknown-format); 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+          result: {
+            data: {
+              folders: [
+                { skill: "node-design", status: "missing" },
+                {
+                  skill: "test-design",
+                  status: "read",
+                  records: 0,
+                  temps: 0,
+                  refused: [
+                    {
+                      name: "a-review-kind.json",
+                      problem: "unknown-format",
+                      field: "kind",
+                    },
+                    {
+                      name: "b-missing-kind.json",
+                      problem: "unparseable",
+                      field: "kind",
+                    },
+                    {
+                      name: "c-bad-commits.json",
+                      problem: "unparseable",
+                      field: "commits",
+                    },
+                    {
+                      name: "d-missing-commits.json",
+                      problem: "unparseable",
+                      field: "commits",
+                    },
+                    {
+                      name: "e-bad-mode.json",
+                      problem: "unparseable",
+                      field: "mode",
+                    },
+                  ],
+                },
+                { skill: "typescript-design", status: "missing" },
+              ],
+            },
           },
         },
       });

@@ -13,6 +13,7 @@ export type RetroDefinition = { readonly skills: readonly string[] };
 type RefusedFile = {
   readonly name: string;
   readonly problem: "unparseable" | "unknown-format" | "oversized";
+  readonly field?: string;
 };
 
 export type FolderReading =

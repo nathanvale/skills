@@ -194,7 +194,8 @@ export function testSkillPackage(folder: string, skill: SkillPackage): void {
         recordsIn(join(state, name, "records")).map((file) => file.body),
       ).toEqual([
         {
-          format: 1,
+          format: 2,
+          kind: "build",
           time: matching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
           session: { kind: "known", id: "portable-1" },
           skill: name,
@@ -205,6 +206,7 @@ export function testSkillPackage(folder: string, skill: SkillPackage): void {
           outcome: { kind: "clean" },
           pushback: "disagreed",
           repository: { kind: "unknown" },
+          commits: "unknown",
           note: "",
         },
       ]);

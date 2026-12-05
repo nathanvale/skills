@@ -42,6 +42,7 @@ export const causes = {
     retryable: false,
     guidance: "handoff",
   },
+  DOMAIN_REPORT_BASE_INVALID: refusedRow,
   DOMAIN_REPORT_GAP_MISSING: refusedRow,
   DOMAIN_REPORT_GAP_UNEXPECTED: refusedRow,
   DOMAIN_REPORT_NOTE_TOO_LONG: refusedRow,

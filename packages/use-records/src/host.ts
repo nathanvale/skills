@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import type { GitRunner } from "./git-commits.ts";
 import type { RecordFiles } from "./record-log.ts";
 import { nodeRecordFiles } from "./record-log.ts";
 import type { RepositoryRef, SessionRef } from "./use-record.ts";
@@ -76,6 +77,12 @@ export function recordingFrom(env: Environment): RecordingOverride {
 }
 
 const sessionVariable = "CLAUDE_CODE_SESSION_ID";
+const baseVariable = "NATHANVALE_SKILLS_BASE";
+
+export function baseFrom(env: Environment): string | null {
+  const raw = env[baseVariable];
+  return raw !== undefined && raw.length > 0 ? raw : null;
+}
 
 export function sessionFrom(env: Environment): SessionRef {
   const raw = env[sessionVariable];
@@ -143,11 +150,22 @@ export function repositoryAt(cwd: string): RepositoryRef {
   }
 }
 
+function binaryFrom(env: Environment, name: string): string | null {
+  return env.PATH === undefined
+    ? Bun.which(name)
+    : Bun.which(name, { PATH: env.PATH });
+}
+
 export type Host = {
   readonly stateRoot: StateRoot;
   readonly recording: RecordingOverride;
   readonly session: SessionRef;
   readonly repository: RepositoryRef;
+  readonly cwd: string;
+  readonly base: string | null;
+  readonly gitPath: string | null;
+  readonly envPath: string | null;
+  readonly git?: GitRunner;
   readonly now: () => Date;
   readonly newId: () => string;
   readonly runtimeVersion: string;
@@ -164,6 +182,10 @@ export function hostFrom(
     recording: recordingFrom(env),
     session: sessionFrom(env),
     repository: repositoryAt(cwd),
+    cwd,
+    base: baseFrom(env),
+    gitPath: binaryFrom(env, "git"),
+    envPath: binaryFrom(env, "env"),
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
     runtimeVersion,
