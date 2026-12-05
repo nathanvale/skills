@@ -11,6 +11,12 @@ import {
 } from "./cli-words.ts";
 import type { Host } from "./host.ts";
 import { recordLog } from "./record-log.ts";
+import { evaluateSwitch } from "./recording-switch.ts";
+import {
+  switchOffCommand,
+  switchOnCommand,
+  switchStatusCommand,
+} from "./report-switch.ts";
 import { parseRuleLedger } from "./rule-ledger.ts";
 import type {
   Gap,
@@ -290,6 +296,16 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
+        causeCode: "RECORDING_OFF",
+        trigger:
+          "Recording is off (by environment variable, switch file, expired until date, or a missing or unreadable switch file).",
+        guidance: { next: { kind: "done" } },
+        repairAction: null,
+        independentObservable: "No record file or records folder was created.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_GAP_MISSING",
         trigger: "--outcome gap was given without --gap or without --gap-rule.",
         guidance: { next: { kind: "instruction", text: gapRepair } },
@@ -341,6 +357,30 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
           { commandIdentity: identity, causeCode: refusal.causeCode },
           { message: refusal.message, data: null, effects: noEffects },
         );
+      if (!runtimeSupported(host.runtimeVersion))
+        return refuse({
+          causeCode: "DOMAIN_RUNTIME_UNSUPPORTED",
+          message: `Bun ${host.runtimeVersion} is not supported; nothing was recorded. Repair: ${runtimeRepair}`,
+        });
+      const skipped = (reason: string) =>
+        context.result(
+          { commandIdentity: identity, causeCode: "RECORDING_OFF" },
+          {
+            message: `Recording is off (${reason}); skipped.`,
+            data: { outcome: "skipped", cause: "RECORDING_OFF" },
+            effects: noEffects,
+          },
+        );
+      if (host.recording.kind === "off") return skipped("variable");
+      if (host.recording.kind !== "on") {
+        if (!host.stateRoot.ok)
+          return refuse({
+            causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
+            message: `${host.stateRoot.variable}: ${host.stateRoot.detail} Nothing was recorded. Repair: ${repairs.state}`,
+          });
+        const status = evaluateSwitch(host, host.stateRoot.root);
+        if (status.state === "off") return skipped(status.reason);
+      }
       const checked = checkedUse(input, host, repairs);
       if (!checked.ok) return refuse(checked.refusal);
       const { outcome, noteText, stateRoot } = checked.value;
@@ -406,10 +446,16 @@ export function reportCli(
   definition: SkillDefinition,
   host: Host,
 ): ReportContract {
+  const { skill } = definedSkill(definition);
   return contractFor({
     cli: definition.skill,
     causes,
-    commands: [reportAddCommand(definition, host)],
+    commands: [
+      reportAddCommand(definition, host),
+      switchOnCommand(skill.value, host),
+      switchOffCommand(skill.value, host),
+      switchStatusCommand(skill.value, host),
+    ],
     installedAddons: [],
   });
 }

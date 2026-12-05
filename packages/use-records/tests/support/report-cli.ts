@@ -14,11 +14,18 @@ export type RunOptions = {
   readonly env: Readonly<Record<string, string>>;
 };
 
-export function baseEnv(stateHome: string): Record<string, string> {
+export function switchEnv(stateHome: string): Record<string, string> {
   return {
     PATH: process.env.PATH ?? "",
     HOME: stateHome,
     NATHANVALE_SKILLS_STATE_HOME: stateHome,
+  };
+}
+
+export function baseEnv(stateHome: string): Record<string, string> {
+  return {
+    ...switchEnv(stateHome),
+    NATHANVALE_SKILLS_RECORDING: "on",
   };
 }
 

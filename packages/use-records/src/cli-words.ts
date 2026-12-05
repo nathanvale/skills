@@ -22,6 +22,15 @@ const handoffRow = {
 
 export const causes = {
   ...commonCauses,
+  RECORDING_OFF: {
+    outcome: "success",
+    transactionState: "unchanged",
+    failureClass: null,
+    exitCode: 0,
+    retryable: false,
+    guidance: "next",
+  },
+  DOMAIN_SWITCH_UNTIL_INVALID: refusedRow,
   DOMAIN_REPORT_GAP_MISSING: refusedRow,
   DOMAIN_REPORT_GAP_UNEXPECTED: refusedRow,
   DOMAIN_REPORT_NOTE_TOO_LONG: refusedRow,

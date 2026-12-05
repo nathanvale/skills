@@ -59,6 +59,22 @@ export function resolveStateRoot(env: Environment): StateRoot {
   };
 }
 
+export type RecordingOverride =
+  | { readonly kind: "unset" }
+  | { readonly kind: "on" }
+  | { readonly kind: "off" }
+  | { readonly kind: "invalid"; readonly raw: string };
+
+const recordingVariable = "NATHANVALE_SKILLS_RECORDING";
+
+export function recordingFrom(env: Environment): RecordingOverride {
+  const raw = env[recordingVariable];
+  if (raw === undefined || raw === "") return { kind: "unset" };
+  if (raw === "on") return { kind: "on" };
+  if (raw === "off") return { kind: "off" };
+  return { kind: "invalid", raw };
+}
+
 const sessionVariable = "CLAUDE_CODE_SESSION_ID";
 
 export function sessionFrom(env: Environment): SessionRef {
@@ -129,6 +145,7 @@ export function repositoryAt(cwd: string): RepositoryRef {
 
 export type Host = {
   readonly stateRoot: StateRoot;
+  readonly recording: RecordingOverride;
   readonly session: SessionRef;
   readonly repository: RepositoryRef;
   readonly now: () => Date;
@@ -144,6 +161,7 @@ export function hostFrom(
 ): Host {
   return {
     stateRoot: resolveStateRoot(env),
+    recording: recordingFrom(env),
     session: sessionFrom(env),
     repository: repositoryAt(cwd),
     now: () => new Date(),

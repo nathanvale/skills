@@ -295,7 +295,10 @@ describe("report add distinguishes post-rename sync failure from pre-rename fail
       const run = runInProcess(
         reportCli(definition, {
           ...hostFrom(
-            { NATHANVALE_SKILLS_STATE_HOME: folder },
+            {
+              NATHANVALE_SKILLS_STATE_HOME: folder,
+              NATHANVALE_SKILLS_RECORDING: "on",
+            },
             folder,
             process.versions.bun,
           ),
@@ -356,7 +359,10 @@ describe("report add distinguishes post-rename sync failure from pre-rename fail
       const run = runInProcess(
         reportCli(definition, {
           ...hostFrom(
-            { NATHANVALE_SKILLS_STATE_HOME: folder },
+            {
+              NATHANVALE_SKILLS_STATE_HOME: folder,
+              NATHANVALE_SKILLS_RECORDING: "on",
+            },
             folder,
             process.versions.bun,
           ),

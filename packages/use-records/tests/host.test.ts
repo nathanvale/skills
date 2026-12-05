@@ -2,8 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
-import type { StateRoot } from "../src/host.ts";
-import { repositoryAt, resolveStateRoot, sessionFrom } from "../src/host.ts";
+import type { RecordingOverride, StateRoot } from "../src/host.ts";
+import {
+  recordingFrom,
+  repositoryAt,
+  resolveStateRoot,
+  sessionFrom,
+} from "../src/host.ts";
 
 describe("resolveStateRoot", () => {
   const base = testFolder("state-root-");
@@ -73,6 +78,32 @@ describe("resolveStateRoot", () => {
 
   test.each(cases)("%s", (_name, env, expected) => {
     expect(resolveStateRoot(env)).toEqual(expected);
+  });
+});
+
+describe("recordingFrom", () => {
+  const cases: readonly (readonly [
+    string,
+    Readonly<Record<string, string>>,
+    RecordingOverride,
+  ])[] = [
+    ["absent variable is unset", {}, { kind: "unset" }],
+    [
+      "empty variable is unset",
+      { NATHANVALE_SKILLS_RECORDING: "" },
+      { kind: "unset" },
+    ],
+    ["on is on", { NATHANVALE_SKILLS_RECORDING: "on" }, { kind: "on" }],
+    ["off is off", { NATHANVALE_SKILLS_RECORDING: "off" }, { kind: "off" }],
+    [
+      "other value is invalid with its raw text",
+      { NATHANVALE_SKILLS_RECORDING: "ON" },
+      { kind: "invalid", raw: "ON" },
+    ],
+  ];
+
+  test.each(cases)("%s", (_name, env, expected) => {
+    expect(recordingFrom(env)).toEqual(expected);
   });
 });
 
