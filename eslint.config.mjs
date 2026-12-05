@@ -80,6 +80,7 @@ export default tseslint.config(
     plugin: repository,
   }),
   ...[
+    "skills/engineering/codebase-design",
     "skills/engineering/skills-retro",
     "skills/engineering/test-design",
     "skills/experimental/node-design",
@@ -96,6 +97,7 @@ export default tseslint.config(
   {
     files: [
       "packages/use-records/src/**/*.ts",
+      "skills/engineering/codebase-design/src/**/*.ts",
       "skills/engineering/skills-retro/src/**/*.ts",
       "skills/engineering/test-design/src/**/*.ts",
       "skills/experimental/node-design/src/**/*.ts",
