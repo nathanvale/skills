@@ -8,6 +8,7 @@
     "skills/engineering/test-design/owned-copies.md",
     "skills/experimental/bun-design/owned-copies.md",
     "skills/experimental/node-design/owned-copies.md",
+    "skills/experimental/swift-design/owned-copies.md",
     "skills/experimental/typescript-design/owned-copies.md"
   ],
   "report": [
@@ -34,12 +35,14 @@
     "skills/engineering/test-design/SKILL.md",
     "skills/experimental/bun-design/SKILL.md",
     "skills/experimental/node-design/SKILL.md",
+    "skills/experimental/swift-design/SKILL.md",
     "skills/experimental/typescript-design/SKILL.md"
   ],
   "steer-mode-done": [
     "skills/engineering/test-design/SKILL.md",
     "skills/experimental/bun-design/SKILL.md",
     "skills/experimental/node-design/SKILL.md",
+    "skills/experimental/swift-design/SKILL.md",
     "skills/experimental/typescript-design/SKILL.md"
   ]
 }

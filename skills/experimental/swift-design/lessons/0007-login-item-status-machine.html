@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMAppService login item status machine and setup hygiene</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Swift design, lesson 7 · Source: <a href="https://developer.apple.com/documentation/servicemanagement/smappservice">SMAppService</a>, <a href="https://developer.apple.com/documentation/servicemanagement/smappservice/register()">register()</a>, <a href="https://developer.apple.com/documentation/servicemanagement/smappservice/status-swift.enum">SMAppService.Status</a>, <a href="https://developer.apple.com/documentation/servicemanagement/smappservice/opensystemsettingsloginitems()">openSystemSettingsLoginItems()</a>; <a href="https://developer.apple.com/forums/thread/735223">Thread 735223</a>; HyperFlow #17, #22, #24</p>
+  <h1><code>SMAppService</code> login item status machine and setup hygiene</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can wire a macOS 13+ launch-at-login toggle that respects user approval, avoids throwing on re-registration, and keeps user config and state files safe.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Use <code>SMAppService.mainApp</code> on macOS 13 and later (replacing legacy <code>SMLoginItemSetEnabled</code>), read <code>status</code> before calling <code>register()</code>, and open System Settings on <code>.requiresApproval</code> instead of retrying. Pair launch setup with idempotent, non-clobbering file hygiene: private folders <code>0700</code>, files <code>0600</code>, one path module, and one state file.</p>
+
+<h2>Why it matters</h2>
+<p><code>SMAppService.mainApp.register()</code> is not a no-op when already registered: Apple documents that it throws <code>kSMErrorAlreadyRegistered</code>, and throws <code>kSMErrorLaunchDeniedByUser</code> when the user has disabled or not approved the login item. When <code>status == .requiresApproval</code>, only the user can approve it in System Settings, so retrying in code just creates error noise. For menu-bar utilities that should not appear in the Dock, Quinn (Thread 735223) notes setting <code>LSUIElement</code> with a status item.</p>
+<p>On the storage side, HyperFlow PRs #17, #22 and #24 established three durable rules: never overwrite existing user config on setup (create exclusively, make reruns idempotent, keep private folders <code>0700</code> and files <code>0600</code>), route legacy and new paths through one path module (read legacy as fallback, write new only, migrate only with user approval), and store coupled press state (last-landed window and profile) in one file so one atomic write keeps them consistent.</p>
+
+<h2>Under the hood</h2>
+<p><code>SMAppService</code> registers three kinds of launchd job, and the choice is about context, not API (<a href="https://developer.apple.com/documentation/servicemanagement/smappservice">SMAppService</a>). A login item (<code>mainApp</code>) runs as the user with UI, and Apple names menu extras and global hotkeys as its job. A launch agent (<code>agent(plistName:)</code>) also runs in the user's session, but Apple does not recommend UI in one. A launch daemon (<code>daemon(plistName:)</code>) runs for the whole system with no access to the window server (<a href="https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/DesigningDaemons.html">Designing Daemons and Services</a>). A menu-bar app with a tap stays the main app.</p>
+<p>A quiet menu-bar app is also the kind macOS puts in App Nap, which lowers an idle app's priority and throttles its timers and I/O (<a href="https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/AppNap.html">Extend App Nap</a>). If lag shows up only after idling, check the App Nap column in Activity Monitor before holding a <code>ProcessInfo</code> activity, and never hold one that blocks sleep.</p>
+<p>The app may also never get to clean up. With sudden termination enabled, and for background processes at logout, macOS sends <code>SIGKILL</code>, which no handler can catch (<a href="https://developer.apple.com/documentation/foundation/processinfo">ProcessInfo</a>, <a href="https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/Lifecycle.html">The Life Cycle of a Daemon</a>). So idempotent setup is the real cleanup: each launch repairs what the last run left. A write to a closed pipe or socket is the other silent exit: <code>SIGPIPE</code> ends the process with no crash report unless the app guards against it and handles <code>EPIPE</code> (<a href="https://developer.apple.com/forums/thread/773307">Thread 773307</a>). Background: Levin (2012), chapters 4 and 7, on signals and launchd, written before <code>SMAppService</code> existed.</p>
+
+<h2>Before and after</h2>
+<p>Before: calls <code>register()</code> blindly on every launch and swallows errors.</p>
+<pre><code>import ServiceManagement
+
+func enableLaunchAtLogin() {
+  try? SMAppService.mainApp.register()
+}</code></pre>
+
+<p>After: branches on <code>status</code> first and returns an explicit outcome for UI feedback.</p>
+<pre><code>import ServiceManagement
+
+enum LoginItemOutcome: Equatable, Sendable {
+  case enabled
+  case needsUserApproval
+  case unavailable
+  case failed(String)
+}
+
+struct LoginItemManager {
+  func ensureEnabled() -&gt; LoginItemOutcome {
+    let service = SMAppService.mainApp
+    switch service.status {
+    case .enabled:
+      return .enabled
+    case .requiresApproval:
+      SMAppService.openSystemSettingsLoginItems()
+      return .needsUserApproval
+    case .notFound:
+      return .unavailable
+    case .notRegistered:
+      do {
+        try service.register()
+      } catch {
+        return .failed(error.localizedDescription)
+      }
+      switch service.status {
+      case .enabled:
+        return .enabled
+      case .requiresApproval:
+        SMAppService.openSystemSettingsLoginItems()
+        return .needsUserApproval
+      case .notFound, .notRegistered:
+        return .unavailable
+      @unknown default:
+        return .unavailable
+      }
+    @unknown default:
+      return .unavailable
+    }
+  }
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>What happens if you call <code>SMAppService.mainApp.register()</code> on every launch?</summary>
+  <p>Apple documents that it throws <code>kSMErrorAlreadyRegistered</code> when already registered, and <code>kSMErrorLaunchDeniedByUser</code> if the user denied approval. Always read <code>status</code> first.</p>
+</details>
+<details>
+  <summary>What should the app do when <code>status == .requiresApproval</code>?</summary>
+  <p>Show clear guidance and call <code>SMAppService.openSystemSettingsLoginItems()</code> so the user can approve the item in System Settings; do not retry <code>register()</code> in a loop.</p>
+</details>
+<details>
+  <summary>Why keep coupled state such as last-landed window and active profile in one file?</summary>
+  <p>Writing two files separately risks half-updated state after a crash or interruption; one state file keeps them consistent across a single write.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://developer.apple.com/documentation/servicemanagement/smappservice">SMAppService</a>; <a href="https://developer.apple.com/documentation/servicemanagement/smappservice/register()">SMAppService.register()</a>; <a href="https://developer.apple.com/documentation/servicemanagement/smappservice/opensystemsettingsloginitems()">openSystemSettingsLoginItems()</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
+</footer>
+</main>
+</body>
+</html>

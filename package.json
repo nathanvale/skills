@@ -37,6 +37,7 @@
       "./skills/experimental/bun-design",
       "./skills/experimental/delivery-slice",
       "./skills/experimental/node-design",
+      "./skills/experimental/swift-design",
       "./skills/experimental/test-runner",
       "./skills/experimental/typescript-design",
       "./skills/productivity/cv-tailor",
