@@ -326,7 +326,7 @@ function makeReportAddCommand(
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_STAMPED_FIELD",
         trigger:
-          "A tool-stamped option such as --file or --line on a fix finding, or --introduced-by on a non-fix record, was passed.",
+          "A tool-stamped option such as --file or --line on a fix finding, --introduced-by on a non-fix record, or --introduced-by on a blameable fix was passed.",
         guidance: { next: { kind: "instruction", text: repairs.stamped } },
         repairAction: `Repair: ${repairs.stamped}`,
         independentObservable: "The records folder gained no file.",

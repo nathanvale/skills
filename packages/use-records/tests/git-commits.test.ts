@@ -301,6 +301,54 @@ describe("review and finding git stamping with injected GitRunner", () => {
       line: must(lineNumber(2)),
       introducedBy: must(sha(shaB)),
     });
+    expect(await stampFixFinding(shaA, git)).toEqual({
+      ok: false,
+      kind: "stamped",
+      raw: shaA,
+    });
+  });
+
+  test("stampFixFinding falls back to --introduced-by when blame yields no commit", async () => {
+    const diffOutput = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "index 1111111..2222222 100644",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -2 +2 @@",
+      "-old line 2",
+      "+new line 2",
+    ].join("\n");
+    const git = scriptedGit({
+      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+      "rev-parse --verify --quiet HEAD^{commit}": {
+        ok: true,
+        stdout: `${shaC}\n`,
+      },
+      "rev-parse --verify --quiet HEAD^1^{commit}": {
+        ok: true,
+        stdout: `${shaB}\n`,
+      },
+      [`-c core.quotePath=false -c diff.mnemonicPrefix=false -c diff.noprefix=false diff --unified=0 --no-ext-diff ${shaB} ${shaC}`]:
+        { ok: true, stdout: diffOutput },
+      [`blame --first-parent --line-porcelain -L 2,2 ${shaB} -- src/a.ts`]: {
+        ok: false,
+        kind: "exit",
+        exitCode: 128,
+        stderr: "fatal: no such path\n",
+      },
+      [`rev-parse --verify ${shaA}^{commit}`]: {
+        ok: true,
+        stdout: `${shaA}\n`,
+      },
+    });
+    expect(await stampFixFinding(shaA, git)).toEqual({
+      ok: true,
+      fixedIn: must(sha(shaC)),
+      file: must(sourceFile("src/a.ts")),
+      line: must(lineNumber(2)),
+      introducedBy: must(sha(shaA)),
+    });
   });
 
   test("stampFixFinding returns unknown introducedBy on add-only fix and refuses --introduced-by equal to HEAD", async () => {

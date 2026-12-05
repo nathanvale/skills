@@ -20,6 +20,8 @@ export const repairs = {
     "Only P0 and P1 findings are recorded; leave P2 and P3 findings out of records.",
   stamped:
     "Omit stamped fields (--commits, --reviewed, --fixed-in, --time, --session, --file or --line on fix findings, and --introduced-by on non-fix records); the CLI stamps them.",
+  stampedIntroducedBy:
+    "Git blame found the introducing commit; drop --introduced-by and run report add again.",
   input:
     "Check report add --help for the required and allowed options of --kind build, review or finding, then run report add again.",
   none: "Use --skill none together with --rule none only on --kind finding --source fix.",

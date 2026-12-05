@@ -9,7 +9,7 @@ import {
   runReport,
   singleRecord,
 } from "./findings-harness.ts";
-import { runGit } from "./git-harness.ts";
+import { commitFile, runGit } from "./git-harness.ts";
 
 setDefaultTimeout(60_000);
 
@@ -231,7 +231,7 @@ describe("report add refuses stamped fields and invalid skill/rule none combinat
     ];
 
     inTrial(({ state, repo, records }) => {
-      const { commitA, commitC } = buildBugHistory(repo, state);
+      const { commitA } = buildBugHistory(repo, state);
       runGit(repo, state, ["branch", "feature-branch", commitA]);
 
       for (const [, badValue] of malformedIntroducedByCases) {
@@ -250,6 +250,13 @@ describe("report add refuses stamped fields and invalid skill/rule none combinat
         expect(entriesIn(records)).toEqual([]);
       }
 
+      const commitD = commitFile(
+        repo,
+        state,
+        "src/app.ts",
+        "const ok = 1;\nconst bug = false;\nconst tail = 3;\nconst added = 4;\n",
+        "commit D add-only fix",
+      );
       const absent = runReport(state, repo, [
         ...baseFixArgs,
         "--introduced-by",
@@ -258,7 +265,7 @@ describe("report add refuses stamped fields and invalid skill/rule none combinat
       expect(absent.exitCode).toBe(0);
       expect(singleRecord(records)).toMatchObject({
         introducedBy: "unknown",
-        fixedIn: commitC,
+        fixedIn: commitD,
       });
 
       rmSync(records, { recursive: true, force: true });
@@ -270,7 +277,67 @@ describe("report add refuses stamped fields and invalid skill/rule none combinat
       expect(uppercaseShort.exitCode).toBe(0);
       expect(singleRecord(records)).toMatchObject({
         introducedBy: commitA,
+        fixedIn: commitD,
+      });
+    });
+  });
+
+  test("fix finding refuses --introduced-by when git blame finds the introducing commit, records blame without it, and allows it on an add-only fix", () => {
+    inTrial(({ state, repo, records }) => {
+      const { commitA, commitB, commitC } = buildBugHistory(repo, state);
+
+      for (const candidate of [
+        commitB,
+        commitA,
+        commitA.slice(0, 8),
+        commitC,
+        "f".repeat(40),
+      ]) {
+        const refused = runReport(state, repo, [
+          ...baseFixArgs,
+          "--introduced-by",
+          candidate,
+        ]);
+        expect(refused).toMatchObject({
+          exitCode: 3,
+          envelope: {
+            message: matching(
+              /--introduced-by.*Repair: .*blame.*drop --introduced-by/i,
+            ),
+            result: { causeCode: "DOMAIN_REPORT_STAMPED_FIELD" },
+          },
+        });
+        expect(entriesIn(records)).toEqual([]);
+      }
+
+      const blamed = runReport(state, repo, baseFixArgs);
+      expect(blamed.exitCode).toBe(0);
+      expect(singleRecord(records)).toMatchObject({
+        file: "src/app.ts",
+        line: 2,
         fixedIn: commitC,
+        introducedBy: commitA,
+      });
+
+      rmSync(records, { recursive: true, force: true });
+      const commitD = commitFile(
+        repo,
+        state,
+        "src/app.ts",
+        "const ok = 1;\nconst bug = false;\nconst tail = 3;\nconst added = 4;\n",
+        "commit D add-only fix",
+      );
+      const addOnlyExplicit = runReport(state, repo, [
+        ...baseFixArgs,
+        "--introduced-by",
+        commitA,
+      ]);
+      expect(addOnlyExplicit.exitCode).toBe(0);
+      expect(singleRecord(records)).toMatchObject({
+        file: "src/app.ts",
+        line: 4,
+        fixedIn: commitD,
+        introducedBy: commitA,
       });
     });
   });

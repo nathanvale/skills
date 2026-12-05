@@ -250,11 +250,14 @@ function introducedByMessage(
   kind: "ambiguous" | "malformed" | "self-commit",
   raw: string,
 ): string {
-  if (kind === "ambiguous")
-    return `--introduced-by ${raw} is ambiguous; nothing was recorded. Repair: ${repairs.introducedBy}`;
-  if (kind === "self-commit")
-    return `--introduced-by ${raw} names HEAD (the fix commit itself); nothing was recorded. Repair: ${repairs.introducedBy}`;
-  return `--introduced-by ${raw} is not a valid commit; nothing was recorded. Repair: ${repairs.introducedBy}`;
+  switch (kind) {
+    case "ambiguous":
+      return `--introduced-by ${raw} is ambiguous; nothing was recorded. Repair: ${repairs.introducedBy}`;
+    case "self-commit":
+      return `--introduced-by ${raw} names HEAD (the fix commit itself); nothing was recorded. Repair: ${repairs.introducedBy}`;
+    case "malformed":
+      return `--introduced-by ${raw} is not a valid commit; nothing was recorded. Repair: ${repairs.introducedBy}`;
+  }
 }
 
 async function prepareFixFinding(
@@ -268,11 +271,17 @@ async function prepareFixFinding(
   const checked = checkFixInputs(input, common.singleRule);
   if (!checked.ok) return checked;
   const stamped = await stampFixFinding(input["--introduced-by"] ?? null, git);
-  if (!stamped.ok)
+  if (!stamped.ok) {
+    if (stamped.kind === "stamped")
+      return refusal(
+        "DOMAIN_REPORT_STAMPED_FIELD",
+        `--introduced-by cannot override git blame when blame found the introducing commit; nothing was recorded. Repair: ${repairs.stampedIntroducedBy}`,
+      );
     return refusal(
       "DOMAIN_REPORT_INTRODUCED_BY_INVALID",
       introducedByMessage(stamped.kind, stamped.raw),
     );
+  }
   const { isNoneSkill, finding, expected, actual } = checked.value;
   return {
     ok: true,

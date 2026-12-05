@@ -263,7 +263,7 @@ type FixStampResult =
     }
   | {
       readonly ok: false;
-      readonly kind: "ambiguous" | "malformed" | "self-commit";
+      readonly kind: "ambiguous" | "malformed" | "self-commit" | "stamped";
       readonly raw: string;
     };
 
@@ -304,16 +304,25 @@ async function resolveExplicitIntroducedBy(
   };
 }
 
-function unknownFixLocation(
-  fixedIn: StampedCommit,
-  introducedBy: StampedCommit,
-): FixStampResult {
+async function fallbackFixStamp(
+  fixedIn: Sha,
+  file: SourceFile | "unknown",
+  line: LineNumber | "unknown",
+  introducedByRaw: string | null,
+  git: GitRunner,
+): Promise<FixStampResult> {
+  const explicit = await resolveExplicitIntroducedBy(
+    introducedByRaw,
+    fixedIn,
+    git,
+  );
+  if (!explicit.ok) return explicit;
   return {
     ok: true,
     fixedIn,
-    file: "unknown",
-    line: "unknown",
-    introducedBy,
+    file,
+    line,
+    introducedBy: explicit.value ?? "unknown",
   };
 }
 
@@ -325,18 +334,24 @@ export async function stampFixFinding(
     return { ok: false, kind: "malformed", raw: introducedByRaw };
 
   const headSha = await headCommit(git);
-  if (headSha === null) return unknownFixLocation("unknown", "unknown");
-
-  const explicit = await resolveExplicitIntroducedBy(
-    introducedByRaw,
-    headSha,
-    git,
-  );
-  if (!explicit.ok) return explicit;
+  if (headSha === null)
+    return {
+      ok: true,
+      fixedIn: "unknown",
+      file: "unknown",
+      line: "unknown",
+      introducedBy: "unknown",
+    };
 
   const parentSha = await firstParentCommit(git);
   if (parentSha === null)
-    return unknownFixLocation(headSha, explicit.value ?? "unknown");
+    return fallbackFixStamp(
+      headSha,
+      "unknown",
+      "unknown",
+      introducedByRaw,
+      git,
+    );
 
   const diffed = await git([
     "-c",
@@ -352,16 +367,33 @@ export async function stampFixFinding(
     headSha.value,
   ]);
   if (!diffed.ok)
-    return unknownFixLocation(headSha, explicit.value ?? "unknown");
+    return fallbackFixStamp(
+      headSha,
+      "unknown",
+      "unknown",
+      introducedByRaw,
+      git,
+    );
 
   const parsed = parseFixDiff(diffed.stdout);
-  const introducedBy =
-    explicit.value ?? (await blameLinesAt(parentSha, parsed.targets, git));
-  return {
-    ok: true,
-    fixedIn: headSha,
-    file: parsed.file,
-    line: parsed.line,
-    introducedBy,
-  };
+  const blamed = await blameLinesAt(parentSha, parsed.targets, git);
+  if (blamed !== "unknown") {
+    if (introducedByRaw !== null)
+      return { ok: false, kind: "stamped", raw: introducedByRaw };
+    return {
+      ok: true,
+      fixedIn: headSha,
+      file: parsed.file,
+      line: parsed.line,
+      introducedBy: blamed,
+    };
+  }
+
+  return fallbackFixStamp(
+    headSha,
+    parsed.file,
+    parsed.line,
+    introducedByRaw,
+    git,
+  );
 }

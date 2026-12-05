@@ -138,10 +138,17 @@ describe("report add review and finding records", () => {
       expect(stored["introducedBy"]).not.toBe(commitC);
 
       rmSync(records, { recursive: true, force: true });
+      const commitD = commitFile(
+        repo,
+        state,
+        "src/app.ts",
+        "const ok = 1;\nconst bug = false;\nconst tail = 3;\nconst added = 4;\n",
+        "commit D add-only fix",
+      );
       const selfRefused = runReport(state, repo, [
         ...baseFixArgs,
         "--introduced-by",
-        commitC,
+        commitD,
       ]);
       expect(selfRefused).toMatchObject({
         exitCode: 3,
@@ -152,13 +159,6 @@ describe("report add review and finding records", () => {
       });
       expect(entriesIn(records)).toEqual([]);
 
-      const commitD = commitFile(
-        repo,
-        state,
-        "src/app.ts",
-        "const ok = 1;\nconst bug = false;\nconst tail = 3;\nconst added = 4;\n",
-        "commit D add-only fix",
-      );
       const addOnly = runReport(state, repo, baseFixArgs);
       expect(addOnly.exitCode).toBe(0);
       expect(singleRecord(records)).toMatchObject({
@@ -204,6 +204,7 @@ describe("report add review and finding records", () => {
       if (ambiguous === null)
         throw new Error("Could not construct an ambiguous 4-char SHA prefix.");
 
+      commitFile(repo, state, "added.txt", "add-only line\n", "add-only fix");
       const refused = runReport(state, repo, [
         ...baseFixArgs,
         "--introduced-by",
