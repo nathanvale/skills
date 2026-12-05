@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { entriesIn, matching } from "@repo/use-records/testing";
 import {
   addRecord,
+  binWithOnlyGit,
   commitFile,
   expectBaseRefused,
   fastImportLinear,
@@ -11,6 +12,8 @@ import {
   inHarness,
   initRepo,
   runGit,
+  scrubbedGitVariableCases,
+  scrubbedVariableEnv,
   storedCommits,
 } from "./git-harness.ts";
 
@@ -303,6 +306,115 @@ describe("report add stamps format 2 build commits from git", () => {
       });
       expect(ran.exitCode).toBe(0);
       expect(storedCommits(records)).toEqual([a2]);
+    });
+  });
+
+  test("inherited GIT_ALTERNATE_OBJECT_DIRECTORIES and GIT_OBJECT_DIRECTORY cannot stamp commits from another object store", () => {
+    inHarness(({ state, repo, records }) => {
+      const otherRepo = join(state, "other-objects-repo");
+      initRepo(otherRepo, state);
+      const b1 = commitFile(otherRepo, state, "b.txt", "b1\n", "b first");
+      const b2 = commitFile(otherRepo, state, "b.txt", "b2\n", "b second");
+      const otherObjects = join(otherRepo, ".git", "objects");
+      const otherTree = runGit(otherRepo, state, ["rev-parse", "HEAD^{tree}"]);
+
+      initRepo(repo, state);
+      const c3 = runGit(
+        repo,
+        state,
+        ["commit-tree", otherTree, "-p", b2, "-m", "c third"],
+        undefined,
+        { GIT_ALTERNATE_OBJECT_DIRECTORIES: otherObjects },
+      );
+      runGit(repo, state, ["update-ref", "refs/heads/main", c3]);
+
+      const withAlternates = addRecord(state, repo, ["--base", b1], {
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: otherObjects,
+      });
+      expect(withAlternates.exitCode).toBe(0);
+      expect(storedCommits(records)).toBe("unknown");
+
+      rmSync(records, { recursive: true, force: true });
+      const refOnlyRepo = join(state, "ref-only-repo");
+      initRepo(refOnlyRepo, state);
+      writeFileSync(
+        join(refOnlyRepo, ".git", "refs", "heads", "main"),
+        `${b2}\n`,
+      );
+      const withObjectDir = addRecord(state, refOnlyRepo, ["--base", b1], {
+        GIT_OBJECT_DIRECTORY: otherObjects,
+      });
+      expect(withObjectDir.exitCode).toBe(0);
+      expect(storedCommits(records)).toBe("unknown");
+    });
+  });
+
+  test.each(scrubbedGitVariableCases)(
+    "inherited %s alone cannot redirect or hide cwd repository commits",
+    (variable) => {
+      inHarness(({ state, repo, records }) => {
+        initRepo(repo, state);
+        const a1 = commitFile(repo, state, "a.txt", "a1\n", "a first");
+        const a2 = commitFile(repo, state, "a.txt", "a2\n", "a second");
+        const sub = join(repo, "sub");
+        mkdirSync(sub, { recursive: true });
+
+        const otherRepo = join(state, "other-var-repo");
+        initRepo(otherRepo, state);
+        commitFile(otherRepo, state, "b.txt", "b1\n", "b first");
+        commitFile(otherRepo, state, "b.txt", "b2\n", "b second");
+
+        const ran = addRecord(
+          state,
+          sub,
+          ["--base", a1],
+          scrubbedVariableEnv(variable, repo, otherRepo),
+        );
+        expect(ran.exitCode).toBe(0);
+        expect(storedCommits(records)).toEqual([a2]);
+      });
+    },
+  );
+
+  test("replace refs do not rewrite stamped commits", () => {
+    inHarness(({ state, repo, records }) => {
+      initRepo(repo, state);
+      const a1 = commitFile(repo, state, "a.txt", "a1\n", "a first");
+      const a2 = commitFile(repo, state, "a.txt", "a2\n", "a second");
+      const a3 = commitFile(repo, state, "a.txt", "a3\n", "a third");
+      runGit(repo, state, ["replace", a3, a1]);
+
+      const ran = addRecord(state, repo, ["--base", a1]);
+      expect(ran.exitCode).toBe(0);
+      expect(storedCommits(records)).toEqual([a3, a2]);
+    });
+  });
+
+  test("PATH holding git without env never runs git unscrubbed and records unknown", () => {
+    inHarness(({ state, repo, records }) => {
+      initRepo(repo, state);
+      const a1 = commitFile(repo, state, "a.txt", "a1\n", "a first");
+      commitFile(repo, state, "a.txt", "a2\n", "a second");
+
+      const otherRepo = join(state, "other-no-env-repo");
+      initRepo(otherRepo, state);
+      const b1 = commitFile(otherRepo, state, "b.txt", "b1\n", "b first");
+      commitFile(otherRepo, state, "b.txt", "b2\n", "b second");
+
+      const binOnlyGit = binWithOnlyGit(state);
+      const withOtherGitDir = addRecord(state, repo, ["--base", b1], {
+        PATH: binOnlyGit,
+        GIT_DIR: join(otherRepo, ".git"),
+      });
+      expect(withOtherGitDir.exitCode).toBe(0);
+      expect(storedCommits(records)).toBe("unknown");
+
+      rmSync(records, { recursive: true, force: true });
+      const withCwdBase = addRecord(state, repo, ["--base", a1], {
+        PATH: binOnlyGit,
+      });
+      expect(withCwdBase.exitCode).toBe(0);
+      expect(storedCommits(records)).toBe("unknown");
     });
   });
 

@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
+import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { parseFixDiff } from "../src/git-blame.ts";
 import type { GitRunResult, GitRunner } from "../src/git-commits.ts";
 import {
   blameReviewFinding,
+  gitRunnerFor,
   stampBuildCommits,
   stampFixFinding,
   stampReviewCommit,
@@ -161,6 +164,41 @@ describe("stampBuildCommits with injected GitRunner", () => {
     try {
       const host = hostFrom({ PATH: folder }, folder, "1.4.4");
       expect(host.gitPath).toBeNull();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  test("gitRunnerFor with null envPath treats git as unavailable without invoking programs.inspect", async () => {
+    let called = false;
+    const programs: ProgramsCapability = {
+      inspect: () => {
+        called = true;
+        return Promise.reject(new Error("inspect must not be called"));
+      },
+      supplied: () => Promise.reject(new Error("unexpected")),
+      domain: () => {
+        throw new Error("unexpected");
+      },
+    };
+    const parsePath = (_value: string): ParsedPath => {
+      throw new Error("parsePath must not be called");
+    };
+    const folder = testFolder("skills-rt-63-noenv-");
+    try {
+      const runner = gitRunnerFor(
+        programs,
+        parsePath,
+        folder,
+        join(folder, "git"),
+        null,
+      );
+      expect(await runner(["rev-parse", "--is-inside-work-tree"])).toEqual({
+        ok: false,
+        kind: "unavailable",
+        detail: "ENOENT",
+      });
+      expect(called).toBe(false);
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
