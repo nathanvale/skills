@@ -35,6 +35,7 @@
       "./skills/engineering/weekly-hardening",
       "./skills/engineering/xdg",
       "./skills/experimental/bun-design",
+      "./skills/experimental/code-review",
       "./skills/experimental/delivery-slice",
       "./skills/experimental/node-design",
       "./skills/experimental/swift-design",
