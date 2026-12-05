@@ -223,7 +223,7 @@ describe("report add review and finding records", () => {
     });
   });
 
-  test("unborn HEAD, detached HEAD and a root-commit fix stamp unknown and write", () => {
+  test("unborn HEAD and a root-commit fix stamp unknown, while detached HEAD stamps real SHAs", () => {
     inTrial(({ state, repo, records }) => {
       initRepo(repo, state);
       expect(runReport(state, repo, ["--kind", "review"]).exitCode).toBe(0);
@@ -247,7 +247,7 @@ describe("report add review and finding records", () => {
         repo,
         state,
         "src/app.ts",
-        "const root = 1;\n",
+        "const root = 1;\nconst bug = true;\n",
         "root commit",
       );
       expect(runReport(state, repo, baseFixArgs).exitCode).toBe(0);
@@ -259,18 +259,28 @@ describe("report add review and finding records", () => {
       });
 
       rmSync(records, { recursive: true, force: true });
-      commitFile(repo, state, "src/app.ts", "const next = 2;\n", "second");
+      const fixSha = commitFile(
+        repo,
+        state,
+        "src/app.ts",
+        "const root = 1;\nconst bug = false;\n",
+        "second",
+      );
       runGit(repo, state, ["checkout", "--detach", "HEAD"]);
       expect(runReport(state, repo, ["--kind", "review"]).exitCode).toBe(0);
-      expect(singleRecord(records)).toMatchObject({ reviewed: "unknown" });
+      expect(singleRecord(records)).toMatchObject({ reviewed: fixSha });
+
+      rmSync(records, { recursive: true, force: true });
+      expect(runReport(state, repo, baseReviewFindingArgs).exitCode).toBe(0);
+      expect(singleRecord(records)).toMatchObject({ introducedBy: fixSha });
 
       rmSync(records, { recursive: true, force: true });
       expect(runReport(state, repo, baseFixArgs).exitCode).toBe(0);
       expect(singleRecord(records)).toMatchObject({
-        fixedIn: "unknown",
-        introducedBy: "unknown",
-        file: "unknown",
-        line: "unknown",
+        fixedIn: fixSha,
+        introducedBy: rootSha,
+        file: "src/app.ts",
+        line: 2,
       });
     });
   });

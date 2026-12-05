@@ -190,7 +190,6 @@ function headReplies(
 ): Record<string, GitRunResult> {
   const base: Record<string, GitRunResult> = {
     "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-    "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
     "rev-parse --verify --quiet HEAD^{commit}": {
       ok: true,
       stdout: `${head}\n`,

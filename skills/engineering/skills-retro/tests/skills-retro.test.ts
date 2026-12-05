@@ -1,5 +1,11 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join, relative, sep } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
@@ -26,11 +32,21 @@ function list(state: string, ...extra: readonly string[]): unknown {
 
 const summary = (name: string, session: string | null = "s1") => ({
   name: `test-design/${name}`,
+  kind: "build",
   time: "2026-12-03T09:33:00.000Z",
   session,
+  origin: session === null ? null : { kind: "session", id: session },
   repository: "example/widgets",
   note: "Fixture.",
+  selfReportedFilesOpened: ["SKILL.md"],
 });
+
+const defaultSkills = [
+  "node-design",
+  "none",
+  "test-design",
+  "typescript-design",
+] as const;
 
 describe("skills-retro pattern list reads every skill's records folder", () => {
   test("a state root with no records folders reports each folder missing, not empty", () => {
@@ -39,23 +55,26 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: containing({
           message:
-            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 3 records folders missing (node-design, test-design, typescript-design); 0 leftover temp files ignored.",
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 4 records folders missing (node-design, none, test-design, typescript-design); 0 leftover temp files ignored.",
           result: containing({
             causeCode: "SUCCESS_UNCHANGED",
             data: {
               stateRoot: state,
-              folders: ["node-design", "test-design", "typescript-design"].map(
-                (skill) => ({
-                  skill,
-                  folder: join(state, skill, "records"),
-                  status: "missing",
-                }),
-              ),
+              folders: defaultSkills.map((skill) => ({
+                skill,
+                folder: join(state, skill, "records"),
+                status: "missing",
+              })),
               threshold: 2,
               patterns: [],
               candidates: [],
               unattributed: [],
               crossSkill: [],
+              noneFindings: [],
+              usageBaseline: [],
+              orphans: { reviews: [], reviewFindings: [], fixFindings: [] },
+              filesOpened: [],
+              unknownRecords: [],
             },
           }),
         }),
@@ -69,11 +88,12 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
       expect(list(state)).toMatchObject({
         envelope: {
           message:
-            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
           result: {
             data: {
               folders: [
                 { skill: "node-design", status: "missing" },
+                { skill: "none", status: "missing" },
                 {
                   skill: "test-design",
                   status: "read",
@@ -105,11 +125,12 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 4 records refused (2 unparseable, 1 oversized, 1 unknown-format); 2 records folders missing (node-design, typescript-design); 1 leftover temp file ignored.",
+            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 4 records refused (2 unparseable, 1 oversized, 1 unknown-format); 3 records folders missing (node-design, none, typescript-design); 1 leftover temp file ignored.",
           result: {
             data: {
               folders: [
                 { skill: "node-design", status: "missing" },
+                { skill: "none", status: "missing" },
                 {
                   skill: "test-design",
                   status: "read",
@@ -127,7 +148,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
               patterns: [
                 {
                   signature: "test-design:row.races:not-reached",
-                  sessions: 2,
+                  origins: 2,
                   records: [summary("a.json"), summary("b.json", "s2")],
                 },
               ],
@@ -150,11 +171,12 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "0 patterns, 1 candidate and 0 cross-skill patterns from 1 record; 3 records refused (3 unparseable); 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+            "0 patterns, 1 candidate and 0 cross-skill patterns from 1 record; 3 records refused (3 unparseable); 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
           result: {
             data: {
               folders: [
                 { skill: "node-design", status: "missing" },
+                { skill: "none", status: "missing" },
                 {
                   skill: "test-design",
                   status: "read",
@@ -203,11 +225,12 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 1 record refused (1 unknown-format); 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 1 record refused (1 unknown-format); 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
           result: {
             data: {
               folders: [
                 { skill: "node-design", status: "missing" },
+                { skill: "none", status: "missing" },
                 {
                   skill: "test-design",
                   status: "read",
@@ -220,7 +243,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
               patterns: [
                 {
                   signature: "test-design:row.races:not-reached",
-                  sessions: 2,
+                  origins: 2,
                   records: [
                     summary("a-v1.json", "s1"),
                     summary("b-v2.json", "s2"),
@@ -258,11 +281,12 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 5 records refused (4 unparseable, 1 unknown-format); 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 5 records refused (4 unparseable, 1 unknown-format); 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
           result: {
             data: {
               folders: [
                 { skill: "node-design", status: "missing" },
+                { skill: "none", status: "missing" },
                 {
                   skill: "test-design",
                   status: "read",
@@ -343,7 +367,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "0 patterns, 1 candidate and 0 cross-skill patterns from 3 records; 0 records refused; 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+            "1 pattern, 0 candidates and 0 cross-skill patterns from 3 records; 0 records refused; 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
         },
       });
     });
@@ -363,7 +387,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
                 {
                   key: "row:not-reached",
                   skills: ["node-design", "test-design"],
-                  sessions: 1,
+                  origins: 1,
                   signatures: [
                     "node-design:row.child-process-cost:not-reached",
                     "test-design:row.races:not-reached",
@@ -389,7 +413,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
             data: {
               threshold: 3,
               patterns: [],
-              candidates: [{ sessions: 2 }],
+              candidates: [{ origins: 2 }],
             },
           },
         },
@@ -427,14 +451,10 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
   });
 });
 
-test("skills-retro SKILL.md describes candidates relative to the configured threshold", () => {
+test("skills-retro SKILL.md describes candidates by threshold and covers unattributed groups", () => {
   const skill = readFileSync(join(skillFolder, "SKILL.md"), "utf8");
-  expect(skill).toContain("fewer known sessions than the threshold");
+  expect(skill).toContain("fewer distinct origins than the threshold");
   expect(skill).not.toContain("one session so far");
-});
-
-test("skills-retro SKILL.md covers unattributed groups in its steps and completion criterion", () => {
-  const skill = readFileSync(join(skillFolder, "SKILL.md"), "utf8");
   expect(skill).toContain("**Unattributed groups**");
   expect(skill).toMatch(/Done when[\s\S]*unattributed group/);
 });
@@ -444,12 +464,18 @@ test("a copy of skills-retro without node_modules lists patterns from an unrelat
   const elsewhere = testFolder("unrelated-cwd-");
   const state = testFolder("retro-state-");
   try {
-    const copy = join(sterile, "skills-retro");
+    const copy = join(sterile, "skills", "engineering", "skills-retro");
     cpSync(skillFolder, copy, {
       recursive: true,
       filter: (path) =>
         !relative(skillFolder, path).split(sep).includes("node_modules"),
     });
+    const ledgerSkill = join(sterile, "skills", "engineering", "test-design");
+    mkdirSync(ledgerSkill, { recursive: true });
+    writeFileSync(
+      join(ledgerSkill, "rule-ledger.json"),
+      JSON.stringify({ active: ["row.races"], retired: [] }),
+    );
     plant(state, "test-design", { "a.json": record({}) });
     const ran = runCli(
       join(copy, "dist", "cli.mjs"),
