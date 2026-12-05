@@ -12,23 +12,13 @@ import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
 import { repositoryRoot, testFolder } from "@repo/test-support";
 import { skillsContract } from "../src/commands.ts";
+import { assertGroundedLessonSkill } from "./support/lesson-skill.ts";
 import {
   expectedPromotedSkills,
   lessonSkillFolders,
 } from "./support/promoted-catalog.ts";
 
 setDefaultTimeout(60_000);
-
-const lessonSkillRequiredFiles = [
-  "SKILL.md",
-  "situations.md",
-  "review-checklist.md",
-  "owned-copies.md",
-  "vocabulary.md",
-  "gates.md",
-  "sources.md",
-  "lessons/README.md",
-] as const;
 
 const prosePool = [
   "- **Spawn:** pass explicit env.",
@@ -80,38 +70,6 @@ function lessonLinksIn(markdown: string): string[] {
   return [...markdown.matchAll(/\(lessons\/([^)]+\.html)\)/g)]
     .map((match) => match[1] ?? "")
     .filter((item) => item !== "");
-}
-
-function tableRowsOf(markdown: string): string[][] {
-  return markdown
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith("|"))
-    .slice(2)
-    .map((line) =>
-      line
-        .slice(1, -1)
-        .split(/(?<!\\)\|/)
-        .map((cell) => cell.trim()),
-    );
-}
-
-function urlsIn(text: string): string[] {
-  return [...text.matchAll(/https:\/\/[^\s)>\]"`]+/g)]
-    .map((match) => match[0].replace(/[.,;]+$/, ""))
-    .map((url) => url.split("#")[0] ?? url);
-}
-
-function collectFiles(folder: string): string[] {
-  const results: string[] = [];
-  for (const entry of readdirSync(folder, { withFileTypes: true })) {
-    const full = join(folder, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...collectFiles(full));
-    } else if (entry.isFile()) {
-      results.push(full);
-    }
-  }
-  return results;
 }
 
 function skillCallsIn(markdown: string): string[] {
@@ -168,19 +126,6 @@ function findSkillCycle(
     if (cycle !== null) return cycle;
   }
   return null;
-}
-
-function assertNoDashes(files: readonly string[]): void {
-  for (const file of files) {
-    const content = readFileSync(file, "utf8");
-    expect({
-      file,
-      hasDash: content.includes("\u2014") || content.includes("\u2013"),
-    }).toEqual({
-      file,
-      hasDash: false,
-    });
-  }
 }
 
 async function runBlocks(root: string, stateHome: string, verb: string) {
@@ -248,69 +193,13 @@ test("every lesson-bearing skill meets SKILL.md budget, resolves every Lesson li
   }
 });
 
-type GroundedSkillExpectation = {
-  readonly folder: string;
-  readonly minKnownUrls: number;
-  readonly minRows: number;
-  readonly nonUrlMarkers: readonly string[];
-  readonly requiredSourceMarker?: string;
-};
-
-function assertGroundedLessonSkill(spec: GroundedSkillExpectation): string {
-  const dir = join(repositoryRoot(), spec.folder);
-  for (const rel of lessonSkillRequiredFiles) {
-    expect({ rel, exists: existsSync(join(dir, rel)) }).toEqual({
-      rel,
-      exists: true,
-    });
-  }
-
-  const diskLessons = readdirSync(join(dir, "lessons"))
-    .filter((name) => name.endsWith(".html"))
-    .toSorted();
-  expect(diskLessons.length).toBeGreaterThanOrEqual(6);
-  expect(diskLessons.length).toBeLessThanOrEqual(10);
-
-  const sourcesText = readFileSync(join(dir, "sources.md"), "utf8");
-  const knownPages = new Set(urlsIn(sourcesText));
-  expect(knownPages.size).toBeGreaterThanOrEqual(spec.minKnownUrls);
-  expect(sourcesText).not.toContain("## Books");
-  if (spec.requiredSourceMarker !== undefined) {
-    expect(sourcesText).toContain(spec.requiredSourceMarker);
-  }
-
-  const rows = tableRowsOf(readFileSync(join(dir, "situations.md"), "utf8"));
-  expect(rows.length).toBeGreaterThanOrEqual(spec.minRows);
-  for (const row of rows) {
-    const sourceCell = row[2] ?? "";
-    const rowUrls = urlsIn(sourceCell);
-    const hasMarker = spec.nonUrlMarkers.some((marker) =>
-      sourceCell.includes(marker),
-    );
-    const allUrlsKnown = rowUrls.every((url) => knownPages.has(url));
-    expect({
-      row: row[0],
-      grounded: allUrlsKnown && (rowUrls.length > 0 || hasMarker),
-    }).toEqual({
-      row: row[0],
-      grounded: true,
-    });
-  }
-
-  const files = collectFiles(dir);
-  expect(files.length).toBe(
-    lessonSkillRequiredFiles.length + diskLessons.length,
-  );
-  assertNoDashes(files);
-  return readFileSync(join(dir, "SKILL.md"), "utf8");
-}
-
 test("bun-design ships required files, 6 to 10 lessons, grounded Bun sources without books, and no em or en dashes", () => {
   assertGroundedLessonSkill({
     folder: "skills/experimental/bun-design",
     minKnownUrls: 1,
     minRows: 16,
     nonUrlMarkers: ["Bun 1.4.4"],
+    hasReportCli: true,
   });
 });
 

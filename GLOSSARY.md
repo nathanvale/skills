@@ -124,7 +124,7 @@ One problem a review reports: its file, line, the decision it breaks (or the lin
 _Avoid_: Issue; correction (for the smallest fix)
 
 **Rule id**:
-The short stable id, such as `decide.tag`, `check.masked-guard` or `row.child-process-cost`, that opens each Decide line, review checklist line and **Situations table** row of test-design, typescript-design and node-design. Its first word is its family: `decide`, `check` or `row`. A **Use record** names rules by it.
+The short stable id, such as `decide.tag`, `check.masked-guard` or `row.child-process-cost`, that opens each Decide line, review checklist line and **Situations table** row of test-design, typescript-design, node-design and bun-design. Its first word is its family: `decide`, `check` or `row`. A **Use record** names rules by it.
 _Avoid_: rule number, anchor, rule key
 
 **Rule ledger**:
@@ -156,7 +156,7 @@ The per-rule count (`used`, `clean`, `missed`) that `skills-retro` builds from c
 _Avoid_: denominator table, clean stats
 
 **Recording switch**:
-The shared `switch.json` file directly in the use-records state root (`$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`), controlled through `report switch on [--until YYYY-MM-DD]`, `report switch off`, and `report switch status` on the test-design, typescript-design, and node-design bundled CLIs, with `NATHANVALE_SKILLS_RECORDING=on|off` overriding the file. When off, past its inclusive Australia/Melbourne until date, missing, or unreadable, `report add` returns skipped with cause `RECORDING_OFF` and exit code 0 without writing anything.
+The shared `switch.json` file directly in the use-records state root (`$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`), controlled through `report switch on [--until YYYY-MM-DD]`, `report switch off`, and `report switch status` on the test-design, typescript-design, node-design, and bun-design bundled CLIs, with `NATHANVALE_SKILLS_RECORDING=on|off` overriding the file. When off, past its inclusive Australia/Melbourne until date, missing, or unreadable, `report add` returns skipped with cause `RECORDING_OFF` and exit code 0 without writing anything.
 _Avoid_: trial toggle, recording flag
 
 **Record log**:
@@ -180,7 +180,7 @@ One gap kind on rules of one family (`decide`, `check` or `row`) seen with known
 _Avoid_: suite pattern, global pattern
 
 **Report step**:
-The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design and node-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It points to the skill's `report.md` (synced from `skills/marked-blocks/report.md`), which tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
+The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design, node-design and bun-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It points to the skill's `report.md` (synced from `skills/marked-blocks/report.md`), which tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
 _Avoid_: feedback step, self-report, closing survey
 
 **Eval case draft**:

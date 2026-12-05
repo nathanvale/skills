@@ -164,6 +164,7 @@ test("bundles check verifies every committed bundle: five skill CLIs report use 
     "skills/engineering/codebase-design/dist/cli.mjs",
     "skills/engineering/skills-retro/dist/cli.mjs",
     "skills/engineering/test-design/dist/cli.mjs",
+    "skills/experimental/bun-design/dist/cli.mjs",
     "skills/experimental/node-design/dist/cli.mjs",
     "skills/experimental/typescript-design/dist/cli.mjs",
   ];

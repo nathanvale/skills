@@ -28,6 +28,8 @@ const reportingSkillTasks: readonly string[] = [
   "@repo/typescript-design#test",
   "@repo/node-design#build",
   "@repo/node-design#test",
+  "@repo/bun-design#build",
+  "@repo/bun-design#test",
   "@repo/skills-retro#build",
   "@repo/skills-retro#test",
 ];
