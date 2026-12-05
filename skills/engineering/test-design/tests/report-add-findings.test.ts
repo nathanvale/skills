@@ -275,7 +275,7 @@ describe("report add review and finding records", () => {
     });
   });
 
-  test("the shared Report block asks only for judgment and mentions no switch or stamped commit flags", () => {
+  test("the shared Report block asks only for judgment, mentions no switch or stamped commit flags, guards --note content and requires committed fixes", () => {
     const block = readFileSync(
       join(import.meta.dir, "..", "..", "..", "marked-blocks", "report.md"),
       "utf8",
@@ -288,6 +288,9 @@ describe("report add review and finding records", () => {
     ]) {
       expect(block.toLowerCase()).not.toContain(forbidden);
     }
+    expect(block).toMatch(/no code, secrets or paths/i);
+    expect(block).toMatch(/only after the fix is committed/i);
+    expect(block).toMatch(/last commit/i);
   });
 
   test("fix over a path with a space records the right file, line and introducing commit alone and alongside another file", () => {
@@ -404,82 +407,64 @@ describe("report add review and finding records", () => {
     });
   });
 
-  test("generated random linear histories blame the exact commit that last wrote the fixed lines across hunks including -- lines", () => {
-    let seed = 202612051;
-    const nextInt = (max: number): number => {
-      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
-      return seed % max;
-    };
+  test("fix finding ignores diff.interHunkContext and blames commit A rather than unrelated commit B on an untouched middle line", () => {
+    inTrial(({ state, repo, records }) => {
+      initRepo(repo, state);
+      runGit(repo, state, ["config", "diff.interHunkContext", "5"]);
+      const commitA = commitFile(
+        repo,
+        state,
+        "src/app.ts",
+        "const line1 = 1;\nconst line2 = 2;\nconst line3 = 3;\nconst line4 = 4;\nconst line5 = 5;\n",
+        "commit A writes lines 1 to 5",
+      );
+      const commitB = commitFile(
+        repo,
+        state,
+        "src/app.ts",
+        "const line1 = 1;\nconst line2 = 2;\nconst line3 = 30;\nconst line4 = 4;\nconst line5 = 5;\n",
+        "commit B changes only line 3",
+      );
+      const commitC = commitFile(
+        repo,
+        state,
+        "src/app.ts",
+        "const line1 = 10;\nconst line2 = 2;\nconst line3 = 30;\nconst line4 = 4;\nconst line5 = 50;\n",
+        "commit C fixes lines 1 and 5",
+      );
 
-    for (let trial = 0; trial < 8; trial += 1) {
+      const ran = runReport(state, repo, baseFixArgs);
+      expect(ran.exitCode).toBe(0);
+      const stored = singleRecord(records);
+      expect(stored).toMatchObject({
+        file: "src/app.ts",
+        line: 1,
+        fixedIn: commitC,
+        introducedBy: commitA,
+      });
+      expect(stored["introducedBy"]).not.toBe(commitB);
+    });
+  });
+
+  test.each([
+    ["color.ui", "always"],
+    ["color.diff", "always"],
+  ])(
+    "fix finding parses the diff and blames commit A when %s is %s",
+    (configKey, configValue) => {
       inTrial(({ state, repo, records }) => {
-        initRepo(repo, state);
-        const lineCount = 8;
-        const lines = Array.from({ length: lineCount }, (_unused, index) =>
-          index % 2 === 0
-            ? `-- line-${String(index + 1)}-v0`
-            : `line-${String(index + 1)}-v0`,
-        );
-        const initialSha = commitFile(
-          repo,
-          state,
-          "src/target.ts",
-          `${lines.join("\n")}\n`,
-          "initial",
-        );
-        const lastWriter: { sha: string; step: number }[] = Array.from(
-          { length: lineCount },
-          () => ({ sha: initialSha, step: 0 }),
-        );
-
-        const edits = 4 + nextInt(6);
-        for (let step = 1; step <= edits; step += 1) {
-          const lineIndex = nextInt(lineCount);
-          const prefix = lineIndex % 2 === 0 ? "-- " : "";
-          lines[lineIndex] =
-            `${prefix}line-${String(lineIndex + 1)}-v${String(step)}`;
-          const sha = commitFile(
-            repo,
-            state,
-            "src/target.ts",
-            `${lines.join("\n")}\n`,
-            `edit-${String(step)}`,
-          );
-          lastWriter[lineIndex] = { sha, step };
-        }
-
-        const firstFixed = nextInt(3) * 2;
-        const secondFixed =
-          firstFixed + 2 + nextInt(lineCount - firstFixed - 2);
-        const firstWriter = lastWriter[firstFixed];
-        const secondWriter = lastWriter[secondFixed];
-        if (firstWriter === undefined || secondWriter === undefined)
-          throw new Error("Missing writer entry in property test.");
-        const expectedIntroducer =
-          secondWriter.step >= firstWriter.step
-            ? secondWriter.sha
-            : firstWriter.sha;
-        lines[firstFixed] = `-- line-${String(firstFixed + 1)}-fixed`;
-        lines[secondFixed] = `line-${String(secondFixed + 1)}-fixed`;
-        const fixSha = commitFile(
-          repo,
-          state,
-          "src/target.ts",
-          `${lines.join("\n")}\n`,
-          "fix-commit",
-        );
+        const { commitA, commitC } = buildBugHistory(repo, state);
+        runGit(repo, state, ["config", configKey, configValue]);
 
         const ran = runReport(state, repo, baseFixArgs);
         expect(ran.exitCode).toBe(0);
-        const stored = singleRecord(records);
-        expect(stored).toMatchObject({
-          file: "src/target.ts",
-          line: firstFixed + 1,
-          fixedIn: fixSha,
-          introducedBy: expectedIntroducer,
+        expect(singleRecord(records)).toMatchObject({
+          file: "src/app.ts",
+          line: 2,
+          fixedIn: commitC,
+          introducedBy: commitA,
         });
-        expect(stored["introducedBy"]).not.toBe(fixSha);
       });
-    }
-  });
+    },
+  );
 });

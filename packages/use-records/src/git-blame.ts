@@ -50,7 +50,12 @@ async function newestFirstParent(
       newest.value,
       candidate.value,
     ]);
-    if (older.ok) newest = candidate;
+    if (older.ok) {
+      newest = candidate;
+      continue;
+    }
+    if (older.kind === "exit" && older.exitCode === 1) continue;
+    return "unknown";
   }
   return newest;
 }
@@ -76,7 +81,7 @@ export async function blameLinesAt(
       "--",
       target.file,
     ]);
-    if (!blamed.ok) continue;
+    if (!blamed.ok) return "unknown";
     for (const item of parseBlamePorcelain(blamed.stdout)) {
       if (!found.has(item.value)) found.set(item.value, item);
     }
@@ -84,14 +89,23 @@ export async function blameLinesAt(
   return newestFirstParent([...found.values()], git);
 }
 
-function addTargetRange(
+function addRemovedLine(
   byFile: Map<string, BlameRange[]>,
   file: string,
-  range: BlameRange,
+  line: number,
 ): void {
+  if (line < 1) return;
   const existing = byFile.get(file);
-  if (existing === undefined) byFile.set(file, [range]);
-  else existing.push(range);
+  if (existing === undefined) {
+    byFile.set(file, [[line, line]]);
+    return;
+  }
+  const last = existing.at(-1);
+  if (last !== undefined && last[1] + 1 === line) {
+    existing[existing.length - 1] = [last[0], line];
+    return;
+  }
+  existing.push([line, line]);
 }
 
 type HunkHeader = {
@@ -192,6 +206,7 @@ function parseHunkHeader(line: string): HunkHeader | null {
 type DiffState = {
   oldFile: HeaderPath;
   newFile: HeaderPath;
+  currentOldLine: number;
   remainingOld: number;
   remainingNew: number;
   firstFile: SourceFile | "unknown";
@@ -225,7 +240,12 @@ function captureFirstLocation(state: DiffState, hunk: HunkHeader): void {
 
 function consumeHunkLine(state: DiffState, line: string): void {
   if (line.startsWith("-")) {
-    if (state.remainingOld > 0) state.remainingOld -= 1;
+    if (state.remainingOld > 0) {
+      if (state.oldFile.kind === "path")
+        addRemovedLine(state.byFile, state.oldFile.value, state.currentOldLine);
+      state.currentOldLine += 1;
+      state.remainingOld -= 1;
+    }
     return;
   }
   if (line.startsWith("+")) {
@@ -233,7 +253,10 @@ function consumeHunkLine(state: DiffState, line: string): void {
     return;
   }
   if (line.startsWith(" ")) {
-    if (state.remainingOld > 0) state.remainingOld -= 1;
+    if (state.remainingOld > 0) {
+      state.currentOldLine += 1;
+      state.remainingOld -= 1;
+    }
     if (state.remainingNew > 0) state.remainingNew -= 1;
   }
 }
@@ -259,25 +282,17 @@ function processDiffLine(state: DiffState, rawLine: string): void {
   }
   const hunk = parseHunkHeader(line);
   if (hunk === null) return;
+  state.currentOldLine = hunk.oldStart;
   state.remainingOld = hunk.oldCount;
   state.remainingNew = hunk.newCount;
   captureFirstLocation(state, hunk);
-  if (
-    state.oldFile.kind === "path" &&
-    hunk.oldCount > 0 &&
-    hunk.oldStart >= 1
-  ) {
-    addTargetRange(state.byFile, state.oldFile.value, [
-      hunk.oldStart,
-      hunk.oldStart + hunk.oldCount - 1,
-    ]);
-  }
 }
 
 export function parseFixDiff(stdout: string): ParsedFixDiff {
   const state: DiffState = {
     oldFile: { kind: "none" },
     newFile: { kind: "none" },
+    currentOldLine: 0,
     remainingOld: 0,
     remainingNew: 0,
     firstFile: "unknown",

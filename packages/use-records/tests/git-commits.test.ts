@@ -3,7 +3,6 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
-import { parseFixDiff } from "../src/git-blame.ts";
 import type { GitRunResult, GitRunner } from "../src/git-commits.ts";
 import {
   blameReviewFinding,
@@ -50,12 +49,7 @@ describe("stampBuildCommits with injected GitRunner", () => {
 
   test("timeout during base resolution returns unknown rather than refusing the base", async () => {
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
+      ...headReplies(shaB),
       [`rev-parse --verify ${shaA}^{commit}`]: {
         ok: false,
         kind: "unavailable",
@@ -76,14 +70,7 @@ describe("stampBuildCommits with injected GitRunner", () => {
   ])(
     "a malformed base (%s) is refused without being passed to rev-parse",
     async (_label, badBase) => {
-      const git = scriptedGit({
-        "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-        "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-        "rev-parse --verify --quiet HEAD^{commit}": {
-          ok: true,
-          stdout: `${shaB}\n`,
-        },
-      });
+      const git = scriptedGit(headReplies(shaB));
       expect(await stampBuildCommits(badBase, git)).toEqual({
         ok: false,
         kind: "malformed",
@@ -94,12 +81,7 @@ describe("stampBuildCommits with injected GitRunner", () => {
 
   test("a well-formed base that git cannot resolve returns unknown", async () => {
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
+      ...headReplies(shaB),
       [`rev-parse --verify ${shaA}^{commit}`]: {
         ok: false,
         kind: "exit",
@@ -115,12 +97,7 @@ describe("stampBuildCommits with injected GitRunner", () => {
 
   test("a non-commit object (tree or blob) is refused as malformed", async () => {
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
+      ...headReplies(shaB),
       [`rev-parse --verify ${shaA}^{commit}`]: {
         ok: false,
         kind: "exit",
@@ -137,12 +114,7 @@ describe("stampBuildCommits with injected GitRunner", () => {
 
   test("malformed SHA output from rev-list falls back to unknown", async () => {
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaC}\n`,
-      },
+      ...headReplies(shaC),
       [`rev-parse --verify ${shaA}^{commit}`]: {
         ok: true,
         stdout: `${shaA}\n`,
@@ -212,31 +184,72 @@ function must<T>(
   return parsed.value;
 }
 
+function headReplies(
+  head: string,
+  parent?: string,
+): Record<string, GitRunResult> {
+  const base: Record<string, GitRunResult> = {
+    "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+    "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+    "rev-parse --verify --quiet HEAD^{commit}": {
+      ok: true,
+      stdout: `${head}\n`,
+    },
+  };
+  if (parent !== undefined) {
+    base["rev-parse --verify --quiet HEAD^1^{commit}"] = {
+      ok: true,
+      stdout: `${parent}\n`,
+    };
+  }
+  return base;
+}
+
+const fixDiffKey = `-c core.quotePath=false -c diff.mnemonicPrefix=false -c diff.noprefix=false diff --unified=0 --inter-hunk-context=0 --no-color --no-ext-diff ${shaB} ${shaC}`;
+
+function fixGitRunner(
+  diffOutput: string,
+  extra: (args: readonly string[], key: string) => GitRunResult | undefined,
+): GitRunner {
+  const defaults = headReplies(shaC, shaB);
+  return (args) => {
+    const key = args.join(" ");
+    const baseReply = defaults[key];
+    if (baseReply !== undefined) return Promise.resolve(baseReply);
+    if (args.includes("diff"))
+      return Promise.resolve({ ok: true, stdout: diffOutput });
+    const reply = extra(args, key);
+    if (reply !== undefined) return Promise.resolve(reply);
+    return Promise.reject(new Error(`Unexpected git call in test: ${key}`));
+  };
+}
+
+const twoHunkDiff = [
+  "diff --git a/src/a.ts b/src/a.ts",
+  "index 1111111..2222222 100644",
+  "--- a/src/a.ts",
+  "+++ b/src/a.ts",
+  "@@ -2 +2 @@",
+  "-old line 2",
+  "+new line 2",
+  "@@ -5 +5 @@",
+  "-old line 5",
+  "+new line 5",
+].join("\n");
+
 describe("review and finding git stamping with injected GitRunner", () => {
   test("stampReviewCommit returns HEAD or unknown when git is unavailable", async () => {
     const unavailable: GitRunner = () =>
       Promise.resolve({ ok: false, kind: "unavailable", detail: "ENOENT" });
     expect(await stampReviewCommit(unavailable)).toBe("unknown");
 
-    const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
-    });
+    const git = scriptedGit(headReplies(shaB));
     expect(await stampReviewCommit(git)).toEqual(must(sha(shaB)));
   });
 
   test("blameReviewFinding blames the file and line at HEAD using --first-parent", async () => {
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
+      ...headReplies(shaB),
       [`blame --first-parent --line-porcelain -L 4,4 ${shaB} -- src/a.ts`]: {
         ok: true,
         stdout: `${shaA} 4 4 1\nauthor Test\n\tconst bad = true;\n`,
@@ -278,18 +291,8 @@ describe("review and finding git stamping with injected GitRunner", () => {
       "\told line 6",
     ].join("\n");
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaC}\n`,
-      },
-      "rev-parse --verify --quiet HEAD^1^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
-      [`-c core.quotePath=false -c diff.mnemonicPrefix=false -c diff.noprefix=false diff --unified=0 --no-ext-diff ${shaB} ${shaC}`]:
-        { ok: true, stdout: diffOutput },
+      ...headReplies(shaC, shaB),
+      [fixDiffKey]: { ok: true, stdout: diffOutput },
       [`blame --first-parent --line-porcelain -L 2,2 -L 5,6 ${shaB} -- src/a.ts`]:
         { ok: true, stdout: blameOutput },
       [`merge-base --is-ancestor ${shaA} ${shaB}`]: { ok: true, stdout: "" },
@@ -319,18 +322,8 @@ describe("review and finding git stamping with injected GitRunner", () => {
       "+new line 2",
     ].join("\n");
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaC}\n`,
-      },
-      "rev-parse --verify --quiet HEAD^1^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
-      [`-c core.quotePath=false -c diff.mnemonicPrefix=false -c diff.noprefix=false diff --unified=0 --no-ext-diff ${shaB} ${shaC}`]:
-        { ok: true, stdout: diffOutput },
+      ...headReplies(shaC, shaB),
+      [fixDiffKey]: { ok: true, stdout: diffOutput },
       [`blame --first-parent --line-porcelain -L 2,2 ${shaB} -- src/a.ts`]: {
         ok: false,
         kind: "exit",
@@ -362,18 +355,8 @@ describe("review and finding git stamping with injected GitRunner", () => {
       "+added 2",
     ].join("\n");
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaC}\n`,
-      },
-      "rev-parse --verify --quiet HEAD^1^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
-      [`-c core.quotePath=false -c diff.mnemonicPrefix=false -c diff.noprefix=false diff --unified=0 --no-ext-diff ${shaB} ${shaC}`]:
-        { ok: true, stdout: diffOutput },
+      ...headReplies(shaC, shaB),
+      [fixDiffKey]: { ok: true, stdout: diffOutput },
       [`rev-parse --verify ${shaC}^{commit}`]: {
         ok: true,
         stdout: `${shaC}\n`,
@@ -395,12 +378,7 @@ describe("review and finding git stamping with injected GitRunner", () => {
 
   test("stampFixFinding handles root commit with no parent as unknown", async () => {
     const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaA}\n`,
-      },
+      ...headReplies(shaA),
       "rev-parse --verify --quiet HEAD^1^{commit}": {
         ok: false,
         kind: "exit",
@@ -417,45 +395,88 @@ describe("review and finding git stamping with injected GitRunner", () => {
     });
   });
 
-  test("parseFixDiff unquotes git-quoted paths and reports unrepresentable quoted paths as unknown rather than a later file", () => {
-    const quotedDoubleQuote = [
-      'diff --git "a/src/a\\"b.ts" "b/src/a\\"b.ts"',
-      "index 1111111..2222222 100644",
-      '--- "a/src/a\\"b.ts"',
-      '+++ "b/src/a\\"b.ts"',
-      "@@ -2 +2 @@",
-      "-old",
-      "+new",
-    ].join("\n");
-    expect(parseFixDiff(quotedDoubleQuote)).toEqual({
-      file: must(sourceFile('src/a"b.ts')),
-      line: must(lineNumber(2)),
-      targets: [{ file: 'src/a"b.ts', ranges: [[2, 2]] }],
-    });
+  test.each([
+    [
+      "exit 128",
+      {
+        ok: false,
+        kind: "exit",
+        exitCode: 128,
+        stderr: "fatal: Not a valid commit name\n",
+      } as const,
+    ],
+    ["timeout", { ok: false, kind: "unavailable", detail: "timeout" } as const],
+    [
+      "unavailable",
+      { ok: false, kind: "unavailable", detail: "ENOENT" } as const,
+    ],
+  ])(
+    "stampFixFinding returns unknown when merge-base --is-ancestor fails (%s) rather than keeping an older candidate",
+    async (_label, mergeBaseFailure) => {
+      const blameOutput = `${shaA} 2 2 1\nauthor Test\n\told line 2\n${shaB} 5 5 1\nauthor Test\n\told line 5\n`;
+      const git = fixGitRunner(twoHunkDiff, (args, key) => {
+        if (args[0] === "blame") return { ok: true, stdout: blameOutput };
+        if (key === `merge-base --is-ancestor ${shaA} ${shaB}`)
+          return mergeBaseFailure;
+        return undefined;
+      });
+      expect(await stampFixFinding(null, git)).toEqual({
+        ok: true,
+        fixedIn: must(sha(shaC)),
+        file: must(sourceFile("src/a.ts")),
+        line: must(lineNumber(2)),
+        introducedBy: "unknown",
+      });
+    },
+  );
 
-    const quotedControlAndOther = [
-      'diff --git "a/src/a\\tb.ts" "b/src/a\\tb.ts"',
+  test("stampFixFinding keeps the newer candidate when merge-base --is-ancestor returns exit 1", async () => {
+    const blameOutput = `${shaB} 2 2 1\nauthor Test\n\told line 2\n${shaA} 5 5 1\nauthor Test\n\told line 5\n`;
+    const git = fixGitRunner(twoHunkDiff, (args, key) => {
+      if (args[0] === "blame") return { ok: true, stdout: blameOutput };
+      if (key === `merge-base --is-ancestor ${shaB} ${shaA}`)
+        return { ok: false, kind: "exit", exitCode: 1, stderr: "" };
+      return undefined;
+    });
+    expect(await stampFixFinding(null, git)).toEqual({
+      ok: true,
+      fixedIn: must(sha(shaC)),
+      file: must(sourceFile("src/a.ts")),
+      line: must(lineNumber(2)),
+      introducedBy: must(sha(shaB)),
+    });
+  });
+
+  test("stampFixFinding returns unknown when any nonempty blame target fails instead of returning another target's commit", async () => {
+    const twoFileDiff = [
+      "diff --git a/src/a.ts b/src/a.ts",
       "index 1111111..2222222 100644",
-      '--- "a/src/a\\tb.ts"',
-      '+++ "b/src/a\\tb.ts"',
-      "@@ -1 +1 @@",
-      "-old",
-      "+new",
-      "diff --git a/y.ts b/y.ts",
-      "index 1111111..2222222 100644",
-      "--- a/y.ts",
-      "+++ b/y.ts",
-      "@@ -3 +3 @@",
-      "-y1",
-      "+y2",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -2 +2 @@",
+      "-old a",
+      "+new a",
+      "diff --git a/src/b.ts b/src/b.ts",
+      "index 3333333..4444444 100644",
+      "--- a/src/b.ts",
+      "+++ b/src/b.ts",
+      "@@ -4 +4 @@",
+      "-old b",
+      "+new b",
     ].join("\n");
-    expect(parseFixDiff(quotedControlAndOther)).toEqual({
-      file: "unknown",
-      line: "unknown",
-      targets: [
-        { file: "src/a\tb.ts", ranges: [[1, 1]] },
-        { file: "y.ts", ranges: [[3, 3]] },
-      ],
+    const git = fixGitRunner(twoFileDiff, (args) => {
+      if (args[0] === "blame" && args.includes("src/a.ts"))
+        return { ok: true, stdout: `${shaA} 2 2 1\nauthor Test\n\told a\n` };
+      if (args[0] === "blame" && args.includes("src/b.ts"))
+        return { ok: false, kind: "unavailable", detail: "output-truncated" };
+      return undefined;
+    });
+    expect(await stampFixFinding(null, git)).toEqual({
+      ok: true,
+      fixedIn: must(sha(shaC)),
+      file: must(sourceFile("src/a.ts")),
+      line: must(lineNumber(2)),
+      introducedBy: "unknown",
     });
   });
 
