@@ -8,7 +8,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { repositoryRoot, testFolder, toolEnv } from "@repo/test-support";
+import {
+  recordingSkillFolders,
+  repositoryRoot,
+  testFolder,
+  toolEnv,
+} from "@repo/test-support";
 import {
   blocksWorkspace,
   oneSkillPath,
@@ -210,11 +215,20 @@ test("each skill that carries shared text, copied alone out of the repository, h
       "review-mode",
       "steer-mode-done",
     ]);
+    const reportStepModes = ["review", "steer", "teach"] as const;
+    for (const mode of reportStepModes) {
+      expect(copies[`report-step@${mode}`]).toEqual(
+        recordingSkillFolders.map((folder) => `${folder}/SKILL.md`),
+      );
+    }
+    expect(copies.report).toEqual(
+      recordingSkillFolders.map((folder) => `${folder}/report.md`),
+    );
     expect(
       Object.entries(copies)
         .filter(([block]) => block.startsWith("report-step@"))
         .flatMap(([, paths]) => paths),
-    ).toHaveLength(9);
+    ).toHaveLength(recordingSkillFolders.length * reportStepModes.length);
     expect(
       [...new Set(Object.values(copies).flat().map(skillFolderOf))].toSorted(),
     ).toEqual([...sharedBlockSkillFolders]);

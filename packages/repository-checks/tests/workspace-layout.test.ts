@@ -317,9 +317,10 @@ function extraReportPackageEntries(folderPath: string): string[] {
   );
 }
 
-test("test-design, typescript-design and node-design hold prose, lessons and their report CLI package only: no evals", () => {
+test("test-design, typescript-design, node-design and bun-design hold prose, lessons and their report CLI package only: no evals", () => {
   for (const folder of [
     "skills/engineering/test-design",
+    "skills/experimental/bun-design",
     "skills/experimental/node-design",
     "skills/experimental/typescript-design",
   ])
