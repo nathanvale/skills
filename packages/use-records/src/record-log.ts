@@ -40,6 +40,7 @@ type ListedRecord<T> = { readonly name: string; readonly record: T };
 type RefusedRecord = {
   readonly name: string;
   readonly problem: RecordProblem | "oversized";
+  readonly field?: string;
 };
 
 type RecordListing<T> =
@@ -209,9 +210,14 @@ function readOne<T>(options: RecordLogOptions<T>, name: string): Reading<T> {
   if (read.kind === "oversized")
     return { kind: "refused", item: { name, problem: "oversized" } };
   const parsed = options.parse(read.text);
-  return parsed.ok
-    ? { kind: "read", item: { name, record: parsed.value } }
-    : { kind: "refused", item: { name, problem: parsed.problem } };
+  if (parsed.ok) return { kind: "read", item: { name, record: parsed.value } };
+  return {
+    kind: "refused",
+    item:
+      parsed.field === undefined
+        ? { name, problem: parsed.problem }
+        : { name, problem: parsed.problem, field: parsed.field },
+  };
 }
 
 export function recordLog<T>(options: RecordLogOptions<T>): RecordLog<T> {

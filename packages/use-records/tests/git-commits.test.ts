@@ -46,7 +46,7 @@ describe("stampBuildCommits with injected GitRunner", () => {
         ok: true,
         stdout: `${shaB}\n`,
       },
-      [`rev-parse --verify --quiet ${shaA}^{commit}`]: {
+      [`rev-parse --verify ${shaA}^{commit}`]: {
         ok: false,
         kind: "unavailable",
         detail: "timeout",
@@ -55,28 +55,6 @@ describe("stampBuildCommits with injected GitRunner", () => {
     expect(await stampBuildCommits(shaA, git)).toEqual({
       ok: true,
       commits: "unknown",
-    });
-  });
-
-  test("ambiguous short SHA stderr is classified as ambiguous", async () => {
-    const git = scriptedGit({
-      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
-      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
-      "rev-parse --verify --quiet HEAD^{commit}": {
-        ok: true,
-        stdout: `${shaB}\n`,
-      },
-      "rev-parse --verify --quiet abcd^{commit}": {
-        ok: false,
-        kind: "exit",
-        exitCode: 128,
-        stderr: "error: short object ID abcd is ambiguous\n",
-      },
-    });
-    expect(await stampBuildCommits("abcd", git)).toEqual({
-      ok: false,
-      kind: "ambiguous",
-      raw: "abcd",
     });
   });
 
@@ -104,7 +82,7 @@ describe("stampBuildCommits with injected GitRunner", () => {
         ok: true,
         stdout: `${shaC}\n`,
       },
-      [`rev-parse --verify --quiet ${shaA}^{commit}`]: {
+      [`rev-parse --verify ${shaA}^{commit}`]: {
         ok: true,
         stdout: `${shaA}\n`,
       },

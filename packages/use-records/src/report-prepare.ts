@@ -220,7 +220,8 @@ export async function prepareRecord(
   const checked = checkedUse(input, host);
   if (!checked.ok) return checked;
   const git =
-    host.git ?? gitRunnerFor(programs, parsePath, host.cwd, host.gitPath);
+    host.git ??
+    gitRunnerFor(programs, parsePath, host.cwd, host.gitPath, host.envPath);
   const stamped = await stampBuildCommits(input["--base"] ?? host.base, git);
   if (!stamped.ok)
     return refusal(

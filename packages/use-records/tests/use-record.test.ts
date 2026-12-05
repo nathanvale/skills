@@ -97,11 +97,21 @@ test("a format 1 record fed to the strict format 2 parser fails as unknown-forma
 });
 
 test.each([
-  ["format 3", '{"format":3}', "unknown-format"],
+  ["format 3", '{"format":3}', { problem: "unknown-format" }],
   [
     "format 2 with unknown kind",
     formatUseRecord(written).replace('"kind": "build"', '"kind": "future"'),
-    "unknown-format",
+    { problem: "unknown-format", field: "kind" },
+  ],
+  [
+    "format 2 with review kind",
+    formatUseRecord(written).replace('"kind": "build"', '"kind": "review"'),
+    { problem: "unknown-format", field: "kind" },
+  ],
+  [
+    "format 2 with finding kind",
+    formatUseRecord(written).replace('"kind": "build"', '"kind": "finding"'),
+    { problem: "unknown-format", field: "kind" },
   ],
   [
     "format 2 missing kind",
@@ -109,7 +119,7 @@ test.each([
       ...JSON.parse(formatUseRecord(written)),
       kind: undefined,
     }),
-    "unparseable",
+    { problem: "unparseable", field: "kind" },
   ],
   [
     "format 2 with null commits",
@@ -117,26 +127,72 @@ test.each([
       `"commits": [\n    "${sampleSha}",\n    "${secondSha}"\n  ]`,
       '"commits": null',
     ),
-    "unparseable",
+    { problem: "unparseable", field: "commits" },
   ],
   [
     "format 2 with short SHA commit",
     formatUseRecord(written).replace(sampleSha, "abc1234"),
-    "unparseable",
+    { problem: "unparseable", field: "commits" },
   ],
-  ["no format", '{"time":"x"}', "unparseable"],
-  ["format as text", '{"format":"2"}', "unparseable"],
-  ["not JSON", "{", "unparseable"],
-  ["a JSON list", "[1]", "unparseable"],
+  ["no format", '{"time":"x"}', { problem: "unparseable", field: "format" }],
+  [
+    "format as text",
+    '{"format":"2"}',
+    { problem: "unparseable", field: "format" },
+  ],
+  ["not JSON", "{", { problem: "unparseable" }],
+  ["a JSON list", "[1]", { problem: "unparseable" }],
   [
     "a file path that climbs out of the skill",
     formatUseRecord(written).replace('"SKILL.md"', '"../SKILL.md"'),
-    "unparseable",
+    { problem: "unparseable", field: "filesOpened" },
   ],
-])("%s is refused as %s", (_name, text, problem) => {
+])("%s is refused with its problem and field", (_name, text, expected) => {
   const parsed: unknown = parseUseRecord(text);
-  expect(parsed).toEqual({ ok: false, problem });
+  expect(parsed).toEqual({ ok: false, ...expected });
 });
+
+const formatTwoFieldCorruptions: readonly (readonly [string, unknown])[] = [
+  ["kind", 42],
+  ["time", "not-a-timestamp"],
+  ["session", { kind: "known", id: "" }],
+  ["skill", "NOT_A_SKILL"],
+  ["mode", "unknown-mode"],
+  ["taskKind", "NOT_A_WORD"],
+  ["rulesUsed", ["not-a-rule"]],
+  ["filesOpened", ["../escape.md"]],
+  ["outcome", { kind: "mystery" }],
+  ["pushback", "maybe"],
+  ["repository", { kind: "known", id: "bad repo" }],
+  ["commits", ["ABC"]],
+  ["note", "x".repeat(501)],
+];
+
+test.each(formatTwoFieldCorruptions)(
+  "format 2 build record with corrupt or missing %s is refused naming %s",
+  (fieldName, corruptValue) => {
+    const parsed: unknown = JSON.parse(formatUseRecord(written));
+    if (typeof parsed !== "object" || parsed === null)
+      throw new Error("Expected JSON object.");
+    const entries = Object.entries(parsed);
+    const base = Object.fromEntries(entries);
+    const corrupted = { ...base, [fieldName]: corruptValue };
+    expect(parseUseRecord(JSON.stringify(corrupted))).toEqual({
+      ok: false,
+      problem: "unparseable",
+      field: fieldName,
+    });
+
+    const withoutField = Object.fromEntries(
+      entries.filter(([key]) => key !== fieldName),
+    );
+    expect(parseUseRecord(JSON.stringify(withoutField))).toEqual({
+      ok: false,
+      problem: "unparseable",
+      field: fieldName,
+    });
+  },
+);
 
 const twoDigits = (value: number): string => String(value).padStart(2, "0");
 
@@ -195,7 +251,11 @@ test.each(impossibleTimes)(
     );
     expect(text).toContain(`"time": "${time}"`);
     const parsed: unknown = parseUseRecord(text);
-    expect(parsed).toEqual({ ok: false, problem: "unparseable" });
+    expect(parsed).toEqual({
+      ok: false,
+      problem: "unparseable",
+      field: "time",
+    });
     expect(instant(time)).toEqual({
       ok: false,
       reason: `${time} is not a UTC instant such as 2026-12-03T09:33:00.000Z.`,

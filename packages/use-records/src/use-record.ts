@@ -227,9 +227,17 @@ export type RecordProblem = "unparseable" | "unknown-format";
 
 export type ParsedRecord<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly problem: RecordProblem };
+  | {
+      readonly ok: false;
+      readonly problem: RecordProblem;
+      readonly field?: string;
+    };
 
-const unparseable = { ok: false, problem: "unparseable" } as const;
+const unparseable: ParsedRecord<never> = { ok: false, problem: "unparseable" };
+
+function unparseableField(fieldName: string): ParsedRecord<never> {
+  return { ok: false, problem: "unparseable", field: fieldName };
+}
 
 function field(source: object, key: string): unknown {
   return Object.hasOwn(source, key) ? Reflect.get(source, key) : undefined;
@@ -340,63 +348,84 @@ function parseCommits(value: unknown): Commits | null {
 
 type BuildFields = Omit<UseRecord, "format" | "kind" | "commits">;
 
-function parseBuildFields(source: object): BuildFields | null {
+type ParsedBuildFields =
+  | { readonly ok: true; readonly value: BuildFields }
+  | { readonly ok: false; readonly field: string };
+
+function parseTaskKind(source: object): string | null {
+  const value = text(source, "taskKind");
+  return value !== null && wordPattern.test(value) ? value : null;
+}
+
+function parseBuildFields(source: object): ParsedBuildFields {
   const time = brandedOrNull(source, "time", instant);
+  if (time === null) return { ok: false, field: "time" };
   const session = knownOrUnknown(field(source, "session"), sessionId);
+  if (session === null) return { ok: false, field: "session" };
   const skill = brandedOrNull(source, "skill", skillName);
+  if (skill === null) return { ok: false, field: "skill" };
   const mode = oneOf(text(source, "mode"), modes);
-  const taskKind = text(source, "taskKind");
+  if (mode === null) return { ok: false, field: "mode" };
+  const taskKind = parseTaskKind(source);
+  if (taskKind === null) return { ok: false, field: "taskKind" };
   const rulesUsed = ruleList(field(source, "rulesUsed"));
+  if (rulesUsed === null) return { ok: false, field: "rulesUsed" };
   const filesOpened = pathList(field(source, "filesOpened"));
+  if (filesOpened === null) return { ok: false, field: "filesOpened" };
   const outcome = parseOutcome(field(source, "outcome"));
+  if (outcome === null) return { ok: false, field: "outcome" };
   const pushback = oneOf(text(source, "pushback"), pushbacks);
+  if (pushback === null) return { ok: false, field: "pushback" };
   const repository = knownOrUnknown(field(source, "repository"), repositoryId);
+  if (repository === null) return { ok: false, field: "repository" };
   const noteText = brandedOrNull(source, "note", note);
-  if (
-    time === null ||
-    session === null ||
-    skill === null ||
-    mode === null ||
-    taskKind === null ||
-    !wordPattern.test(taskKind) ||
-    rulesUsed === null ||
-    filesOpened === null ||
-    outcome === null ||
-    pushback === null ||
-    repository === null ||
-    noteText === null
-  )
-    return null;
+  if (noteText === null) return { ok: false, field: "note" };
   return {
-    time,
-    session,
-    skill,
-    mode,
-    taskKind,
-    rulesUsed,
-    filesOpened,
-    outcome,
-    pushback,
-    repository,
-    note: noteText,
+    ok: true,
+    value: {
+      time,
+      session,
+      skill,
+      mode,
+      taskKind,
+      rulesUsed,
+      filesOpened,
+      outcome,
+      pushback,
+      repository,
+      note: noteText,
+    },
   };
 }
 
-function parseFormatOne(source: object): UseRecord | null {
+function parseFormatOne(source: object): ParsedRecord<UseRecord> {
   const fields = parseBuildFields(source);
-  return fields === null
-    ? null
-    : { format: 2, kind: "build", ...fields, commits: "unknown" };
+  return fields.ok
+    ? {
+        ok: true,
+        value: {
+          format: 2,
+          kind: "build",
+          ...fields.value,
+          commits: "unknown",
+        },
+      }
+    : unparseableField(fields.field);
 }
 
 function parseFormatTwo(source: object): ParsedRecord<UseRecord> {
   const kind = field(source, "kind");
-  if (typeof kind !== "string") return unparseable;
-  if (kind !== "build") return { ok: false, problem: "unknown-format" };
+  if (typeof kind !== "string") return unparseableField("kind");
+  if (kind !== "build")
+    return { ok: false, problem: "unknown-format", field: "kind" };
   const fields = parseBuildFields(source);
+  if (!fields.ok) return unparseableField(fields.field);
   const commits = parseCommits(field(source, "commits"));
-  if (fields === null || commits === null) return unparseable;
-  return { ok: true, value: { format: 2, kind: "build", ...fields, commits } };
+  if (commits === null) return unparseableField("commits");
+  return {
+    ok: true,
+    value: { format: 2, kind: "build", ...fields.value, commits },
+  };
 }
 
 function parseJsonObject(raw: string): object | null {
@@ -416,7 +445,7 @@ export function parseFormatTwoUseRecord(raw: string): ParsedRecord<UseRecord> {
   if (format !== 2)
     return typeof format === "number"
       ? { ok: false, problem: "unknown-format" }
-      : unparseable;
+      : unparseableField("format");
   return parseFormatTwo(source);
 }
 
@@ -424,12 +453,9 @@ export function parseUseRecord(raw: string): ParsedRecord<UseRecord> {
   const source = parseJsonObject(raw);
   if (source === null) return unparseable;
   const format = field(source, "format");
-  if (format === 1) {
-    const record = parseFormatOne(source);
-    return record === null ? unparseable : { ok: true, value: record };
-  }
+  if (format === 1) return parseFormatOne(source);
   if (format === 2) return parseFormatTwo(source);
   return typeof format === "number"
     ? { ok: false, problem: "unknown-format" }
-    : unparseable;
+    : unparseableField("format");
 }

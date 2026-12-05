@@ -150,10 +150,10 @@ export function repositoryAt(cwd: string): RepositoryRef {
   }
 }
 
-function gitBinaryFrom(env: Environment): string | null {
+function binaryFrom(env: Environment, name: string): string | null {
   return env.PATH === undefined
-    ? Bun.which("git")
-    : Bun.which("git", { PATH: env.PATH });
+    ? Bun.which(name)
+    : Bun.which(name, { PATH: env.PATH });
 }
 
 export type Host = {
@@ -164,6 +164,7 @@ export type Host = {
   readonly cwd: string;
   readonly base: string | null;
   readonly gitPath: string | null;
+  readonly envPath: string | null;
   readonly git?: GitRunner;
   readonly now: () => Date;
   readonly newId: () => string;
@@ -183,7 +184,8 @@ export function hostFrom(
     repository: repositoryAt(cwd),
     cwd,
     base: baseFrom(env),
-    gitPath: gitBinaryFrom(env),
+    gitPath: binaryFrom(env, "git"),
+    envPath: binaryFrom(env, "env"),
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
     runtimeVersion,

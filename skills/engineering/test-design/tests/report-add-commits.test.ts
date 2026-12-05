@@ -256,13 +256,18 @@ describe("report add stamps format 2 build commits from git", () => {
       expect(unknownBase).toMatchObject({
         exitCode: 3,
         envelope: {
-          message: matching(/Repair: /),
+          message: matching(
+            /deadbeefdead could not be resolved to a commit.*Repair: /,
+          ),
           result: {
             causeCode: "DOMAIN_REPORT_BASE_INVALID",
             repairAction: matching(/^Repair: /),
           },
         },
       });
+      expect(
+        String(Reflect.get(Object(unknownBase.envelope), "message")),
+      ).not.toMatch(/ambiguous/i);
       expect(entriesIn(records)).toEqual([]);
 
       let pool = shas;
@@ -278,13 +283,16 @@ describe("report add stamps format 2 build commits from git", () => {
       expect(ambiguousResult).toMatchObject({
         exitCode: 3,
         envelope: {
-          message: matching(/Repair: /),
+          message: matching(new RegExp(`${ambiguous} is ambiguous.*Repair: `)),
           result: {
             causeCode: "DOMAIN_REPORT_BASE_INVALID",
             repairAction: matching(/^Repair: /),
           },
         },
       });
+      expect(
+        String(Reflect.get(Object(ambiguousResult.envelope), "message")),
+      ).not.toContain("could not be resolved");
       expect(entriesIn(records)).toEqual([]);
     });
   });
@@ -346,6 +354,30 @@ describe("report add stamps format 2 build commits from git", () => {
         },
       });
       expect(entriesIn(records)).toEqual([]);
+    });
+  });
+
+  test("inherited GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and GIT_COMMON_DIR do not redirect commit stamping", () => {
+    inHarness(({ state, repo, records }) => {
+      initRepo(repo, state);
+      const a1 = commitFile(repo, state, "a.txt", "a1\n", "a first");
+      const a2 = commitFile(repo, state, "a.txt", "a2\n", "a second");
+
+      const otherRepo = join(state, "other-repo");
+      initRepo(otherRepo, state);
+      const b1 = commitFile(otherRepo, state, "b.txt", "b1\n", "b first");
+      const b2 = commitFile(otherRepo, state, "b.txt", "b2\n", "b second");
+      expect(b1).not.toBe(a1);
+      expect(b2).not.toBe(a2);
+
+      const ran = addRecord(state, repo, ["--base", a1], {
+        GIT_DIR: join(otherRepo, ".git"),
+        GIT_WORK_TREE: otherRepo,
+        GIT_INDEX_FILE: join(otherRepo, ".git", "index"),
+        GIT_COMMON_DIR: join(otherRepo, ".git"),
+      });
+      expect(ran.exitCode).toBe(0);
+      expect(storedCommits(records)).toEqual([a2]);
     });
   });
 

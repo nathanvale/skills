@@ -150,6 +150,29 @@ describe("skills-retro draft-eval writes a draft eval case into a pack", () => {
     });
   });
 
+  test("draft-eval names the offending field when only a malformed format 2 record carries the signature", () => {
+    inState((state) => {
+      const badCommits = JSON.stringify({
+        ...JSON.parse(recordV2({ session: "s1" })),
+        commits: ["ABC"],
+      });
+      plant(state, "test-design", { "bad-commits.json": badCommits });
+      const pack = join(state, "pack");
+      mkdirSync(pack);
+      const ran = draft(state, signature, "--pack", pack);
+      expect(ran).toMatchObject({
+        exitCode: 3,
+        envelope: {
+          result: { causeCode: "DOMAIN_RETRO_SIGNATURE_UNKNOWN" },
+        },
+      });
+      const message = String(Reflect.get(Object(ran.envelope), "message"));
+      expect(message).toContain("bad-commits.json");
+      expect(message).toContain("commits");
+      expect(readdirSync(pack)).toEqual([]);
+    });
+  });
+
   test("a second draft of the same case is refused and leaves the first byte for byte", () => {
     inState((state) => {
       const pack = withPattern(state);

@@ -38,6 +38,12 @@ type ResolvedBase =
 const gitTimeoutMilliseconds = 5_000;
 const gitOutputLimitBytes = 1_048_576;
 const gitShutdownMilliseconds = 2_000;
+const scrubbedGitVariables = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_COMMON_DIR",
+] as const;
 
 function errorDetail(error: unknown): string {
   const code: unknown =
@@ -52,16 +58,26 @@ export function gitRunnerFor(
   parsePath: (value: string) => ParsedPath,
   cwd: string,
   gitPath: string | null,
+  envPath: string | null,
 ): GitRunner {
   if (gitPath === null)
     return () =>
       Promise.resolve({ ok: false, kind: "unavailable", detail: "ENOENT" });
-  const executable = parsePath(gitPath);
+  const executable = parsePath(envPath ?? gitPath);
+  const envPrefix =
+    envPath === null
+      ? []
+      : [
+          ...scrubbedGitVariables.flatMap((name) => ["-u", name]),
+          "LC_ALL=C",
+          gitPath,
+        ];
   return async (args) => {
     try {
       const result = await programs.inspect({
         executable,
         args: [
+          ...envPrefix,
           "--no-pager",
           "-c",
           "core.pager=cat",
@@ -133,12 +149,7 @@ async function resolveBaseCommit(
 ): Promise<ResolvedBase> {
   if (isInvalidBaseSyntax(base))
     return { kind: "invalid", reason: "unresolved" };
-  const resolved = await git([
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `${base}^{commit}`,
-  ]);
+  const resolved = await git(["rev-parse", "--verify", `${base}^{commit}`]);
   if (!resolved.ok) {
     if (resolved.kind === "unavailable") return { kind: "unavailable" };
     return {

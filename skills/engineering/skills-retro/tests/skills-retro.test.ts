@@ -234,6 +234,77 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
     });
   });
 
+  test("malformed format 2 records report the offending field in pattern list --json", () => {
+    inState((state) => {
+      const parsed: unknown = JSON.parse(recordV2({}));
+      if (typeof parsed !== "object" || parsed === null)
+        throw new Error("Expected JSON object.");
+      const entries = Object.entries(parsed);
+      const base = Object.fromEntries(entries);
+      const withoutKind = Object.fromEntries(
+        entries.filter(([key]) => key !== "kind"),
+      );
+      const withoutCommits = Object.fromEntries(
+        entries.filter(([key]) => key !== "commits"),
+      );
+      plant(state, "test-design", {
+        "a-review-kind.json": JSON.stringify({ ...base, kind: "review" }),
+        "b-missing-kind.json": JSON.stringify(withoutKind),
+        "c-bad-commits.json": JSON.stringify({ ...base, commits: ["ABC"] }),
+        "d-missing-commits.json": JSON.stringify(withoutCommits),
+        "e-bad-mode.json": JSON.stringify({ ...base, mode: "invalid" }),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message:
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 5 records refused (4 unparseable, 1 unknown-format); 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+          result: {
+            data: {
+              folders: [
+                { skill: "node-design", status: "missing" },
+                {
+                  skill: "test-design",
+                  status: "read",
+                  records: 0,
+                  temps: 0,
+                  refused: [
+                    {
+                      name: "a-review-kind.json",
+                      problem: "unknown-format",
+                      field: "kind",
+                    },
+                    {
+                      name: "b-missing-kind.json",
+                      problem: "unparseable",
+                      field: "kind",
+                    },
+                    {
+                      name: "c-bad-commits.json",
+                      problem: "unparseable",
+                      field: "commits",
+                    },
+                    {
+                      name: "d-missing-commits.json",
+                      problem: "unparseable",
+                      field: "commits",
+                    },
+                    {
+                      name: "e-bad-mode.json",
+                      problem: "unparseable",
+                      field: "mode",
+                    },
+                  ],
+                },
+                { skill: "typescript-design", status: "missing" },
+              ],
+            },
+          },
+        },
+      });
+    });
+  });
+
   test("a gap kind on one rule family in two skills is a cross-skill pattern", () => {
     inState((state) => {
       plant(state, "test-design", { "a.json": record({}) });
