@@ -98,9 +98,11 @@ function formatSwitchFile(file: SwitchFile): string {
 }
 
 function parseOnUntil(raw: object): Parsed<CalendarDate | null> {
-  if (!Object.hasOwn(raw, "until")) return { ok: true, value: null };
+  if (!Object.hasOwn(raw, "until")) {
+    return { ok: false, reason: "on switch file must include until." };
+  }
   const until: unknown = Reflect.get(raw, "until");
-  if (until === null || until === undefined) return { ok: true, value: null };
+  if (until === null) return { ok: true, value: null };
   if (typeof until !== "string") {
     return { ok: false, reason: "until must be a YYYY-MM-DD string or null." };
   }
@@ -179,7 +181,9 @@ export function writeSwitchFile(
   const temp = join(stateRoot, `.switch.${host.newId()}.json.tmp`);
   let ancestors: readonly string[];
   try {
-    ancestors = host.files.makeFolder(stateRoot);
+    ancestors = host.files.makeFolder(stateRoot, {
+      existingMode: "preserve-existing",
+    });
     host.files.writeNew(temp, formatSwitchFile(file));
     host.files.rename(temp, final);
   } catch (error) {

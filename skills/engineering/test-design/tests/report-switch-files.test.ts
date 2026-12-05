@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
@@ -145,6 +145,111 @@ describe("recording switch file safety and override messages", () => {
       expect(onFresh.exitCode).toBe(0);
       expect(folderMode(freshRoot)).toBe(0o700);
       expect(statSync(join(freshRoot, "switch.json")).mode & 0o777).toBe(0o600);
+    });
+  });
+
+  test("pre-existing records folder at 0755 is tightened to 0700 by report add", () => {
+    inState((state, records) => {
+      mkdirSync(records, { recursive: true, mode: 0o755 });
+      chmodSync(records, 0o755);
+      expect(folderMode(records)).toBe(0o755);
+
+      const turnedOn = runCli(
+        testDesignCli,
+        ["report", "switch", "on", "--json"],
+        { cwd: state, env: switchEnv(state) },
+      );
+      expect(turnedOn.exitCode).toBe(0);
+
+      const added = runCli(testDesignCli, cleanAddArgs, {
+        cwd: state,
+        env: switchEnv(state),
+      });
+      expect({
+        exitCode: added.exitCode,
+        envelope: envelopeOf(added),
+      }).toMatchObject({
+        exitCode: 0,
+        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+      });
+      expect(folderMode(records)).toBe(0o700);
+      expect(recordsIn(records)).toHaveLength(1);
+    });
+  });
+
+  test("on switch file missing until is unreadable and skips report add, while until null stays on", () => {
+    inState((state, records) => {
+      writeFileSync(join(state, "switch.json"), '{"format":1,"state":"on"}\n');
+      const statusMissing = runCli(
+        testDesignCli,
+        ["report", "switch", "status", "--json"],
+        { cwd: state, env: switchEnv(state) },
+      );
+      expect({
+        exitCode: statusMissing.exitCode,
+        envelope: envelopeOf(statusMissing),
+      }).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          result: {
+            causeCode: "SUCCESS_UNCHANGED",
+            data: { state: "off", until: null, reason: "unreadable" },
+          },
+        },
+      });
+
+      const skipped = runCli(testDesignCli, cleanAddArgs, {
+        cwd: state,
+        env: switchEnv(state),
+      });
+      expect({
+        exitCode: skipped.exitCode,
+        envelope: envelopeOf(skipped),
+      }).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          result: {
+            causeCode: "RECORDING_OFF",
+            data: { outcome: "skipped", cause: "RECORDING_OFF" },
+          },
+        },
+      });
+      expect(recordsIn(records)).toEqual([]);
+
+      writeFileSync(
+        join(state, "switch.json"),
+        '{"format":1,"state":"on","until":null}\n',
+      );
+      const statusNull = runCli(
+        testDesignCli,
+        ["report", "switch", "status", "--json"],
+        { cwd: state, env: switchEnv(state) },
+      );
+      expect({
+        exitCode: statusNull.exitCode,
+        envelope: envelopeOf(statusNull),
+      }).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          result: {
+            causeCode: "SUCCESS_UNCHANGED",
+            data: { state: "on", until: null, reason: "file" },
+          },
+        },
+      });
+
+      const recorded = runCli(testDesignCli, cleanAddArgs, {
+        cwd: state,
+        env: switchEnv(state),
+      });
+      expect({
+        exitCode: recorded.exitCode,
+        envelope: envelopeOf(recorded),
+      }).toMatchObject({
+        exitCode: 0,
+        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+      });
+      expect(recordsIn(records)).toHaveLength(1);
     });
   });
 

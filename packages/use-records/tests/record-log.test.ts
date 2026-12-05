@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync, writeSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import { runInProcess } from "agent-cli-kernel";
@@ -260,6 +260,26 @@ describe("recordLog fsyncs the records directory and created ancestors after ren
         refused: [],
         temps: 0,
       });
+    });
+  });
+
+  test("recordLog append tightens a pre-existing 0755 records folder to 0700", () => {
+    inFolder((folder) => {
+      const root = join(folder, "nested", "records");
+      mkdirSync(root, { recursive: true, mode: 0o755 });
+      chmodSync(root, 0o755);
+      expect(statSync(root).mode & 0o777).toBe(0o755);
+      const log = recordLog<Sample>({
+        root,
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 1024,
+        files: nodeRecordFiles,
+      });
+      expect(log.append({ note: "private" }, "priv")).toMatchObject({
+        kind: "appended",
+      });
+      expect(statSync(root).mode & 0o777).toBe(0o700);
     });
   });
 
