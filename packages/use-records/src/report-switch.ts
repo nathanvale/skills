@@ -1,69 +1,48 @@
-import { command, station } from "agent-cli-kernel";
+import type { StateCapability, TransactionProof } from "agent-cli-kernel";
+import { changing, station } from "agent-cli-kernel";
 import {
   causes,
+  completed,
   noEffects,
   runtimeRepair,
-  runtimeStationWords,
   runtimeSupported,
   stationWords,
-  succeeded,
 } from "./cli-words.ts";
 import type { Host } from "./host.ts";
-import type { CalendarDate, SwitchStatus } from "./recording-switch.ts";
+import type {
+  CalendarDate,
+  SwitchFile,
+  SwitchWriteResult,
+} from "./recording-switch.ts";
 import {
   calendarDate,
-  evaluateSwitch,
   melbourneToday,
-  statusData,
-  statusMessage,
+  switchFileMatches,
   switchRepairs,
   writeSwitchFile,
 } from "./recording-switch.ts";
-
-const emptyInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-
-const stateStationWords = {
-  ...stationWords,
-  causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
-  trigger:
-    "NATHANVALE_SKILLS_STATE_HOME is relative, or no absolute state folder can be found.",
-  guidance: { next: { kind: "instruction", text: switchRepairs.state } },
-  repairAction: `Repair: ${switchRepairs.state}`,
-} as const;
-
-const writeStationWords = {
-  ...stationWords,
-  causeCode: "DOMAIN_REPORT_WRITE_FAILED",
-  trigger: "The state root folder or switch.json could not be written.",
-  guidance: { next: { kind: "instruction", text: switchRepairs.write } },
-  repairAction: `Repair: ${switchRepairs.write}`,
-  independentObservable: "switch.json was not updated.",
-} as const;
-
-type SwitchRefusal = {
-  readonly causeCode:
-    | "DOMAIN_REPORT_STATE_ROOT_INVALID"
-    | "DOMAIN_REPORT_WRITE_FAILED"
-    | "DOMAIN_RUNTIME_UNSUPPORTED"
-    | "DOMAIN_SWITCH_UNTIL_INVALID";
-  readonly message: string;
-};
+import type { SwitchState } from "./report-switch-pending.ts";
+import {
+  checkRuntimeAndState,
+  coordinationRepairs,
+  emptySwitchInput,
+  switchChangingStations,
+} from "./report-switch-pending.ts";
 
 type CheckedUntil =
   | { readonly ok: true; readonly until: CalendarDate | null }
-  | { readonly ok: false; readonly refusal: SwitchRefusal };
+  | {
+      readonly ok: false;
+      readonly refusal: {
+        readonly causeCode: "DOMAIN_SWITCH_UNTIL_INVALID";
+        readonly message: string;
+      };
+    };
 
 function checkUntil(rawUntil: string | undefined, now: Date): CheckedUntil {
   if (rawUntil === undefined) return { ok: true, until: null };
   const parsed = calendarDate(rawUntil);
-  if (!parsed.ok) {
+  if (!parsed.ok)
     return {
       ok: false,
       refusal: {
@@ -71,9 +50,8 @@ function checkUntil(rawUntil: string | undefined, now: Date): CheckedUntil {
         message: `--until: ${parsed.reason} Nothing was written. Repair: ${switchRepairs.until}`,
       },
     };
-  }
   const today = melbourneToday(now);
-  if (parsed.value.value < today.value) {
+  if (parsed.value.value < today.value)
     return {
       ok: false,
       refusal: {
@@ -81,92 +59,200 @@ function checkUntil(rawUntil: string | undefined, now: Date): CheckedUntil {
         message: `--until ${parsed.value.value} is already past in Australia/Melbourne (today is ${today.value}); nothing was written. Repair: ${switchRepairs.until}`,
       },
     };
-  }
   return { ok: true, until: parsed.value };
 }
 
-function checkRuntimeAndState(
-  host: Host,
-  action: string,
-):
-  | { readonly ok: true; readonly stateRoot: string }
-  | {
-      readonly ok: false;
-      readonly causeCode:
-        | "DOMAIN_REPORT_STATE_ROOT_INVALID"
-        | "DOMAIN_RUNTIME_UNSUPPORTED";
-      readonly message: string;
-    } {
-  if (!runtimeSupported(host.runtimeVersion)) {
+function transactionRefusal(kind: string) {
+  if (kind === "held-lock")
     return {
-      ok: false,
-      causeCode: "DOMAIN_RUNTIME_UNSUPPORTED",
-      message: `Bun ${host.runtimeVersion} is not supported; ${action}. Repair: ${runtimeRepair}`,
-    };
-  }
-  if (!host.stateRoot.ok) {
+      causeCode: "DOMAIN_SWITCH_HELD",
+      repair: coordinationRepairs.held,
+    } as const;
+  if (kind === "unresolved-case")
     return {
-      ok: false,
-      causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
-      message: `${host.stateRoot.variable}: ${host.stateRoot.detail} ${action}. Repair: ${switchRepairs.state}`,
-    };
-  }
-  return { ok: true, stateRoot: host.stateRoot.root };
+      causeCode: "DOMAIN_SWITCH_UNRESOLVED",
+      repair: coordinationRepairs.unresolved,
+    } as const;
+  return {
+    causeCode: "DOMAIN_SWITCH_STATE_UNAVAILABLE",
+    repair: coordinationRepairs.unavailable,
+  } as const;
 }
 
-function persistSwitch(
-  host: Host,
-  action: string,
-  file:
-    | {
-        readonly format: 1;
-        readonly state: "on";
-        readonly until: CalendarDate | null;
-      }
-    | { readonly format: 1; readonly state: "off" },
-):
+type SwitchChangeOutcome =
   | {
-      readonly ok: true;
+      readonly kind: "completed";
       readonly path: string;
       readonly warning: string | null;
+      readonly proof: TransactionProof<"switch.write">;
     }
   | {
-      readonly ok: false;
+      readonly kind: "refused";
       readonly causeCode:
         | "DOMAIN_REPORT_STATE_ROOT_INVALID"
         | "DOMAIN_REPORT_WRITE_FAILED"
-        | "DOMAIN_RUNTIME_UNSUPPORTED";
+        | "DOMAIN_RUNTIME_UNSUPPORTED"
+        | "DOMAIN_SWITCH_HELD"
+        | "DOMAIN_SWITCH_UNRESOLVED"
+        | "DOMAIN_SWITCH_STATE_UNAVAILABLE";
       readonly message: string;
-    } {
+    }
+  | {
+      readonly kind: "unconfirmed";
+      readonly message: string;
+      readonly proof: TransactionProof<"switch.write">;
+    };
+
+async function persistSwitchChange(
+  state: SwitchState,
+  contextState: StateCapability<"switch.write">,
+  identity: string,
+  action: string,
+  file: SwitchFile,
+  host: Host,
+): Promise<SwitchChangeOutcome> {
   const ready = checkRuntimeAndState(host, action);
-  if (!ready.ok) return ready;
-  const written = writeSwitchFile(ready.stateRoot, file, host);
-  if (written.kind === "failed") {
+  if (!ready.ok)
     return {
-      ok: false,
+      kind: "refused",
+      causeCode: ready.causeCode,
+      message: ready.message,
+    };
+  let written: SwitchWriteResult | undefined;
+  const outcome = await state.transaction(
+    contextState,
+    {
+      command: identity,
+      scope: {
+        resources: [{ resource: "recording-switch", key: ready.stateRoot }],
+      },
+      facts: {
+        state: file.state,
+        until:
+          file.state === "on" && file.until !== null ? file.until.value : null,
+      },
+    },
+    async (transaction) => {
+      await transaction.record(
+        "switch.write",
+        () => {
+          written = writeSwitchFile(ready.stateRoot, file, host);
+          return Promise.resolve();
+        },
+        () =>
+          Promise.resolve(
+            written !== undefined &&
+              (written.kind === "failed" ||
+                switchFileMatches(ready.stateRoot, file, host.files)),
+          ),
+      );
+    },
+  );
+  if (outcome.kind !== "ran") {
+    const refused = transactionRefusal(outcome.kind);
+    return {
+      kind: "refused",
+      causeCode: refused.causeCode,
+      message: `Recording switch was not changed (${outcome.kind}). Repair: ${refused.repair}`,
+    };
+  }
+  if (written?.kind === "failed")
+    return {
+      kind: "refused",
       causeCode: "DOMAIN_REPORT_WRITE_FAILED",
       message: `Could not write switch.json in ${ready.stateRoot} (${written.detail}); switch was not changed. Repair: ${switchRepairs.write}`,
     };
-  }
+  if (written === undefined || outcome.proof.transactionState !== "completed")
+    return {
+      kind: "unconfirmed",
+      message: `Could not confirm switch.json in ${ready.stateRoot}. Repair: ${coordinationRepairs.unconfirmed}`,
+      proof: outcome.proof,
+    };
   return {
-    ok: true,
+    kind: "completed",
     path: written.path,
     warning:
       written.kind === "written-unconfirmed"
         ? `Directory sync failed (${written.detail}); durability was not confirmed.`
         : null,
+    proof: outcome.proof,
   };
 }
 
-function makeSwitchOnCommand(skill: string, host: Host) {
+function switchOnSummary(untilValue: string | null, host: Host): string {
+  const baseMessage =
+    untilValue === null
+      ? "Recording switch is on."
+      : `Recording switch is on until ${untilValue} (Australia/Melbourne).`;
+  return host.recording.kind === "off"
+    ? `${baseMessage} Note: NATHANVALE_SKILLS_RECORDING=off is set and keeps recording off.`
+    : baseMessage;
+}
+
+function formatCompletedMessage(summary: string, warning: string | null) {
+  return warning === null ? summary : `${summary} Warning: ${warning}`;
+}
+
+type FailedSwitchChange = Exclude<
+  SwitchChangeOutcome,
+  { readonly kind: "completed" }
+>;
+
+type RefusedSwitchCause = Extract<
+  FailedSwitchChange,
+  { readonly kind: "refused" }
+>["causeCode"];
+
+function failedSwitchChange<const Identity extends string, const Result>(
+  identity: Identity,
+  context: {
+    readonly result: {
+      (
+        selected: {
+          readonly commandIdentity: Identity;
+          readonly causeCode: RefusedSwitchCause;
+        },
+        facts: {
+          readonly message: string;
+          readonly data: null;
+          readonly effects: typeof noEffects;
+        },
+      ): Result;
+      (
+        selected: {
+          readonly commandIdentity: Identity;
+          readonly causeCode: "DOMAIN_SWITCH_UNCONFIRMED";
+        },
+        facts: {
+          readonly message: string;
+          readonly data: null;
+          readonly transaction: TransactionProof<"switch.write">;
+        },
+      ): Result;
+    };
+  },
+  changed: FailedSwitchChange,
+): Result {
+  return changed.kind === "refused"
+    ? context.result(
+        { commandIdentity: identity, causeCode: changed.causeCode },
+        { message: changed.message, data: null, effects: noEffects },
+      )
+    : context.result(
+        { commandIdentity: identity, causeCode: "DOMAIN_SWITCH_UNCONFIRMED" },
+        { message: changed.message, data: null, transaction: changed.proof },
+      );
+}
+
+function makeSwitchOnCommand(skill: string, state: SwitchState, host: Host) {
   const identity = `${skill}.report.switch.on`;
-  return command({
+  return changing({
     identity,
     route: ["report", "switch", "on"],
     summary:
       "Turn skill use recording on, optionally until an inclusive YYYY-MM-DD date in Australia/Melbourne time.",
     input: {
-      ...emptyInput,
+      ...emptySwitchInput,
       options: [
         {
           name: "--until",
@@ -186,11 +272,16 @@ function makeSwitchOnCommand(skill: string, host: Host) {
       ],
     },
     capabilities: {},
+    effectClass: "repository-local",
+    effects: ["switch.write"],
+    ifNoResult: state.descriptor.ifNoResult,
+    heldLockCause: "DOMAIN_SWITCH_HELD",
+    unresolvedCaseCause: "DOMAIN_SWITCH_UNRESOLVED",
     stations: [
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
-        causeCode: succeeded,
+        causeCode: completed,
         trigger: "The recording switch file was written as on.",
         guidance: { next: { kind: "done" } },
         repairAction: null,
@@ -207,16 +298,10 @@ function makeSwitchOnCommand(skill: string, host: Host) {
         repairAction: `Repair: ${switchRepairs.until}`,
         independentObservable: "switch.json was not written or changed.",
       }),
-      station(causes, {
-        ...stateStationWords,
-        commandIdentity: identity,
-        independentObservable: "switch.json was not written.",
-      }),
-      station(causes, { ...writeStationWords, commandIdentity: identity }),
-      station(causes, { ...runtimeStationWords, commandIdentity: identity }),
+      ...switchChangingStations(skill, identity),
     ],
-    run: (input, context) => {
-      if (!runtimeSupported(host.runtimeVersion)) {
+    run: async (input, context) => {
+      if (!runtimeSupported(host.runtimeVersion))
         return context.result(
           {
             commandIdentity: identity,
@@ -228,9 +313,8 @@ function makeSwitchOnCommand(skill: string, host: Host) {
             effects: noEffects,
           },
         );
-      }
       const checkedUntil = checkUntil(input["--until"], host.now());
-      if (!checkedUntil.ok) {
+      if (!checkedUntil.ok)
         return context.result(
           {
             commandIdentity: identity,
@@ -242,187 +326,89 @@ function makeSwitchOnCommand(skill: string, host: Host) {
             effects: noEffects,
           },
         );
-      }
-      const persisted = persistSwitch(host, "Nothing was written", {
-        format: 1,
-        state: "on",
-        until: checkedUntil.until,
-      });
-      if (!persisted.ok) {
-        return context.result(
-          { commandIdentity: identity, causeCode: persisted.causeCode },
-          { message: persisted.message, data: null, effects: noEffects },
-        );
-      }
+      const changed = await persistSwitchChange(
+        state,
+        context.state,
+        identity,
+        "Nothing was written",
+        { format: 1, state: "on", until: checkedUntil.until },
+        host,
+      );
+      if (changed.kind !== "completed")
+        return failedSwitchChange(identity, context, changed);
       const untilValue =
         checkedUntil.until === null ? null : checkedUntil.until.value;
-      const baseMessage =
-        untilValue === null
-          ? "Recording switch is on."
-          : `Recording switch is on until ${untilValue} (Australia/Melbourne).`;
-      if (persisted.warning !== null) {
-        return context.result(
-          { commandIdentity: identity, causeCode: succeeded },
-          {
-            message: `${baseMessage} Warning: ${persisted.warning}`,
-            data: {
-              state: "on",
-              until: untilValue,
-              path: persisted.path,
-              warning: persisted.warning,
-            },
-            effects: noEffects,
-          },
-        );
-      }
+      const summary = switchOnSummary(untilValue, host);
       return context.result(
-        { commandIdentity: identity, causeCode: succeeded },
+        { commandIdentity: identity, causeCode: completed },
         {
-          message: baseMessage,
-          data: { state: "on", until: untilValue, path: persisted.path },
-          effects: noEffects,
+          message: formatCompletedMessage(summary, changed.warning),
+          data:
+            changed.warning === null
+              ? { state: "on", until: untilValue, path: changed.path }
+              : {
+                  state: "on",
+                  until: untilValue,
+                  path: changed.path,
+                  warning: changed.warning,
+                },
+          transaction: changed.proof,
         },
       );
     },
   });
 }
 
-function makeSwitchOffCommand(skill: string, host: Host) {
+function makeSwitchOffCommand(skill: string, state: SwitchState, host: Host) {
   const identity = `${skill}.report.switch.off`;
-  return command({
+  return changing({
     identity,
     route: ["report", "switch", "off"],
     summary:
       "Turn skill use recording off in the shared recording switch file.",
-    input: emptyInput,
+    input: emptySwitchInput,
     capabilities: {},
+    effectClass: "repository-local",
+    effects: ["switch.write"],
+    ifNoResult: state.descriptor.ifNoResult,
+    heldLockCause: "DOMAIN_SWITCH_HELD",
+    unresolvedCaseCause: "DOMAIN_SWITCH_UNRESOLVED",
     stations: [
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
-        causeCode: succeeded,
+        causeCode: completed,
         trigger: "The recording switch file was written as off.",
         guidance: { next: { kind: "done" } },
         repairAction: null,
         independentObservable:
           "switch.json in the state root records state off.",
       }),
-      station(causes, {
-        ...stateStationWords,
-        commandIdentity: identity,
-        independentObservable: "switch.json was not written.",
-      }),
-      station(causes, { ...writeStationWords, commandIdentity: identity }),
-      station(causes, { ...runtimeStationWords, commandIdentity: identity }),
+      ...switchChangingStations(skill, identity),
     ],
-    run: (_input, context) => {
-      const persisted = persistSwitch(host, "switch was not changed", {
-        format: 1,
-        state: "off",
-      });
-      if (!persisted.ok) {
-        return context.result(
-          { commandIdentity: identity, causeCode: persisted.causeCode },
-          { message: persisted.message, data: null, effects: noEffects },
-        );
-      }
-      if (persisted.warning !== null) {
-        return context.result(
-          { commandIdentity: identity, causeCode: succeeded },
-          {
-            message: `Recording switch is off. Warning: ${persisted.warning}`,
-            data: {
-              state: "off",
-              path: persisted.path,
-              warning: persisted.warning,
-            },
-            effects: noEffects,
-          },
-        );
-      }
-      return context.result(
-        { commandIdentity: identity, causeCode: succeeded },
-        {
-          message: "Recording switch is off.",
-          data: { state: "off", path: persisted.path },
-          effects: noEffects,
-        },
+    run: async (_input, context) => {
+      const changed = await persistSwitchChange(
+        state,
+        context.state,
+        identity,
+        "switch was not changed",
+        { format: 1, state: "off" },
+        host,
       );
-    },
-  });
-}
-
-function makeSwitchStatusCommand(skill: string, host: Host) {
-  const identity = `${skill}.report.switch.status`;
-  return command({
-    identity,
-    route: ["report", "switch", "status"],
-    summary:
-      "Show whether skill use recording is on or off, any until date, and why.",
-    input: emptyInput,
-    capabilities: {},
-    stations: [
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode: succeeded,
-        trigger: "The recording switch state was evaluated.",
-        guidance: { next: { kind: "done" } },
-        repairAction: null,
-        independentObservable:
-          "The returned state matches NATHANVALE_SKILLS_RECORDING or switch.json.",
-      }),
-      station(causes, {
-        ...stateStationWords,
-        commandIdentity: identity,
-        independentObservable: "No state folder was read.",
-      }),
-      station(causes, { ...runtimeStationWords, commandIdentity: identity }),
-    ],
-    run: (_input, context) => {
-      if (!runtimeSupported(host.runtimeVersion)) {
-        return context.result(
-          {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_RUNTIME_UNSUPPORTED",
-          },
-          {
-            message: `Bun ${host.runtimeVersion} is not supported; status could not be checked. Repair: ${runtimeRepair}`,
-            data: null,
-            effects: noEffects,
-          },
-        );
-      }
-      if (host.recording.kind === "on" || host.recording.kind === "off") {
-        const status: SwitchStatus = {
-          state: host.recording.kind,
-          until: null,
-          reason: "variable",
-          ignoredVariable: null,
-        };
-        return context.result(
-          { commandIdentity: identity, causeCode: succeeded },
-          {
-            message: statusMessage(status),
-            data: statusData(status),
-            effects: noEffects,
-          },
-        );
-      }
-      const ready = checkRuntimeAndState(host, "Status could not be checked");
-      if (!ready.ok) {
-        return context.result(
-          { commandIdentity: identity, causeCode: ready.causeCode },
-          { message: ready.message, data: null, effects: noEffects },
-        );
-      }
-      const status = evaluateSwitch(host, ready.stateRoot);
+      if (changed.kind !== "completed")
+        return failedSwitchChange(identity, context, changed);
       return context.result(
-        { commandIdentity: identity, causeCode: succeeded },
+        { commandIdentity: identity, causeCode: completed },
         {
-          message: statusMessage(status),
-          data: statusData(status),
-          effects: noEffects,
+          message: formatCompletedMessage(
+            "Recording switch is off.",
+            changed.warning,
+          ),
+          data:
+            changed.warning === null
+              ? { state: "off", path: changed.path }
+              : { state: "off", path: changed.path, warning: changed.warning },
+          transaction: changed.proof,
         },
       );
     },
@@ -431,19 +417,19 @@ function makeSwitchStatusCommand(skill: string, host: Host) {
 
 type SwitchOnCommand = ReturnType<typeof makeSwitchOnCommand>;
 type SwitchOffCommand = ReturnType<typeof makeSwitchOffCommand>;
-type SwitchStatusCommand = ReturnType<typeof makeSwitchStatusCommand>;
 
-export function switchOnCommand(skill: string, host: Host): SwitchOnCommand {
-  return makeSwitchOnCommand(skill, host);
-}
-
-export function switchOffCommand(skill: string, host: Host): SwitchOffCommand {
-  return makeSwitchOffCommand(skill, host);
-}
-
-export function switchStatusCommand(
+export function switchOnCommand(
   skill: string,
+  state: SwitchState,
   host: Host,
-): SwitchStatusCommand {
-  return makeSwitchStatusCommand(skill, host);
+): SwitchOnCommand {
+  return makeSwitchOnCommand(skill, state, host);
+}
+
+export function switchOffCommand(
+  skill: string,
+  state: SwitchState,
+  host: Host,
+): SwitchOffCommand {
+  return makeSwitchOffCommand(skill, state, host);
 }

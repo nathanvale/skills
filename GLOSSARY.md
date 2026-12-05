@@ -136,7 +136,7 @@ One format 2 JSON file a skill's `report add` writes about one use of that skill
 _Avoid_: feedback entry, log line, sighting
 
 **Recording switch**:
-The shared `switch.json` file directly in the use-records state root (`$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`), controlled through `report switch on [--until YYYY-MM-DD]`, `report switch off`, and `report switch status` on every design skill's bundled CLI, with `NATHANVALE_SKILLS_RECORDING=on|off` overriding the file. When off, past its inclusive Australia/Melbourne until date, missing, or unreadable, `report add` returns skipped with cause `RECORDING_OFF` and exit code 0 without writing anything.
+The shared `switch.json` file directly in the use-records state root (`$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`), controlled through `report switch on [--until YYYY-MM-DD]`, `report switch off`, and `report switch status` on the test-design, typescript-design, and node-design bundled CLIs, with `NATHANVALE_SKILLS_RECORDING=on|off` overriding the file. When off, past its inclusive Australia/Melbourne until date, missing, or unreadable, `report add` returns skipped with cause `RECORDING_OFF` and exit code 0 without writing anything.
 _Avoid_: trial toggle, recording flag
 
 **Record log**:

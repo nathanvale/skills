@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync, writeSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import { runInProcess } from "agent-cli-kernel";
@@ -258,6 +258,55 @@ describe("recordLog fsyncs the records directory and created ancestors after ren
         folder: root,
         records: [{ name: "real.json", record: { note: "real-sync" } }],
         refused: [],
+        temps: 0,
+      });
+    });
+  });
+
+  test("recordLog append tightens a pre-existing 0755 records folder to 0700", () => {
+    inFolder((folder) => {
+      const root = join(folder, "nested", "records");
+      mkdirSync(root, { recursive: true, mode: 0o755 });
+      chmodSync(root, 0o755);
+      expect(statSync(root).mode & 0o777).toBe(0o755);
+      const log = recordLog<Sample>({
+        root,
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 1024,
+        files: nodeRecordFiles,
+      });
+      expect(log.append({ note: "private" }, "priv")).toMatchObject({
+        kind: "appended",
+      });
+      expect(statSync(root).mode & 0o777).toBe(0o700);
+    });
+  });
+
+  test("recordLog list does not block on a FIFO entry and counts it as unparseable", () => {
+    inFolder((folder) => {
+      const root = join(folder, "records");
+      const log = recordLog<Sample>({
+        root,
+        format: (record) => `${JSON.stringify(record)}\n`,
+        parse: parseSample,
+        maxBytes: 1024,
+        files: nodeRecordFiles,
+      });
+      expect(log.append({ note: "good" }, "a")).toMatchObject({
+        kind: "appended",
+      });
+      const fifoPath = join(root, "b.json");
+      const made = Bun.spawnSync(["mkfifo", fifoPath], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(made.exitCode).toBe(0);
+      expect(log.list()).toEqual({
+        kind: "listed",
+        folder: root,
+        records: [{ name: "a.json", record: { note: "good" } }],
+        refused: [{ name: "b.json", problem: "unparseable" }],
         temps: 0,
       });
     });
