@@ -42,7 +42,7 @@ Drafted by skills-retro from the use records below. Write the task before you ru
 - Skill: test-design
 - Rule: row.races
 - Gap kind: not-reached
-- Sessions: 2
+- Origins: 2
 - Repositories: 1
 
 ## What the records say

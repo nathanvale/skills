@@ -1,8 +1,8 @@
 import { runProcess } from "agent-cli-kernel";
-import { hostFrom, retroCli } from "@repo/use-records";
+import { defaultSkillsRoot, hostFrom, retroCli } from "@repo/use-records";
 
 const cli = retroCli(
-  { skills: ["node-design", "test-design", "typescript-design"] },
+  { skillsRoot: defaultSkillsRoot(import.meta.dir) },
   hostFrom(process.env, process.cwd(), Bun.version),
 );
 

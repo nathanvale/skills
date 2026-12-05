@@ -147,6 +147,14 @@ _Avoid_: bug record, defect entry
 The full 40-character commit SHA stamped into a **Finding record**'s `introducedBy` field (or `"unknown"`), found by `git blame --first-parent`. For a review finding it is the commit that wrote the blamed line at HEAD; for a fix finding it is the newest commit by first-parent order among the lines the fix changed or removed in `HEAD^`, never the fix commit itself.
 _Avoid_: blame commit, culprit commit, origin commit
 
+**Origin**:
+The builder identity `skills-retro` charges a gap or **Finding record** to when counting toward a **Retro pattern**: the build session whose `commits` list holds the **Introducing commit**, or else the **Introducing commit** itself when no build record holds it. A record with neither a known session nor a known commit has no origin and never inflates a pattern.
+_Avoid_: source run, culprit session
+
+**Usage baseline**:
+The per-rule count (`used`, `clean`, `missed`) that `skills-retro` builds from clean and gap **Use record**s, **Review record**s and deduplicated **Finding record**s. Clean records never form a **Retro pattern**; they populate the baseline so a weak rule shows as used often and missed often.
+_Avoid_: denominator table, clean stats
+
 **Recording switch**:
 The shared `switch.json` file directly in the use-records state root (`$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`), controlled through `report switch on [--until YYYY-MM-DD]`, `report switch off`, and `report switch status` on the test-design, typescript-design, node-design, and bun-design bundled CLIs, with `NATHANVALE_SKILLS_RECORDING=on|off` overriding the file. When off, past its inclusive Australia/Melbourne until date, missing, or unreadable, `report add` returns skipped with cause `RECORDING_OFF` and exit code 0 without writing anything.
 _Avoid_: trial toggle, recording flag

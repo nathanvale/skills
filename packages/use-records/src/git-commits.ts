@@ -175,8 +175,6 @@ function isInvalidBaseSyntax(base: string): boolean {
 async function headCommit(git: GitRunner): Promise<Sha | null> {
   const inside = await git(["rev-parse", "--is-inside-work-tree"]);
   if (!inside.ok || inside.stdout.trim() !== "true") return null;
-  const branch = await git(["symbolic-ref", "--quiet", "HEAD"]);
-  if (!branch.ok) return null;
   const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   if (!head.ok) return null;
   const parsed = sha(head.stdout.trim());

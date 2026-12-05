@@ -1,5 +1,6 @@
 import { recordsFolder } from "./cli-words.ts";
 import type { Host } from "./host.ts";
+import { discoverInstalledSkills, withNoneSkill } from "./installed-skills.ts";
 import { recordLog } from "./record-log.ts";
 import type { UseRecord } from "./use-record.ts";
 import {
@@ -8,7 +9,18 @@ import {
   recordMaxBytes,
 } from "./use-record.ts";
 
-export type RetroDefinition = { readonly skills: readonly string[] };
+export type RetroDefinition =
+  | { readonly skills: readonly string[]; readonly skillsRoot?: undefined }
+  | { readonly skills?: undefined; readonly skillsRoot: string | null };
+
+export function resolveSuiteSkills(
+  definition: RetroDefinition,
+  host: Host,
+): readonly string[] {
+  if (definition.skills !== undefined) return withNoneSkill(definition.skills);
+  const root = host.skillsDir ?? definition.skillsRoot;
+  return withNoneSkill(discoverInstalledSkills(root));
+}
 
 type RefusedFile = {
   readonly name: string;

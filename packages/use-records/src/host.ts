@@ -78,6 +78,7 @@ export function recordingFrom(env: Environment): RecordingOverride {
 
 const sessionVariable = "CLAUDE_CODE_SESSION_ID";
 const baseVariable = "NATHANVALE_SKILLS_BASE";
+const skillsDirVariable = "NATHANVALE_SKILLS_DIR";
 
 export function baseFrom(env: Environment): string | null {
   const raw = env[baseVariable];
@@ -158,6 +159,7 @@ function binaryFrom(env: Environment, name: string): string | null {
 
 export type Host = {
   readonly stateRoot: StateRoot;
+  readonly skillsDir: string | null;
   readonly recording: RecordingOverride;
   readonly session: SessionRef;
   readonly repository: RepositoryRef;
@@ -179,6 +181,7 @@ export function hostFrom(
 ): Host {
   return {
     stateRoot: resolveStateRoot(env),
+    skillsDir: absolute(env[skillsDirVariable]),
     recording: recordingFrom(env),
     session: sessionFrom(env),
     repository: repositoryAt(cwd),
