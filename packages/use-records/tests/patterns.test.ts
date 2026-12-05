@@ -71,21 +71,24 @@ function use(spec: Use): { name: string; record: UseRecord } {
 function summary(name: string, session: string | null = "s1") {
   return {
     name,
+    kind: "build",
     time: "2026-12-03T09:33:00.000Z",
     session,
+    origin: session === null ? null : { kind: "session", id: session },
     repository: "example/widgets",
     note: `Use ${name}.`,
+    selfReportedFilesOpened: [],
   };
 }
 
 function group(
   signature: string,
-  sessions: number,
+  origins: number,
   records: readonly ReturnType<typeof summary>[],
   repositories = 1,
 ) {
   const [skill = "", rule = "", gap = ""] = signature.split(":");
-  return { signature, skill, rule, gap, sessions, repositories, records };
+  return { signature, skill, rule, gap, origins, repositories, records };
 }
 
 const races = "test-design:row.races:not-reached";
@@ -175,7 +178,7 @@ const cases: readonly (readonly [
           family: "row",
           gap: "not-reached",
           skills: ["node-design", "test-design"],
-          sessions: 1,
+          origins: 1,
           signatures: ["node-design:row.races:not-reached", races],
         },
       ],
@@ -317,8 +320,15 @@ const cases: readonly (readonly [
 
 describe("findPatterns", () => {
   test.each(cases)("%s", (_name, records, threshold, expected) => {
-    const report: unknown = findPatterns(records, threshold);
-    expect(report).toEqual({
+    const report = findPatterns(records, threshold);
+    const actual: unknown = {
+      threshold: report.threshold,
+      patterns: report.patterns,
+      candidates: report.candidates,
+      unattributed: report.unattributed,
+      crossSkill: report.crossSkill,
+    };
+    expect(actual).toEqual({
       threshold,
       patterns: expected.patterns ?? [],
       candidates: expected.candidates ?? [],

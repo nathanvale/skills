@@ -17,7 +17,12 @@ import { draftEvalCommand } from "./retro-draft.ts";
 import type { RetroState } from "./retro-pending.ts";
 import { pendingCommand, pendingIdentity } from "./retro-pending.ts";
 import type { FolderReading, RetroDefinition } from "./retro-suite.ts";
-import { plural, readSuite, stateRepair } from "./retro-suite.ts";
+import {
+  plural,
+  readSuite,
+  resolveSuiteSkills,
+  stateRepair,
+} from "./retro-suite.ts";
 import { skillName } from "./use-record.ts";
 
 function readingWords(folders: readonly FolderReading[]): string {
@@ -56,7 +61,7 @@ function patternListCommand(definition: RetroDefinition, host: Host) {
     identity,
     route: ["pattern", "list"],
     summary:
-      "List what repeats in the skills' use records: candidates (fewer sessions than the threshold), patterns (the threshold or more sessions), cross-skill patterns, and every record the reader refused.",
+      "List what repeats in the skills' use records: candidates (fewer origins than the threshold), patterns (the threshold or more origins), cross-skill patterns, usage baseline, orphans, and every record the reader refused.",
     input: {
       arguments: [],
       options: [
@@ -64,7 +69,7 @@ function patternListCommand(definition: RetroDefinition, host: Host) {
           name: "--threshold",
           aliases: [],
           summary:
-            "Distinct known sessions a signature needs to be a pattern; 2 when omitted.",
+            "Distinct origins a signature needs to be a pattern; 2 when omitted.",
           required: false,
           repeatable: false,
           value: { kind: "integer", minimum: 1, maximum: 1000 },
@@ -124,7 +129,8 @@ function patternListCommand(definition: RetroDefinition, host: Host) {
             effects: noEffects,
           },
         );
-      const reading = readSuite(host.stateRoot.root, definition.skills, host);
+      const skills = resolveSuiteSkills(definition, host);
+      const reading = readSuite(host.stateRoot.root, skills, host);
       const report = findPatterns(reading.records, input["--threshold"] ?? 2);
       return context.result(
         { commandIdentity: identity, causeCode: succeeded },
@@ -151,9 +157,11 @@ export function retroCli(
   definition: RetroDefinition,
   host: Host,
 ): RetroRuntime {
-  for (const skill of definition.skills) {
-    const parsed = skillName(skill);
-    if (!parsed.ok) throw new Error(parsed.reason);
+  if (definition.skills !== undefined) {
+    for (const skill of definition.skills) {
+      const parsed = skillName(skill);
+      if (!parsed.ok) throw new Error(parsed.reason);
+    }
   }
   const state = stateAddon({
     root: host.stateRoot.ok
