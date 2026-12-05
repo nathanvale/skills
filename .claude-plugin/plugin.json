@@ -22,6 +22,7 @@
     "./skills/experimental/node-design",
     "./skills/experimental/swift-design",
     "./skills/experimental/test-runner",
+    "./skills/experimental/tidy-first",
     "./skills/experimental/typescript-design",
     "./skills/productivity/cv-tailor",
     "./skills/productivity/imessage-reader",
