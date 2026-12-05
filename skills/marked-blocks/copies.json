@@ -13,21 +13,25 @@
   ],
   "report": [
     "skills/engineering/test-design/report.md",
+    "skills/experimental/bun-design/report.md",
     "skills/experimental/node-design/report.md",
     "skills/experimental/typescript-design/report.md"
   ],
   "report-step@review": [
     "skills/engineering/test-design/SKILL.md",
+    "skills/experimental/bun-design/SKILL.md",
     "skills/experimental/node-design/SKILL.md",
     "skills/experimental/typescript-design/SKILL.md"
   ],
   "report-step@steer": [
     "skills/engineering/test-design/SKILL.md",
+    "skills/experimental/bun-design/SKILL.md",
     "skills/experimental/node-design/SKILL.md",
     "skills/experimental/typescript-design/SKILL.md"
   ],
   "report-step@teach": [
     "skills/engineering/test-design/SKILL.md",
+    "skills/experimental/bun-design/SKILL.md",
     "skills/experimental/node-design/SKILL.md",
     "skills/experimental/typescript-design/SKILL.md"
   ],
