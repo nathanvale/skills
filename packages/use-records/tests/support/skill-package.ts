@@ -22,12 +22,16 @@ type RuleCounts = {
   readonly row: number;
 };
 
+type SkillLayout = "modes" | "single";
+
 type SkillPackage = {
   readonly counts: RuleCounts;
   readonly taskKind: string;
+  readonly layout?: SkillLayout;
 };
 
-const ruleFiles = ["SKILL.md", "review-checklist.md", "situations.md"];
+const modeRuleFiles = ["SKILL.md", "review-checklist.md", "situations.md"];
+const singleRuleFiles = ["SKILL.md"];
 
 function idsByFamily(ids: readonly string[]): RuleCounts {
   const count = (family: string): number =>
@@ -166,19 +170,40 @@ function checkShippedFilesAccepted(
   }
 }
 
+function lastNonEmptyLine(text: string): string {
+  return (
+    text
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .at(-1) ?? ""
+  );
+}
+
 export function testSkillPackage(folder: string, skill: SkillPackage): void {
   const name = basename(folder);
+  const layout = skill.layout ?? "modes";
+  const filesForRules = layout === "single" ? singleRuleFiles : modeRuleFiles;
 
-  test(`${name}: every mode ends with its Report step block`, () => {
-    expect(modeEndings(readFileSync(join(folder, "SKILL.md"), "utf8"))).toEqual(
-      modeHeadings.map(
-        ([, mode]) => `<!-- END:skills-blocks-report-step@${mode} -->`,
-      ),
-    );
-  });
+  if (layout === "single") {
+    test(`${name}: SKILL.md ends with its Report step block`, () => {
+      expect(
+        lastNonEmptyLine(readFileSync(join(folder, "SKILL.md"), "utf8")),
+      ).toBe("<!-- END:skills-blocks-report-step -->");
+    });
+  } else {
+    test(`${name}: every mode ends with its Report step block`, () => {
+      expect(
+        modeEndings(readFileSync(join(folder, "SKILL.md"), "utf8")),
+      ).toEqual(
+        modeHeadings.map(
+          ([, mode]) => `<!-- END:skills-blocks-report-step@${mode} -->`,
+        ),
+      );
+    });
+  }
 
   test(`${name}: every rule line carries one active id from rule-ledger.json`, () => {
-    const found = ruleFiles.flatMap((file) =>
+    const found = filesForRules.flatMap((file) =>
       ruleIdsIn(readFileSync(join(folder, file), "utf8")),
     );
     const ledger = parseRuleLedger(

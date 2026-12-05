@@ -37,6 +37,23 @@ describe("ruleIdsIn", () => {
       "row.",
     ]);
   });
+
+  test("reads ids from numbered list items as well as bullets and table rows across generated inputs", () => {
+    const families = ["decide", "check", "row"] as const;
+    for (let sample = 1; sample <= 25; sample += 1) {
+      const family = families[sample % families.length] ?? "check";
+      const id = `${family}.rule-item-${String(sample)}`;
+      const bullet = `- \`${id}\` Bullet text.`;
+      const numbered = `${String(sample)}. \`${id}\` Numbered text.`;
+      const row = `| \`${id}\` | Cell | Value |`;
+      const prose = `${String(sample)}. Plain numbered prose with \`${id}\` inline.`;
+      expect(ruleIdsIn([bullet, numbered, row, prose].join("\n"))).toEqual([
+        id,
+        id,
+        id,
+      ]);
+    }
+  });
 });
 
 describe("parseRuleLedger", () => {
