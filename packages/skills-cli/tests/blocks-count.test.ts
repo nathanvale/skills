@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
-import { toolEnv } from "@repo/test-support";
-import {
-  recordingSkillFolders,
-  sharedBlockSkillFolders,
-} from "./support/promoted-catalog.ts";
+import { recordingSkillFolders, toolEnv } from "@repo/test-support";
+import { sharedBlockSkillFolders } from "./support/promoted-catalog.ts";
 import { envelopeOf, runSkills } from "./support/skills-process.ts";
 
 const gateOrderSkillCount = 3;

@@ -8,16 +8,18 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { repositoryRoot, testFolder, toolEnv } from "@repo/test-support";
+import {
+  recordingSkillFolders,
+  repositoryRoot,
+  testFolder,
+  toolEnv,
+} from "@repo/test-support";
 import {
   blocksWorkspace,
   oneSkillPath,
   twoGreetingPath,
 } from "./support/blocks-fixture.ts";
-import {
-  recordingSkillFolders,
-  sharedBlockSkillFolders,
-} from "./support/promoted-catalog.ts";
+import { sharedBlockSkillFolders } from "./support/promoted-catalog.ts";
 import { envelopeOf, runSkills } from "./support/skills-process.ts";
 
 setDefaultTimeout(120_000);
