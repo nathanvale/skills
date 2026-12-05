@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
@@ -46,10 +46,11 @@ export function runGit(
   home: string,
   args: readonly string[],
   stdin?: string,
+  extraEnv: Readonly<Record<string, string>> = {},
 ): string {
   const ran = Bun.spawnSync(["git", "--no-pager", ...args], {
     cwd,
-    env: gitEnv(home),
+    env: { ...gitEnv(home), ...extraEnv },
     stdin: stdin === undefined ? "ignore" : Buffer.from(stdin, "utf8"),
     stdout: "pipe",
     stderr: "pipe",
@@ -182,4 +183,48 @@ export function findAmbiguousPrefix(shas: readonly string[]): string | null {
     seen.add(prefix);
   }
   return null;
+}
+
+export const scrubbedGitVariableCases = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_PREFIX",
+  "GIT_SUPER_PREFIX",
+  "GIT_QUARANTINE_PATH",
+  "GIT_CEILING_DIRECTORIES",
+] as const;
+
+type ScrubbedGitVariableCase = (typeof scrubbedGitVariableCases)[number];
+
+export function scrubbedVariableEnv(
+  variable: ScrubbedGitVariableCase,
+  repo: string,
+  otherRepo: string,
+): Record<string, string> {
+  const values: Readonly<Record<ScrubbedGitVariableCase, string>> = {
+    GIT_DIR: join(otherRepo, ".git"),
+    GIT_WORK_TREE: otherRepo,
+    GIT_INDEX_FILE: join(otherRepo, ".git", "index"),
+    GIT_OBJECT_DIRECTORY: join(otherRepo, ".git", "objects"),
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: join(otherRepo, ".git", "objects"),
+    GIT_COMMON_DIR: join(otherRepo, ".git"),
+    GIT_PREFIX: "other-prefix/",
+    GIT_SUPER_PREFIX: "super/",
+    GIT_QUARANTINE_PATH: join(otherRepo, ".git", "objects"),
+    GIT_CEILING_DIRECTORIES: repo,
+  };
+  return { [variable]: values[variable] };
+}
+
+export function binWithOnlyGit(state: string): string {
+  const realGit = Bun.which("git");
+  if (realGit === null) throw new Error("git is required on PATH.");
+  const binOnlyGit = join(state, "bin-only-git");
+  mkdirSync(binOnlyGit, { recursive: true });
+  symlinkSync(realGit, join(binOnlyGit, "git"));
+  return binOnlyGit;
 }

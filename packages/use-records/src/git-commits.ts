@@ -42,7 +42,20 @@ const scrubbedGitVariables = [
   "GIT_DIR",
   "GIT_WORK_TREE",
   "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_COMMON_DIR",
+  "GIT_PREFIX",
+  "GIT_SUPER_PREFIX",
+  "GIT_QUARANTINE_PATH",
+  "GIT_CEILING_DIRECTORIES",
+] as const;
+const quietGitSettings = [
+  "LC_ALL=C",
+  "GIT_OPTIONAL_LOCKS=0",
+  "GIT_NO_LAZY_FETCH=1",
+  "GIT_TERMINAL_PROMPT=0",
+  "GIT_NO_REPLACE_OBJECTS=1",
 ] as const;
 
 function errorDetail(error: unknown): string {
@@ -60,18 +73,15 @@ export function gitRunnerFor(
   gitPath: string | null,
   envPath: string | null,
 ): GitRunner {
-  if (gitPath === null)
+  if (gitPath === null || envPath === null)
     return () =>
       Promise.resolve({ ok: false, kind: "unavailable", detail: "ENOENT" });
-  const executable = parsePath(envPath ?? gitPath);
-  const envPrefix =
-    envPath === null
-      ? []
-      : [
-          ...scrubbedGitVariables.flatMap((name) => ["-u", name]),
-          "LC_ALL=C",
-          gitPath,
-        ];
+  const executable = parsePath(envPath);
+  const envPrefix = [
+    ...scrubbedGitVariables.flatMap((name) => ["-u", name]),
+    ...quietGitSettings,
+    gitPath,
+  ];
   return async (args) => {
     try {
       const result = await programs.inspect({
