@@ -1,12 +1,17 @@
 # Report
 
-Run `bun <skill-dir>/dist/cli.mjs report add` with this use's facts, where `<skill-dir>` is the folder holding `SKILL.md`:
+Run `bun <skill-dir>/dist/cli.mjs report add` with judgment only, where `<skill-dir>` is the folder holding `SKILL.md`. A rule id is the code span opening each Decide line, review checklist line and situations row.
 
-- `--mode`: steer, review or teach, the mode you are ending.
-- `--task-kind`: one of the kinds `report add --help` lists.
-- `--rule` for each rule you applied and `--file` for each skill file you opened, repeated; a rule id is the code span that opens each Decide line, review checklist line and situations row.
-- `--outcome clean`, or `--outcome gap` with `--gap` and `--gap-rule`: `missing-rule` (no rule covered the case; give the nearest rule), `wrong-rule` (a rule led you wrong), `unclear` (you could not apply a rule as written) or `not-reached` (a rule applied but you reached it too late or not at all).
-- `--pushback disagreed` when the person or a reviewer disagreed with this skill's advice; otherwise `--pushback none`.
-- `--note`: at most one plain sentence; no code, secrets or paths.
+## After building
 
-Done when it confirms or refuses. On a refusal, fix the named field once if the repair line says how; otherwise state the refusal in one line and finish. Records are written only by this command.
+Pass `--mode` (steer, review or teach), `--task-kind` (from `report add --help`), repeated `--rule` and `--file` for rules applied and skill files opened, `--outcome clean` or `--outcome gap` with `--gap` (`missing-rule`, `wrong-rule`, `unclear` or `not-reached`) and `--gap-rule` (nearest rule for `missing-rule`), `--pushback` (`disagreed` or `none`), and an optional one-sentence `--note`.
+
+## After a review report
+
+Write one `--kind review` record with repeated `--clean-rule` for each rule checked clean. Then write one `--kind finding --source review` record per P0 or P1 with `--priority`, `--rule`, `--gap`, `--why`, `--file` and `--line`. Leave P2 and P3 out.
+
+## After fixing a P0 or P1
+
+Write one `--kind finding --source fix` record with `--priority`, `--rule`, `--gap`, `--why`, `--finding` (report or thread URL), `--expected` and `--actual`. Pass `--introduced-by` only when an add-only fix cannot be blamed. When no design skill owns the cause, pass `--skill none --rule none`.
+
+Done when it confirms, skips or refuses. On a refusal, fix the named field once if the repair line says how; otherwise state it in one line and finish. Records are written only by this command.
