@@ -204,6 +204,7 @@ test("each skill that carries shared text, copied alone out of the repository, h
       "gate-order",
       "owned-copies",
       "report",
+      "report-step",
       "report-step@review",
       "report-step@steer",
       "report-step@teach",
@@ -212,9 +213,12 @@ test("each skill that carries shared text, copied alone out of the repository, h
     ]);
     expect(
       Object.entries(copies)
-        .filter(([block]) => block.startsWith("report-step@"))
+        .filter(
+          ([block]) =>
+            block === "report-step" || block.startsWith("report-step@"),
+        )
         .flatMap(([, paths]) => paths),
-    ).toHaveLength(9);
+    ).toHaveLength(10);
     expect(
       [...new Set(Object.values(copies).flat().map(skillFolderOf))].toSorted(),
     ).toEqual([...sharedBlockSkillFolders]);

@@ -1,0 +1,15 @@
+{
+  "active": [
+    "check.reduce-methods",
+    "check.simplify-params",
+    "check.hide-complexity",
+    "check.depth-at-interface",
+    "check.deletion-test",
+    "check.interface-is-test-surface",
+    "check.two-adapters-for-seam",
+    "check.accept-dependencies",
+    "check.return-results",
+    "check.small-surface-area"
+  ],
+  "retired": []
+}

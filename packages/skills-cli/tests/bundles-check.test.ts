@@ -157,10 +157,11 @@ test("bundles check refuses a bundle whose committed source map is missing", () 
   });
 });
 
-test("bundles check verifies every committed bundle: four skill CLIs report use records, among eight in all", {
+test("bundles check verifies every committed bundle: five skill CLIs report use records, among nine in all", {
   timeout: 120_000,
 }, () => {
   const reportingBundles = [
+    "skills/engineering/codebase-design/dist/cli.mjs",
     "skills/engineering/skills-retro/dist/cli.mjs",
     "skills/engineering/test-design/dist/cli.mjs",
     "skills/experimental/node-design/dist/cli.mjs",
@@ -178,6 +179,6 @@ test("bundles check verifies every committed bundle: four skill CLIs report use 
   ).toEqual(reportingBundles);
   expect(runCli(["bundles", "check"])).toMatchObject({
     exitCode: 0,
-    message: "Verified 8 workspace bundles and source maps match fresh builds.",
+    message: "Verified 9 workspace bundles and source maps match fresh builds.",
   });
 });

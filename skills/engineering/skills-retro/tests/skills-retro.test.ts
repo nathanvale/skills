@@ -42,11 +42,16 @@ const summary = (name: string, session: string | null = "s1") => ({
 });
 
 const defaultSkills = [
+  "codebase-design",
   "node-design",
   "none",
   "test-design",
   "typescript-design",
 ] as const;
+
+const missingBeforeTestDesign = ["codebase-design", "node-design", "none"].map(
+  (skill) => ({ skill, status: "missing" }),
+);
 
 describe("skills-retro pattern list reads every skill's records folder", () => {
   test("a state root with no records folders reports each folder missing, not empty", () => {
@@ -55,7 +60,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: containing({
           message:
-            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 4 records folders missing (node-design, none, test-design, typescript-design); 0 leftover temp files ignored.",
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 5 records folders missing (codebase-design, node-design, none, test-design, typescript-design); 0 leftover temp files ignored.",
           result: containing({
             causeCode: "SUCCESS_UNCHANGED",
             data: {
@@ -88,12 +93,11 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
       expect(list(state)).toMatchObject({
         envelope: {
           message:
-            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 4 records folders missing (codebase-design, node-design, none, typescript-design); 0 leftover temp files ignored.",
           result: {
             data: {
               folders: [
-                { skill: "node-design", status: "missing" },
-                { skill: "none", status: "missing" },
+                ...missingBeforeTestDesign,
                 {
                   skill: "test-design",
                   status: "read",
@@ -125,12 +129,11 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 4 records refused (2 unparseable, 1 oversized, 1 unknown-format); 3 records folders missing (node-design, none, typescript-design); 1 leftover temp file ignored.",
+            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 4 records refused (2 unparseable, 1 oversized, 1 unknown-format); 4 records folders missing (codebase-design, node-design, none, typescript-design); 1 leftover temp file ignored.",
           result: {
             data: {
               folders: [
-                { skill: "node-design", status: "missing" },
-                { skill: "none", status: "missing" },
+                ...missingBeforeTestDesign,
                 {
                   skill: "test-design",
                   status: "read",
@@ -171,12 +174,11 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "0 patterns, 1 candidate and 0 cross-skill patterns from 1 record; 3 records refused (3 unparseable); 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
+            "0 patterns, 1 candidate and 0 cross-skill patterns from 1 record; 3 records refused (3 unparseable); 4 records folders missing (codebase-design, node-design, none, typescript-design); 0 leftover temp files ignored.",
           result: {
             data: {
               folders: [
-                { skill: "node-design", status: "missing" },
-                { skill: "none", status: "missing" },
+                ...missingBeforeTestDesign,
                 {
                   skill: "test-design",
                   status: "read",
@@ -225,12 +227,11 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 1 record refused (1 unknown-format); 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
+            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 1 record refused (1 unknown-format); 4 records folders missing (codebase-design, node-design, none, typescript-design); 0 leftover temp files ignored.",
           result: {
             data: {
               folders: [
-                { skill: "node-design", status: "missing" },
-                { skill: "none", status: "missing" },
+                ...missingBeforeTestDesign,
                 {
                   skill: "test-design",
                   status: "read",
@@ -281,12 +282,11 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 5 records refused (4 unparseable, 1 unknown-format); 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
+            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 5 records refused (4 unparseable, 1 unknown-format); 4 records folders missing (codebase-design, node-design, none, typescript-design); 0 leftover temp files ignored.",
           result: {
             data: {
               folders: [
-                { skill: "node-design", status: "missing" },
-                { skill: "none", status: "missing" },
+                ...missingBeforeTestDesign,
                 {
                   skill: "test-design",
                   status: "read",
@@ -367,7 +367,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         exitCode: 0,
         envelope: {
           message:
-            "1 pattern, 0 candidates and 0 cross-skill patterns from 3 records; 0 records refused; 3 records folders missing (node-design, none, typescript-design); 0 leftover temp files ignored.",
+            "1 pattern, 0 candidates and 0 cross-skill patterns from 3 records; 0 records refused; 4 records folders missing (codebase-design, node-design, none, typescript-design); 0 leftover temp files ignored.",
         },
       });
     });

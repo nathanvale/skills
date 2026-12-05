@@ -14,7 +14,7 @@ import { repositoryRoot, testFolder } from "@repo/test-support";
 import { skillsContract } from "../src/commands.ts";
 import {
   expectedPromotedSkills,
-  sharedBlockSkillFolders,
+  lessonSkillFolders,
 } from "./support/promoted-catalog.ts";
 
 setDefaultTimeout(60_000);
@@ -197,7 +197,7 @@ async function runBlocks(root: string, stateHome: string, verb: string) {
 
 test("every lesson-bearing skill meets SKILL.md budget, resolves every Lesson link, and lists every lesson in lessons/README.md", () => {
   const root = repositoryRoot();
-  for (const skillFolder of sharedBlockSkillFolders) {
+  for (const skillFolder of lessonSkillFolders) {
     const dir = join(root, skillFolder);
     const skillPath = join(dir, "SKILL.md");
     expect({ skillFolder, exists: existsSync(skillPath) }).toEqual({
