@@ -60,7 +60,7 @@ describe("report add stamps format 2 build commits from git", () => {
     });
   });
 
-  test("no base, no git repository, non-ancestor base, unborn HEAD and detached HEAD each record unknown, not []", () => {
+  test("no base, no git repository, non-ancestor base and unborn HEAD each record unknown, not []", () => {
     inHarness(({ state, repo, records }) => {
       initRepo(repo, state);
       const base = commitFile(repo, state, "a.txt", "1\n", "first");
@@ -85,14 +85,14 @@ describe("report add stamps format 2 build commits from git", () => {
         "other branch",
       );
       runGit(repo, state, ["checkout", "main"]);
-      commitFile(repo, state, "main.txt", "m\n", "main advance");
+      const mainAdvance = commitFile(
+        repo,
+        state,
+        "main.txt",
+        "m\n",
+        "main advance",
+      );
       expect(addRecord(state, repo, ["--base", nonAncestor]).exitCode).toBe(0);
-      expect(storedCommits(records)).toBe("unknown");
-      expect(storedCommits(records)).not.toEqual([]);
-
-      rmSync(records, { recursive: true, force: true });
-      runGit(repo, state, ["checkout", "--detach", "HEAD"]);
-      expect(addRecord(state, repo, ["--base", base]).exitCode).toBe(0);
       expect(storedCommits(records)).toBe("unknown");
       expect(storedCommits(records)).not.toEqual([]);
 
@@ -102,6 +102,11 @@ describe("report add stamps format 2 build commits from git", () => {
       expect(addRecord(state, unborn, ["--base", base]).exitCode).toBe(0);
       expect(storedCommits(records)).toBe("unknown");
       expect(storedCommits(records)).not.toEqual([]);
+
+      rmSync(records, { recursive: true, force: true });
+      runGit(repo, state, ["checkout", "--detach", "HEAD"]);
+      expect(addRecord(state, repo, ["--base", base]).exitCode).toBe(0);
+      expect(storedCommits(records)).toEqual([mainAdvance]);
     });
   });
 
