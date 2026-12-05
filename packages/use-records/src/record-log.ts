@@ -1,6 +1,7 @@
 import {
   chmodSync,
   closeSync,
+  constants,
   fstatSync,
   fsyncSync,
   mkdirSync,
@@ -154,7 +155,7 @@ export function createRecordFiles(
         recursive: true,
         mode: folderMode,
       });
-      chmodSync(folder, folderMode);
+      if (firstCreated !== undefined) chmodSync(folder, folderMode);
       return createdAncestors(folder, firstCreated);
     },
     writeNew: (path, text) => {
@@ -179,9 +180,16 @@ export function createRecordFiles(
       }
     },
     readCapped: (path, maxBytes) => {
-      const descriptor = openSync(path, "r");
+      const descriptor = openSync(
+        path,
+        constants.O_RDONLY | constants.O_NONBLOCK,
+      );
       try {
-        if (fstatSync(descriptor).size > maxBytes) return { kind: "oversized" };
+        const stats = fstatSync(descriptor);
+        if (!stats.isFile()) {
+          throw new Error("Path is not a regular file.");
+        }
+        if (stats.size > maxBytes) return { kind: "oversized" };
         const bytes = readAtMost(descriptor, maxBytes + 1);
         return bytes.length > maxBytes
           ? { kind: "oversized" }

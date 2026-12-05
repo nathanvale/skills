@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { command, contractFor, station } from "agent-cli-kernel";
+import { stateAddon } from "agent-cli-kernel/addons/state";
 import {
   causes,
   noEffects,
@@ -12,11 +14,13 @@ import {
 import type { Host } from "./host.ts";
 import { recordLog } from "./record-log.ts";
 import { evaluateSwitch } from "./recording-switch.ts";
+import { switchOffCommand, switchOnCommand } from "./report-switch.ts";
+import type { SwitchState } from "./report-switch-pending.ts";
 import {
-  switchOffCommand,
-  switchOnCommand,
+  switchPendingCommand,
+  switchPendingIdentity,
   switchStatusCommand,
-} from "./report-switch.ts";
+} from "./report-switch-pending.ts";
 import { parseRuleLedger } from "./rule-ledger.ts";
 import type {
   Gap,
@@ -440,22 +444,38 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
   });
 }
 
-type ReportContract = ReturnType<typeof contractFor>;
+type ReportRuntime = {
+  readonly contract: ReturnType<typeof contractFor>;
+  readonly setup: {
+    readonly emergencyRecord: SwitchState["emergencyRecord"];
+  };
+};
 
 export function reportCli(
   definition: SkillDefinition,
   host: Host,
-): ReportContract {
+): ReportRuntime {
   const { skill } = definedSkill(definition);
-  return contractFor({
-    cli: definition.skill,
-    causes,
-    commands: [
-      reportAddCommand(definition, host),
-      switchOnCommand(skill.value, host),
-      switchOffCommand(skill.value, host),
-      switchStatusCommand(skill.value, host),
-    ],
-    installedAddons: [],
+  const state = stateAddon({
+    root: host.stateRoot.ok
+      ? join(host.stateRoot.root, "switch-state")
+      : "/invalid-state-root",
+    report: switchPendingIdentity(skill.value),
   });
+  return {
+    contract: contractFor({
+      cli: definition.skill,
+      causes,
+      commands: [
+        reportAddCommand(definition, host),
+        switchOnCommand(skill.value, state, host),
+        switchOffCommand(skill.value, state, host),
+        switchStatusCommand(skill.value, host),
+        switchPendingCommand(skill.value, state, host),
+      ],
+      state: state.descriptor,
+      installedAddons: ["state"],
+    }),
+    setup: { emergencyRecord: state.emergencyRecord },
+  };
 }

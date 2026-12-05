@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import { runInProcess } from "agent-cli-kernel";
 import { hostFrom, reportCli } from "../src/index.ts";
+import { createRecordFiles } from "../src/record-log.ts";
 import { entriesIn, matching, recordsIn } from "./support/report-cli.ts";
 
 const definition = {
@@ -38,18 +39,20 @@ async function invoke(
   now: Date,
   args: readonly string[],
   extraEnv: Readonly<Record<string, string | undefined>> = {},
+  filesOverride?: ReturnType<typeof createRecordFiles>,
 ) {
-  const run = runInProcess(
-    reportCli(definition, {
-      ...hostFrom(
-        { NATHANVALE_SKILLS_STATE_HOME: folder, ...extraEnv },
-        folder,
-        process.versions.bun,
-      ),
-      now: () => now,
-      newId: () => "fixed-id",
-    }),
+  const baseHost = hostFrom(
+    { NATHANVALE_SKILLS_STATE_HOME: folder, ...extraEnv },
+    folder,
+    process.versions.bun,
   );
+  const cli = reportCli(definition, {
+    ...baseHost,
+    now: () => now,
+    newId: () => "fixed-id",
+    files: filesOverride ?? baseHost.files,
+  });
+  const run = runInProcess(cli.contract, cli.setup);
   const ran = await run([...args]);
   if (ran.kind !== "envelope")
     throw new Error(`Expected an envelope, got ${ran.kind}.`);
@@ -71,7 +74,14 @@ describe("recording switch until-date boundary in Australia/Melbourne", () => {
       ]);
       expect(turnedOn).toMatchObject({
         result: {
-          causeCode: "SUCCESS_UNCHANGED",
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+          effects: {
+            completed: ["switch.write"],
+            remaining: [],
+            uncertain: [],
+            inventoryComplete: true,
+          },
           exitCode: 0,
           data: { state: "on", until: "2026-12-19" },
         },
@@ -129,7 +139,7 @@ describe("recording switch until-date boundary in Australia/Melbourne", () => {
           data: { outcome: "skipped", cause: "RECORDING_OFF" },
         },
       });
-      expect(entriesIn(folder)).toEqual(["switch.json"]);
+      expect(entriesIn(folder)).toEqual(["switch-state", "switch.json"]);
       expect(recordsIn(join(folder, "demo-design", "records"))).toEqual([]);
     });
   });
@@ -169,7 +179,14 @@ describe("recording switch until-date boundary in Australia/Melbourne", () => {
       ]);
       expect(accepted).toMatchObject({
         result: {
-          causeCode: "SUCCESS_UNCHANGED",
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+          effects: {
+            completed: ["switch.write"],
+            remaining: [],
+            uncertain: [],
+            inventoryComplete: true,
+          },
           exitCode: 0,
           data: { state: "on", until: "2026-12-20" },
         },
@@ -242,7 +259,14 @@ describe("recording switch refuses the whole class of invalid --until dates", ()
       ]);
       expect(ran).toMatchObject({
         result: {
-          causeCode: "SUCCESS_UNCHANGED",
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+          effects: {
+            completed: ["switch.write"],
+            remaining: [],
+            uncertain: [],
+            inventoryComplete: true,
+          },
           exitCode: 0,
           data: { state: "on", until: "2028-02-29" },
         },
@@ -292,6 +316,104 @@ describe("recording switch environment override and invalid values", () => {
             until: null,
             reason: "file",
             ignoredVariable: "maybe",
+          },
+        },
+      });
+    });
+  });
+
+  test("switch on with NATHANVALE_SKILLS_RECORDING=off notes that the variable keeps recording off", async () => {
+    await inFolderAsync(async (folder) => {
+      const turnedOn = await invoke(
+        folder,
+        now,
+        ["report", "switch", "on", "--until", "2026-12-19"],
+        { NATHANVALE_SKILLS_RECORDING: "off" },
+      );
+      expect(turnedOn).toMatchObject({
+        message:
+          "Recording switch is on until 2026-12-19 (Australia/Melbourne). Note: NATHANVALE_SKILLS_RECORDING=off is set and keeps recording off.",
+        result: {
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+          effects: {
+            completed: ["switch.write"],
+            remaining: [],
+            uncertain: [],
+            inventoryComplete: true,
+          },
+          exitCode: 0,
+          data: { state: "on", until: "2026-12-19" },
+        },
+      });
+    });
+  });
+});
+
+describe("recording switch durability-warning path reports completed transaction", () => {
+  const now = new Date("2026-12-05T02:00:00.000Z");
+
+  test("directory fsync failure after switch rename still reports SUCCESS_COMPLETED with switch.write in effects", async () => {
+    await inFolderAsync(async (folder) => {
+      const files = createRecordFiles(writeSync, () => {
+        const error = new Error("sync failed");
+        Reflect.set(error, "code", "EIO");
+        throw error;
+      });
+
+      const onResult = await invoke(
+        folder,
+        now,
+        ["report", "switch", "on"],
+        {},
+        files,
+      );
+      expect(onResult).toMatchObject({
+        message:
+          "Recording switch is on. Warning: Directory sync failed (EIO); durability was not confirmed.",
+        result: {
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+          effects: {
+            completed: ["switch.write"],
+            remaining: [],
+            uncertain: [],
+            inventoryComplete: true,
+          },
+          exitCode: 0,
+          data: {
+            state: "on",
+            until: null,
+            warning:
+              "Directory sync failed (EIO); durability was not confirmed.",
+          },
+        },
+      });
+
+      const offResult = await invoke(
+        folder,
+        now,
+        ["report", "switch", "off"],
+        {},
+        files,
+      );
+      expect(offResult).toMatchObject({
+        message:
+          "Recording switch is off. Warning: Directory sync failed (EIO); durability was not confirmed.",
+        result: {
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+          effects: {
+            completed: ["switch.write"],
+            remaining: [],
+            uncertain: [],
+            inventoryComplete: true,
+          },
+          exitCode: 0,
+          data: {
+            state: "off",
+            warning:
+              "Directory sync failed (EIO); durability was not confirmed.",
           },
         },
       });

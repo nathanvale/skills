@@ -35,6 +35,13 @@ const nodeDesignCli = join(
   "cli.mjs",
 );
 
+const switchWriteEffects = {
+  completed: ["switch.write"],
+  remaining: [],
+  uncertain: [],
+  inventoryComplete: true,
+} as const;
+
 const cleanAddArgs = [
   "report",
   "add",
@@ -116,7 +123,9 @@ describe("recording switch through the bundled CLI", () => {
         exitCode: 0,
         envelope: {
           result: {
-            causeCode: "SUCCESS_UNCHANGED",
+            causeCode: "SUCCESS_COMPLETED",
+            transactionState: "completed",
+            effects: switchWriteEffects,
             data: { state: "on", until: "2099-12-19" },
           },
         },
@@ -152,7 +161,12 @@ describe("recording switch through the bundled CLI", () => {
       ).toMatchObject({
         exitCode: 0,
         envelope: {
-          result: { causeCode: "SUCCESS_UNCHANGED", data: { state: "off" } },
+          result: {
+            causeCode: "SUCCESS_COMPLETED",
+            transactionState: "completed",
+            effects: switchWriteEffects,
+            data: { state: "off" },
+          },
         },
       });
 
@@ -185,32 +199,6 @@ describe("recording switch through the bundled CLI", () => {
         },
       });
       expect(recordsIn(records)).toHaveLength(1);
-    });
-  });
-
-  test("switch off writes no records folder at all", () => {
-    inState((state) => {
-      runCli(testDesignCli, ["report", "switch", "off", "--json"], {
-        cwd: state,
-        env: switchEnv(state),
-      });
-      const skipped = runCli(testDesignCli, cleanAddArgs, {
-        cwd: state,
-        env: switchEnv(state),
-      });
-      expect({
-        exitCode: skipped.exitCode,
-        envelope: envelopeOf(skipped),
-      }).toMatchObject({
-        exitCode: 0,
-        envelope: {
-          result: {
-            causeCode: "RECORDING_OFF",
-            data: { outcome: "skipped", cause: "RECORDING_OFF" },
-          },
-        },
-      });
-      expect(entriesIn(state)).toEqual(["switch.json"]);
     });
   });
 
@@ -328,7 +316,7 @@ describe("recording switch through the bundled CLI", () => {
           },
         },
       });
-      expect(entriesIn(state)).toEqual(["switch.json"]);
+      expect(entriesIn(state)).toEqual(["switch-state", "switch.json"]);
       expect(recordsIn(records)).toEqual([]);
     });
   });

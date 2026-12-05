@@ -10,7 +10,7 @@ export type CalendarDate = {
   readonly value: string;
 };
 
-type SwitchFile =
+export type SwitchFile =
   | {
       readonly format: 1;
       readonly state: "on";
@@ -32,7 +32,7 @@ type SwitchRead =
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable" };
 
-type SwitchWriteResult =
+export type SwitchWriteResult =
   | { readonly kind: "written"; readonly path: string }
   | {
       readonly kind: "written-unconfirmed";
@@ -154,6 +154,20 @@ function readSwitchFile(stateRoot: string, files: Host["files"]): SwitchRead {
       ? { kind: "missing" }
       : { kind: "unreadable" };
   }
+}
+
+export function switchFileMatches(
+  stateRoot: string,
+  expected: SwitchFile,
+  files: Host["files"],
+): boolean {
+  const read = readSwitchFile(stateRoot, files);
+  if (read.kind !== "read") return false;
+  if (expected.state === "off") return read.file.state === "off";
+  if (read.file.state !== "on") return false;
+  const actualUntil = read.file.until === null ? null : read.file.until.value;
+  const expectedUntil = expected.until === null ? null : expected.until.value;
+  return actualUntil === expectedUntil;
 }
 
 export function writeSwitchFile(
