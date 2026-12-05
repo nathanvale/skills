@@ -135,6 +135,10 @@ _Avoid_: rule registry, id list
 One JSON file a skill's `report add` writes about one use of that skill: its mode, task kind, **Rule id**s used, files opened, outcome (clean or a gap), pushback and a short note, stamped by the CLI with time, session and repository. Records live one per file under `<state root>/<skill>/records/`, where the state root is `$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`. Only `report add` writes one.
 _Avoid_: feedback entry, log line, sighting
 
+**Recording switch**:
+The shared `switch.json` file directly in the use-records state root (`$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`), controlled through `report switch on [--until YYYY-MM-DD]`, `report switch off`, and `report switch status` on the test-design, typescript-design, and node-design bundled CLIs, with `NATHANVALE_SKILLS_RECORDING=on|off` overriding the file. When off, past its inclusive Australia/Melbourne until date, missing, or unreadable, `report add` returns skipped with cause `RECORDING_OFF` and exit code 0 without writing anything.
+_Avoid_: trial toggle, recording flag
+
 **Record log**:
 The store behind **Use record**s in `@repo/use-records`: `recordLog({ root, format, parse, maxBytes, files })` gives `append`, which writes a temp file in the folder, renames it into place, and syncs the folder and any created ancestors (returning `appended`, `appended-unconfirmed` when the rename published the record but folder sync failed, or `failed` before rename), and `list`, which reads every record and counts the oversized, unparseable and unknown-format ones and the leftover temp files. It is shaped so it can move into agent-cli-kernel as an add-on.
 _Avoid_: ledger (the Google Contacts word), journal, state add-on

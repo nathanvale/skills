@@ -11,6 +11,7 @@ export {
   matching,
   recordsIn,
   runCli,
+  switchEnv,
 } from "./report-cli.ts";
 export { testSkillPackage } from "./skill-package.ts";
 
