@@ -289,7 +289,121 @@ describe("report add review and finding records", () => {
     }
   });
 
-  test("generated random linear histories blame the exact commit that last wrote the fixed line", () => {
+  test("fix over a path with a space records the right file, line and introducing commit alone and alongside another file", () => {
+    inTrial(({ state, repo, records }) => {
+      initRepo(repo, state);
+      commitFile(
+        repo,
+        state,
+        "a b.ts",
+        "const one = 1;\nconst two = 2;\nconst three = 3;\n",
+        "commit A adds spaced file",
+      );
+      const commitB = commitFile(
+        repo,
+        state,
+        "a b.ts",
+        "const one = 1;\nconst two = 20;\nconst three = 3;\n",
+        "commit B updates line 2",
+      );
+      const commitC = commitFile(
+        repo,
+        state,
+        "a b.ts",
+        "const one = 10;\nconst two = 200;\nconst three = 3;\n",
+        "commit C fixes lines 1 and 2",
+      );
+
+      const ran = runReport(state, repo, baseFixArgs);
+      expect(ran.exitCode).toBe(0);
+      expect(singleRecord(records)).toMatchObject({
+        file: "a b.ts",
+        line: 1,
+        fixedIn: commitC,
+        introducedBy: commitB,
+      });
+    });
+
+    inTrial(({ state, repo, records }) => {
+      initRepo(repo, state);
+      commitFile(
+        repo,
+        state,
+        "a b.ts",
+        "const one = 1;\nconst two = 2;\nconst three = 3;\n",
+        "commit A adds spaced file",
+      );
+      commitFile(
+        repo,
+        state,
+        "y.ts",
+        "export const y = 1;\n",
+        "commit A2 adds y.ts",
+      );
+      const commitB = commitFile(
+        repo,
+        state,
+        "a b.ts",
+        "const one = 1;\nconst two = 20;\nconst three = 3;\n",
+        "commit B updates line 2 of spaced file",
+      );
+      writeFileSync(
+        join(repo, "a b.ts"),
+        "const one = 10;\nconst two = 200;\nconst three = 3;\n",
+      );
+      writeFileSync(join(repo, "y.ts"), "export const y = 2;\n");
+      runGit(repo, state, ["add", "a b.ts", "y.ts"]);
+      runGit(repo, state, ["commit", "-m", "commit C fixes a b.ts and y.ts"]);
+      const commitC = runGit(repo, state, ["rev-parse", "HEAD"]);
+
+      const ran = runReport(state, repo, baseFixArgs);
+      expect(ran.exitCode).toBe(0);
+      expect(singleRecord(records)).toMatchObject({
+        file: "a b.ts",
+        line: 1,
+        fixedIn: commitC,
+        introducedBy: commitB,
+      });
+    });
+  });
+
+  test("fix removing a line starting with -- and changing a later hunk in the same file blames the newer commit", () => {
+    inTrial(({ state, repo, records }) => {
+      initRepo(repo, state);
+      commitFile(
+        repo,
+        state,
+        "src/query.sql",
+        "SELECT 0;\n-- old comment\nSELECT 1;\nSELECT 2;\nSELECT 3;\nSELECT 4;\nSELECT 5;\n",
+        "commit A adds sql file",
+      );
+      const commitB = commitFile(
+        repo,
+        state,
+        "src/query.sql",
+        "SELECT 0;\n-- old comment\nSELECT 1;\nSELECT 2;\nSELECT 3;\nSELECT 40;\nSELECT 5;\n",
+        "commit B updates line 6",
+      );
+      const commitC = commitFile(
+        repo,
+        state,
+        "src/query.sql",
+        "SELECT 0;\n-- fixed comment\nSELECT 1;\nSELECT 2;\nSELECT 3;\nSELECT 400;\nSELECT 5;\n",
+        "commit C fixes lines 2 and 6",
+      );
+
+      const ran = runReport(state, repo, baseFixArgs);
+      expect(ran.exitCode).toBe(0);
+      expect(singleRecord(records)).toMatchObject({
+        file: "src/query.sql",
+        line: 2,
+        fixedIn: commitC,
+        introducedBy: commitB,
+      });
+    });
+  });
+
+  test("generated random linear histories blame the exact commit that last wrote the fixed lines across hunks including -- lines", () => {
     let seed = 202612051;
     const nextInt = (max: number): number => {
       seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
@@ -300,9 +414,10 @@ describe("report add review and finding records", () => {
       inTrial(({ state, repo, records }) => {
         initRepo(repo, state);
         const lineCount = 8;
-        const lines = Array.from(
-          { length: lineCount },
-          (_unused, index) => `line-${String(index + 1)}-v0`,
+        const lines = Array.from({ length: lineCount }, (_unused, index) =>
+          index % 2 === 0
+            ? `-- line-${String(index + 1)}-v0`
+            : `line-${String(index + 1)}-v0`,
         );
         const initialSha = commitFile(
           repo,
@@ -311,15 +426,17 @@ describe("report add review and finding records", () => {
           `${lines.join("\n")}\n`,
           "initial",
         );
-        const lastWriter: string[] = Array.from(
+        const lastWriter: { sha: string; step: number }[] = Array.from(
           { length: lineCount },
-          () => initialSha,
+          () => ({ sha: initialSha, step: 0 }),
         );
 
         const edits = 4 + nextInt(6);
         for (let step = 1; step <= edits; step += 1) {
           const lineIndex = nextInt(lineCount);
-          lines[lineIndex] = `line-${String(lineIndex + 1)}-v${String(step)}`;
+          const prefix = lineIndex % 2 === 0 ? "-- " : "";
+          lines[lineIndex] =
+            `${prefix}line-${String(lineIndex + 1)}-v${String(step)}`;
           const sha = commitFile(
             repo,
             state,
@@ -327,12 +444,22 @@ describe("report add review and finding records", () => {
             `${lines.join("\n")}\n`,
             `edit-${String(step)}`,
           );
-          lastWriter[lineIndex] = sha;
+          lastWriter[lineIndex] = { sha, step };
         }
 
-        const fixedIndex = nextInt(lineCount);
-        const expectedIntroducer = lastWriter[fixedIndex];
-        lines[fixedIndex] = `line-${String(fixedIndex + 1)}-fixed`;
+        const firstFixed = nextInt(3) * 2;
+        const secondFixed =
+          firstFixed + 2 + nextInt(lineCount - firstFixed - 2);
+        const firstWriter = lastWriter[firstFixed];
+        const secondWriter = lastWriter[secondFixed];
+        if (firstWriter === undefined || secondWriter === undefined)
+          throw new Error("Missing writer entry in property test.");
+        const expectedIntroducer =
+          secondWriter.step >= firstWriter.step
+            ? secondWriter.sha
+            : firstWriter.sha;
+        lines[firstFixed] = `-- line-${String(firstFixed + 1)}-fixed`;
+        lines[secondFixed] = `line-${String(secondFixed + 1)}-fixed`;
         const fixSha = commitFile(
           repo,
           state,
@@ -346,7 +473,7 @@ describe("report add review and finding records", () => {
         const stored = singleRecord(records);
         expect(stored).toMatchObject({
           file: "src/target.ts",
-          line: fixedIndex + 1,
+          line: firstFixed + 1,
           fixedIn: fixSha,
           introducedBy: expectedIntroducer,
         });

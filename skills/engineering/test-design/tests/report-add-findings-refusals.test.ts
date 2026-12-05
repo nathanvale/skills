@@ -9,6 +9,7 @@ import {
   runReport,
   singleRecord,
 } from "./findings-harness.ts";
+import { runGit } from "./git-harness.ts";
 
 setDefaultTimeout(60_000);
 
@@ -216,6 +217,61 @@ describe("report add refuses stamped fields and invalid skill/rule none combinat
         expect(entriesIn(records)).toEqual([]);
         expect(entriesIn(noneRecords)).toEqual([]);
       }
+    });
+  });
+
+  test("malformed --introduced-by values are refused naming --introduced-by with nothing written while absent well-formed SHAs write unknown", () => {
+    const malformedIntroducedByCases: readonly (readonly [string, string])[] = [
+      ["non-hex characters", "xyz!"],
+      ["rev expression", "HEAD~1"],
+      ["branch name", "feature-branch"],
+      ["main branch", "main"],
+      ["3-character hex", "abc"],
+      ["41-character hex", "a".repeat(41)],
+    ];
+
+    inTrial(({ state, repo, records }) => {
+      const { commitA, commitC } = buildBugHistory(repo, state);
+      runGit(repo, state, ["branch", "feature-branch", commitA]);
+
+      for (const [, badValue] of malformedIntroducedByCases) {
+        const refused = runReport(state, repo, [
+          ...baseFixArgs,
+          "--introduced-by",
+          badValue,
+        ]);
+        expect(refused).toMatchObject({
+          exitCode: 3,
+          envelope: {
+            message: matching(/--introduced-by/),
+            result: { causeCode: "DOMAIN_REPORT_INTRODUCED_BY_INVALID" },
+          },
+        });
+        expect(entriesIn(records)).toEqual([]);
+      }
+
+      const absent = runReport(state, repo, [
+        ...baseFixArgs,
+        "--introduced-by",
+        "f".repeat(40),
+      ]);
+      expect(absent.exitCode).toBe(0);
+      expect(singleRecord(records)).toMatchObject({
+        introducedBy: "unknown",
+        fixedIn: commitC,
+      });
+
+      rmSync(records, { recursive: true, force: true });
+      const uppercaseShort = runReport(state, repo, [
+        ...baseFixArgs,
+        "--introduced-by",
+        commitA.slice(0, 8).toUpperCase(),
+      ]);
+      expect(uppercaseShort.exitCode).toBe(0);
+      expect(singleRecord(records)).toMatchObject({
+        introducedBy: commitA,
+        fixedIn: commitC,
+      });
     });
   });
 });

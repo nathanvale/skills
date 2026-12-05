@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { testFolder } from "@repo/test-support";
+import { parseFixDiff } from "../src/git-blame.ts";
 import type { GitRunResult, GitRunner } from "../src/git-commits.ts";
 import {
   blameReviewFinding,
@@ -329,4 +330,64 @@ describe("review and finding git stamping with injected GitRunner", () => {
       introducedBy: "unknown",
     });
   });
+
+  test("parseFixDiff unquotes git-quoted paths and reports unrepresentable quoted paths as unknown rather than a later file", () => {
+    const quotedDoubleQuote = [
+      'diff --git "a/src/a\\"b.ts" "b/src/a\\"b.ts"',
+      "index 1111111..2222222 100644",
+      '--- "a/src/a\\"b.ts"',
+      '+++ "b/src/a\\"b.ts"',
+      "@@ -2 +2 @@",
+      "-old",
+      "+new",
+    ].join("\n");
+    expect(parseFixDiff(quotedDoubleQuote)).toEqual({
+      file: must(sourceFile('src/a"b.ts')),
+      line: must(lineNumber(2)),
+      targets: [{ file: 'src/a"b.ts', ranges: [[2, 2]] }],
+    });
+
+    const quotedControlAndOther = [
+      'diff --git "a/src/a\\tb.ts" "b/src/a\\tb.ts"',
+      "index 1111111..2222222 100644",
+      '--- "a/src/a\\tb.ts"',
+      '+++ "b/src/a\\tb.ts"',
+      "@@ -1 +1 @@",
+      "-old",
+      "+new",
+      "diff --git a/y.ts b/y.ts",
+      "index 1111111..2222222 100644",
+      "--- a/y.ts",
+      "+++ b/y.ts",
+      "@@ -3 +3 @@",
+      "-y1",
+      "+y2",
+    ].join("\n");
+    expect(parseFixDiff(quotedControlAndOther)).toEqual({
+      file: "unknown",
+      line: "unknown",
+      targets: [
+        { file: "src/a\tb.ts", ranges: [[1, 1]] },
+        { file: "y.ts", ranges: [[3, 3]] },
+      ],
+    });
+  });
+
+  test.each([
+    ["non-hex", "xyz!"],
+    ["rev expression", "HEAD~1"],
+    ["branch name", "main"],
+    ["3-char hex", "abc"],
+    ["41-char hex", "a".repeat(41)],
+  ])(
+    "stampFixFinding refuses malformed --introduced-by (%s) without calling git",
+    async (_label, badSha) => {
+      const git = scriptedGit({});
+      expect(await stampFixFinding(badSha, git)).toEqual({
+        ok: false,
+        kind: "malformed",
+        raw: badSha,
+      });
+    },
+  );
 });

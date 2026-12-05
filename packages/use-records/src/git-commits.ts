@@ -143,6 +143,12 @@ function hasControlCharacter(value: string): boolean {
   return false;
 }
 
+const introducedByShaPattern = /^[0-9a-f]{4,40}$/i;
+
+function isValidIntroducedBySha(value: string): boolean {
+  return introducedByShaPattern.test(value);
+}
+
 function isInvalidBaseSyntax(base: string): boolean {
   return (
     base.startsWith("-") ||
@@ -305,7 +311,7 @@ export async function stampFixFinding(
   introducedByRaw: string | null,
   git: GitRunner,
 ): Promise<FixStampResult> {
-  if (introducedByRaw !== null && isInvalidBaseSyntax(introducedByRaw))
+  if (introducedByRaw !== null && !isValidIntroducedBySha(introducedByRaw))
     return { ok: false, kind: "malformed", raw: introducedByRaw };
 
   const headSha = await headCommit(git);
