@@ -1,157 +1,20 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testFolder } from "@repo/test-support";
+import { entriesIn, matching } from "@repo/use-records/testing";
 import {
-  baseEnv,
-  entriesIn,
-  envelopeOf,
-  matching,
-  recordsIn,
-  runCli,
-} from "@repo/use-records/testing";
+  addRecord,
+  commitFile,
+  expectBaseRefused,
+  fastImportLinear,
+  findAmbiguousPrefix,
+  inHarness,
+  initRepo,
+  runGit,
+  storedCommits,
+} from "./git-harness.ts";
 
 setDefaultTimeout(60_000);
-
-const cli = join(import.meta.dir, "..", "dist", "cli.mjs");
-
-const cleanArgs = [
-  "report",
-  "add",
-  "--mode",
-  "steer",
-  "--task-kind",
-  "durable-state",
-  "--outcome",
-  "clean",
-  "--pushback",
-  "none",
-] as const;
-
-function gitEnv(home: string): Record<string, string> {
-  return {
-    PATH: process.env.PATH ?? "",
-    HOME: home,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_TERMINAL_PROMPT: "0",
-    GIT_AUTHOR_NAME: "Test Author",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test Author",
-    GIT_COMMITTER_EMAIL: "test@example.com",
-    GIT_AUTHOR_DATE: "2026-12-05T00:00:00Z",
-    GIT_COMMITTER_DATE: "2026-12-05T00:00:00Z",
-  };
-}
-
-function runGit(
-  cwd: string,
-  home: string,
-  args: readonly string[],
-  stdin?: string,
-): string {
-  const ran = Bun.spawnSync(["git", "--no-pager", ...args], {
-    cwd,
-    env: gitEnv(home),
-    stdin: stdin === undefined ? "ignore" : Buffer.from(stdin, "utf8"),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 20_000,
-  });
-  if (ran.exitCode !== 0)
-    throw new Error(
-      `git ${args.join(" ")} failed (${String(ran.exitCode)}): ${ran.stderr.toString()}`,
-    );
-  return ran.stdout.toString().trim();
-}
-
-function initRepo(repo: string, home: string): void {
-  mkdirSync(repo, { recursive: true });
-  runGit(repo, home, ["init", "-b", "main"]);
-}
-
-function commitFile(
-  repo: string,
-  home: string,
-  file: string,
-  content: string,
-  message: string,
-): string {
-  writeFileSync(join(repo, file), content);
-  runGit(repo, home, ["add", file]);
-  runGit(repo, home, ["commit", "-m", message]);
-  return runGit(repo, home, ["rev-parse", "HEAD"]);
-}
-
-function inHarness<T>(
-  run: (harness: {
-    readonly state: string;
-    readonly repo: string;
-    readonly records: string;
-  }) => T,
-): T {
-  const root = testFolder("skills-rt-63-");
-  const state = join(root, "state");
-  const repo = join(root, "repo");
-  mkdirSync(state, { recursive: true });
-  mkdirSync(repo, { recursive: true });
-  try {
-    return run({ state, repo, records: join(state, "test-design", "records") });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-function addRecord(
-  state: string,
-  cwd: string,
-  extraArgs: readonly string[] = [],
-  extraEnv: Readonly<Record<string, string>> = {},
-) {
-  const ran = runCli(cli, [...cleanArgs, ...extraArgs, "--json"], {
-    cwd,
-    env: { ...baseEnv(state), GIT_CONFIG_NOSYSTEM: "1", ...extraEnv },
-  });
-  return { exitCode: ran.exitCode, envelope: envelopeOf(ran) };
-}
-
-function storedCommits(records: string): unknown {
-  const [stored, ...others] = recordsIn(records);
-  expect(others).toEqual([]);
-  if (stored === undefined) throw new Error("Expected one stored record.");
-  return Reflect.get(Object(stored.body), "commits");
-}
-
-function fastImportLinear(repo: string, home: string, count: number): string[] {
-  const lines: string[] = [];
-  for (let index = 1; index <= count; index += 1) {
-    const stamp = String(1_764_892_800 + index);
-    lines.push("commit refs/heads/main");
-    lines.push(`mark :${String(index)}`);
-    lines.push(`committer Test Author <test@example.com> ${stamp} +0000`);
-    const message = `commit ${String(index)}\n`;
-    lines.push(`data ${String(Buffer.byteLength(message))}`);
-    lines.push(message);
-    if (index > 1) lines.push(`from :${String(index - 1)}`);
-    lines.push("M 100644 inline counter.txt");
-    const body = `${String(index)}\n`;
-    lines.push(`data ${String(Buffer.byteLength(body))}`);
-    lines.push(body);
-  }
-  lines.push("done");
-  runGit(repo, home, ["fast-import", "--quiet"], `${lines.join("\n")}\n`);
-  runGit(repo, home, ["checkout", "-f", "main"]);
-  return runGit(repo, home, ["rev-list", "--reverse", "HEAD"]).split("\n");
-}
-
-function findAmbiguousPrefix(shas: readonly string[]): string | null {
-  const seen = new Set<string>();
-  for (const commit of shas) {
-    const prefix = commit.slice(0, 4);
-    if (seen.has(prefix)) return prefix;
-    seen.add(prefix);
-  }
-  return null;
-}
 
 describe("report add stamps format 2 build commits from git", () => {
   test("zero, one and many commits from --base are listed newest first as full 40-char SHAs", () => {
@@ -239,7 +102,7 @@ describe("report add stamps format 2 build commits from git", () => {
     });
   });
 
-  test("short SHA base expands to full SHA; unknown base and ambiguous short SHA are refused and write nothing", () => {
+  test("short SHA base expands to full SHA; unknown well-formed bases record unknown; ambiguous short SHA is refused naming its source", () => {
     inHarness(({ state, repo, records }) => {
       initRepo(repo, state);
       const shas = fastImportLinear(repo, state, 600);
@@ -251,25 +114,27 @@ describe("report add stamps format 2 build commits from git", () => {
       expect(addRecord(state, repo, ["--base", shortBase]).exitCode).toBe(0);
       expect(storedCommits(records)).toEqual(expected);
 
+      const missingFullSha = "f".repeat(40);
       rmSync(records, { recursive: true, force: true });
-      const unknownBase = addRecord(state, repo, ["--base", "deadbeefdead"]);
-      expect(unknownBase).toMatchObject({
-        exitCode: 3,
-        envelope: {
-          message: matching(
-            /deadbeefdead could not be resolved to a commit.*Repair: /,
-          ),
-          result: {
-            causeCode: "DOMAIN_REPORT_BASE_INVALID",
-            repairAction: matching(/^Repair: /),
-          },
-        },
-      });
       expect(
-        String(Reflect.get(Object(unknownBase.envelope), "message")),
-      ).not.toMatch(/ambiguous/i);
-      expect(entriesIn(records)).toEqual([]);
+        addRecord(state, repo, [], { NATHANVALE_SKILLS_BASE: missingFullSha })
+          .exitCode,
+      ).toBe(0);
+      expect(storedCommits(records)).toBe("unknown");
 
+      rmSync(records, { recursive: true, force: true });
+      expect(addRecord(state, repo, ["--base", missingFullSha]).exitCode).toBe(
+        0,
+      );
+      expect(storedCommits(records)).toBe("unknown");
+
+      rmSync(records, { recursive: true, force: true });
+      expect(addRecord(state, repo, ["--base", "deadbeefdead"]).exitCode).toBe(
+        0,
+      );
+      expect(storedCommits(records)).toBe("unknown");
+
+      rmSync(records, { recursive: true, force: true });
       let pool = shas;
       let ambiguous = findAmbiguousPrefix(pool);
       if (ambiguous === null) {
@@ -279,21 +144,81 @@ describe("report add stamps format 2 build commits from git", () => {
       if (ambiguous === null)
         throw new Error("Could not construct an ambiguous 4-char SHA prefix.");
 
-      const ambiguousResult = addRecord(state, repo, ["--base", ambiguous]);
-      expect(ambiguousResult).toMatchObject({
-        exitCode: 3,
-        envelope: {
-          message: matching(new RegExp(`${ambiguous} is ambiguous.*Repair: `)),
-          result: {
-            causeCode: "DOMAIN_REPORT_BASE_INVALID",
-            repairAction: matching(/^Repair: /),
-          },
-        },
-      });
-      expect(
-        String(Reflect.get(Object(ambiguousResult.envelope), "message")),
-      ).not.toContain("could not be resolved");
-      expect(entriesIn(records)).toEqual([]);
+      expectBaseRefused(
+        addRecord(state, repo, ["--base", ambiguous]),
+        "--base",
+        records,
+        "ambiguous",
+        ambiguous,
+      );
+      expectBaseRefused(
+        addRecord(state, repo, [], { NATHANVALE_SKILLS_BASE: ambiguous }),
+        "NATHANVALE_SKILLS_BASE",
+        records,
+        "ambiguous",
+        ambiguous,
+      );
+    });
+  });
+
+  test("malformed bases and non-commit objects are refused naming their source and write nothing", () => {
+    inHarness(({ state, repo, records }) => {
+      initRepo(repo, state);
+      const c1 = commitFile(repo, state, "a.txt", "1\n", "one");
+      const c2 = commitFile(repo, state, "a.txt", "2\n", "two");
+      const treeSha = runGit(repo, state, ["rev-parse", "HEAD^{tree}"]);
+      const blobSha = runGit(repo, state, ["rev-parse", "HEAD:a.txt"]);
+
+      const flagCases: readonly (readonly string[])[] = [
+        ["--base=-x"],
+        ["--base", `${c1}..${c2}`],
+        ["--base", ":/one"],
+        ["--base", `${c1} extra`],
+        ["--base", treeSha],
+        ["--base", blobSha],
+      ];
+      for (const extraArgs of flagCases) {
+        expectBaseRefused(
+          addRecord(state, repo, extraArgs),
+          "--base",
+          records,
+          "malformed",
+        );
+      }
+
+      const envCases = [
+        "-x",
+        `${c1}..${c2}`,
+        ":/one",
+        `${c1} extra`,
+        treeSha,
+        blobSha,
+      ];
+      for (const badEnvBase of envCases) {
+        expectBaseRefused(
+          addRecord(state, repo, [], { NATHANVALE_SKILLS_BASE: badEnvBase }),
+          "NATHANVALE_SKILLS_BASE",
+          records,
+          "malformed",
+        );
+      }
+    });
+  });
+
+  test("tags, branches and relative refs like HEAD~2 continue to resolve and stamp commits", () => {
+    inHarness(({ state, repo, records }) => {
+      initRepo(repo, state);
+      commitFile(repo, state, "a.txt", "1\n", "one");
+      runGit(repo, state, ["tag", "v1"]);
+      runGit(repo, state, ["branch", "start"]);
+      const c2 = commitFile(repo, state, "a.txt", "2\n", "two");
+      const c3 = commitFile(repo, state, "a.txt", "3\n", "three");
+
+      for (const ref of ["v1", "start", "HEAD~2"]) {
+        rmSync(records, { recursive: true, force: true });
+        expect(addRecord(state, repo, ["--base", ref]).exitCode).toBe(0);
+        expect(storedCommits(records)).toEqual([c3, c2]);
+      }
     });
   });
 

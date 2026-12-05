@@ -23,16 +23,16 @@ type StampResult =
   | { readonly ok: true; readonly commits: Commits }
   | {
       readonly ok: false;
-      readonly kind: "ambiguous" | "unresolved";
+      readonly kind: "ambiguous" | "malformed";
       readonly raw: string;
     };
 
 type ResolvedBase =
   | { readonly kind: "sha"; readonly sha: Sha }
-  | { readonly kind: "unavailable" }
+  | { readonly kind: "unknown" }
   | {
       readonly kind: "invalid";
-      readonly reason: "ambiguous" | "unresolved";
+      readonly reason: "ambiguous" | "malformed";
     };
 
 const gitTimeoutMilliseconds = 5_000;
@@ -128,8 +128,23 @@ function parseShaLines(stdout: string): readonly Sha[] | null {
   return commits;
 }
 
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function isInvalidBaseSyntax(base: string): boolean {
-  return base.startsWith("-") || /\s/.test(base) || base.includes("\0");
+  return (
+    base.startsWith("-") ||
+    /\s/.test(base) ||
+    hasControlCharacter(base) ||
+    base.includes("..") ||
+    base.includes(":") ||
+    /[?*[\]\\]/.test(base)
+  );
 }
 
 async function headCommit(git: GitRunner): Promise<Sha | null> {
@@ -147,22 +162,18 @@ async function resolveBaseCommit(
   base: string,
   git: GitRunner,
 ): Promise<ResolvedBase> {
-  if (isInvalidBaseSyntax(base))
-    return { kind: "invalid", reason: "unresolved" };
   const resolved = await git(["rev-parse", "--verify", `${base}^{commit}`]);
   if (!resolved.ok) {
-    if (resolved.kind === "unavailable") return { kind: "unavailable" };
-    return {
-      kind: "invalid",
-      reason: resolved.stderr.toLowerCase().includes("ambiguous")
-        ? "ambiguous"
-        : "unresolved",
-    };
+    if (resolved.kind === "unavailable") return { kind: "unknown" };
+    const stderr = resolved.stderr.toLowerCase();
+    if (stderr.includes("ambiguous"))
+      return { kind: "invalid", reason: "ambiguous" };
+    if (stderr.includes("expected commit type"))
+      return { kind: "invalid", reason: "malformed" };
+    return { kind: "unknown" };
   }
   const parsed = sha(resolved.stdout.trim());
-  return parsed.ok
-    ? { kind: "sha", sha: parsed.value }
-    : { kind: "invalid", reason: "unresolved" };
+  return parsed.ok ? { kind: "sha", sha: parsed.value } : { kind: "unknown" };
 }
 
 export async function stampBuildCommits(
@@ -171,10 +182,12 @@ export async function stampBuildCommits(
 ): Promise<StampResult> {
   if (base === null || base.length === 0)
     return { ok: true, commits: "unknown" };
+  if (isInvalidBaseSyntax(base))
+    return { ok: false, kind: "malformed", raw: base };
   const headSha = await headCommit(git);
   if (headSha === null) return { ok: true, commits: "unknown" };
   const resolved = await resolveBaseCommit(base, git);
-  if (resolved.kind === "unavailable") return { ok: true, commits: "unknown" };
+  if (resolved.kind === "unknown") return { ok: true, commits: "unknown" };
   if (resolved.kind === "invalid")
     return { ok: false, kind: resolved.reason, raw: base };
   if (resolved.sha.value === headSha.value) return { ok: true, commits: [] };

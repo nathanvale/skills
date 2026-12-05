@@ -208,6 +208,19 @@ export function checkSwitchGate(host: Host): SwitchDecision {
     : { kind: "proceed" };
 }
 
+type BaseSource = "--base" | "NATHANVALE_SKILLS_BASE";
+
+function baseInputFrom(
+  input: ReportAddInput,
+  host: Host,
+): { readonly value: string; readonly source: BaseSource } | null {
+  if (input["--base"] !== undefined)
+    return { value: input["--base"], source: "--base" };
+  if (host.base !== null)
+    return { value: host.base, source: "NATHANVALE_SKILLS_BASE" };
+  return null;
+}
+
 export async function prepareRecord(
   input: ReportAddInput,
   skill: DefinedSkill["skill"],
@@ -222,14 +235,19 @@ export async function prepareRecord(
   const git =
     host.git ??
     gitRunnerFor(programs, parsePath, host.cwd, host.gitPath, host.envPath);
-  const stamped = await stampBuildCommits(input["--base"] ?? host.base, git);
-  if (!stamped.ok)
-    return refusal(
-      "DOMAIN_REPORT_BASE_INVALID",
-      stamped.kind === "ambiguous"
-        ? `--base ${stamped.raw} is ambiguous; nothing was recorded. Repair: ${repairs.base}`
-        : `--base ${stamped.raw} could not be resolved to a commit; nothing was recorded. Repair: ${repairs.base}`,
-    );
+  const baseInput = baseInputFrom(input, host);
+  let commits: UseRecord["commits"] = "unknown";
+  if (baseInput !== null) {
+    const stamped = await stampBuildCommits(baseInput.value, git);
+    if (!stamped.ok)
+      return refusal(
+        "DOMAIN_REPORT_BASE_INVALID",
+        stamped.kind === "ambiguous"
+          ? `${baseInput.source} ${stamped.raw} is ambiguous; nothing was recorded. Repair: ${repairs.base}`
+          : `${baseInput.source} ${stamped.raw} is not a valid commit base; nothing was recorded. Repair: ${repairs.base}`,
+      );
+    commits = stamped.commits;
+  }
   const time = instant(host.now().toISOString());
   if (!time.ok) throw new Error(time.reason);
   const record: UseRecord = {
@@ -245,7 +263,7 @@ export async function prepareRecord(
     outcome: checked.value.outcome,
     pushback: member(input["--pushback"], pushbacks),
     repository: host.repository,
-    commits: stamped.commits,
+    commits,
     note: checked.value.noteText,
   };
   const serializedBytes = utf8Bytes(formatUseRecord(record));

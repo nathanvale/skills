@@ -209,7 +209,7 @@ function makeReportAddCommand(
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_BASE_INVALID",
         trigger:
-          "--base or NATHANVALE_SKILLS_BASE could not be resolved to one commit (unknown or ambiguous short SHA).",
+          "--base or NATHANVALE_SKILLS_BASE is malformed, names a non-commit object, or is an ambiguous short SHA.",
         guidance: { next: { kind: "instruction", text: baseRepair } },
         repairAction: `Repair: ${baseRepair}`,
         independentObservable: "The records folder gained no file.",

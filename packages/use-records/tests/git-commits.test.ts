@@ -58,7 +58,31 @@ describe("stampBuildCommits with injected GitRunner", () => {
     });
   });
 
-  test("a base starting with a hyphen is refused without being passed to rev-parse", async () => {
+  test.each([
+    ["leading dash", "--all"],
+    ["range", `${shaA}..${shaB}`],
+    ["search syntax", ":/commit"],
+    ["whitespace", `${shaA} extra`],
+  ])(
+    "a malformed base (%s) is refused without being passed to rev-parse",
+    async (_label, badBase) => {
+      const git = scriptedGit({
+        "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+        "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+        "rev-parse --verify --quiet HEAD^{commit}": {
+          ok: true,
+          stdout: `${shaB}\n`,
+        },
+      });
+      expect(await stampBuildCommits(badBase, git)).toEqual({
+        ok: false,
+        kind: "malformed",
+        raw: badBase,
+      });
+    },
+  );
+
+  test("a well-formed base that git cannot resolve returns unknown", async () => {
     const git = scriptedGit({
       "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
       "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
@@ -66,11 +90,38 @@ describe("stampBuildCommits with injected GitRunner", () => {
         ok: true,
         stdout: `${shaB}\n`,
       },
+      [`rev-parse --verify ${shaA}^{commit}`]: {
+        ok: false,
+        kind: "exit",
+        exitCode: 128,
+        stderr: "fatal: Needed a single revision\n",
+      },
     });
-    expect(await stampBuildCommits("--all", git)).toEqual({
+    expect(await stampBuildCommits(shaA, git)).toEqual({
+      ok: true,
+      commits: "unknown",
+    });
+  });
+
+  test("a non-commit object (tree or blob) is refused as malformed", async () => {
+    const git = scriptedGit({
+      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+      "rev-parse --verify --quiet HEAD^{commit}": {
+        ok: true,
+        stdout: `${shaB}\n`,
+      },
+      [`rev-parse --verify ${shaA}^{commit}`]: {
+        ok: false,
+        kind: "exit",
+        exitCode: 128,
+        stderr: `error: ${shaA}^{commit}: expected commit type, but the object dereferences to tree type\nfatal: Needed a single revision\n`,
+      },
+    });
+    expect(await stampBuildCommits(shaA, git)).toEqual({
       ok: false,
-      kind: "unresolved",
-      raw: "--all",
+      kind: "malformed",
+      raw: shaA,
     });
   });
 
