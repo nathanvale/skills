@@ -19,7 +19,7 @@ Fallow recorded hits live in `recorded-hits/`; `bun run check` fails when a fixe
 Build portable skill CLIs and bundles: `bun run build:bundles`
 Prune one package with its runtime dependencies only: `bun run prune @repo/<package> --out-dir=<dir>` (the out-dir must be new or empty; it turns `affectedUsingTaskInputs` off for the prune, which otherwise keeps the build and test tooling)
 Package `AGENTS.md` facts: `bun run agents:sync` rewrites the generated package-facts block from `package.json` and `turbo.json`; `bun run agents:check` refuses a stale one. Hand-write at most five gotcha lines outside the block.
-Shared skill text (owned copies, the Review steps and the Steer done line in test-design, typescript-design, node-design and bun-design): edit its source in `skills/marked-blocks/`, then `bun run blocks:sync`; `bun run blocks:check` (in `bun run check`) refuses a copy that drifted.
+Shared skill text (owned copies, the Review steps and the Steer done line in test-design, typescript-design, node-design, bun-design and swift-design): edit its source in `skills/marked-blocks/`, then `bun run blocks:sync`; `bun run blocks:check` (in `bun run check`) refuses a copy that drifted.
 Stop gate: the Claude Code Stop hook in `.claude/settings.json` runs `skills stop-gate` (`turbo run build test --affected`); it blocks a stop while tasks fail and steps aside after three blocked stops in a row.
 Unfinished changes from `prune`, `stop-gate` or `agents sync`: `bun run start -- pending`
 Smoke: `bun run start -- --help`
