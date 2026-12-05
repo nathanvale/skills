@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { UseRecord } from "../src/use-record.ts";
+import type { BuildRecord } from "../src/use-record.ts";
 import {
   formatUseRecord,
   instant,
@@ -23,7 +23,7 @@ function must<T>(
 const sampleSha = "a".repeat(40);
 const secondSha = "b".repeat(40);
 
-const written: UseRecord = {
+const written: BuildRecord = {
   format: 2,
   kind: "build",
   time: must(instant("2026-12-03T09:33:00.000Z")),
@@ -66,12 +66,12 @@ test("every record report add can write reads back as the same record", () => {
     ok: true,
     value: written,
   });
-  const emptyCommits: UseRecord = { ...written, commits: [] };
+  const emptyCommits: BuildRecord = { ...written, commits: [] };
   expect(parseUseRecord(formatUseRecord(emptyCommits))).toEqual({
     ok: true,
     value: emptyCommits,
   });
-  const unknownCommits: UseRecord = { ...written, commits: "unknown" };
+  const unknownCommits: BuildRecord = { ...written, commits: "unknown" };
   expect(parseUseRecord(formatUseRecord(unknownCommits))).toEqual({
     ok: true,
     value: unknownCommits,
@@ -104,14 +104,12 @@ test.each([
     { problem: "unknown-format", field: "kind" },
   ],
   [
-    "format 2 with review kind",
-    formatUseRecord(written).replace('"kind": "build"', '"kind": "review"'),
-    { problem: "unknown-format", field: "kind" },
-  ],
-  [
-    "format 2 with finding kind",
-    formatUseRecord(written).replace('"kind": "build"', '"kind": "finding"'),
-    { problem: "unknown-format", field: "kind" },
+    "format 2 build with skill none",
+    formatUseRecord(written).replace(
+      '"skill": "test-design"',
+      '"skill": "none"',
+    ),
+    { problem: "unparseable", field: "skill" },
   ],
   [
     "format 2 missing kind",

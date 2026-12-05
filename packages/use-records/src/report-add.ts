@@ -18,13 +18,17 @@ import {
   repairs,
 } from "./report-prepare.ts";
 import {
+  allPriorities,
+  findingSources,
   formatUseRecord,
   gapKinds,
+  maxLineNumber,
   modes,
   noteMaxBytes,
   parseUseRecord,
   pushbacks,
   recordFile,
+  recordKinds,
   recordMaxBytes,
 } from "./use-record.ts";
 
@@ -78,67 +82,68 @@ function makeReportAddCommand(
 ) {
   const { skill, rules } = definedSkill(definition);
   const identity = `${skill.value}.report.add`;
-  const {
-    base: baseRepair,
-    state: stateRepair,
-    note: noteRepair,
-    gap: gapRepair,
-  } = repairs;
-  const writeRepair = repairs.write;
+  const ruleChoices = [...rules, "none"] as const;
   return command({
     identity,
     route: ["report", "add"],
-    summary: `Record one use of ${skill.value}: its mode, task kind, rules used, files opened, outcome and pushback. The CLI stamps time, session, repository and commits.`,
+    summary: `Record one ${skill.value} build, review or finding record. The CLI stamps time, session, repository, commits and blame.`,
     input: {
       arguments: [],
       options: [
-        stringOption("--mode", "The mode this use ran in.", {
-          required: true,
+        stringOption(
+          "--kind",
+          "Record kind: build (default), review or finding.",
+          { required: false, repeatable: false, choices: recordKinds },
+        ),
+        stringOption("--mode", "Build: the mode this use ran in.", {
+          required: false,
           repeatable: false,
           choices: modes,
         }),
-        stringOption("--task-kind", "What kind of work this use was.", {
-          required: true,
+        stringOption("--task-kind", "Build: what kind of work this use was.", {
+          required: false,
           repeatable: false,
           choices: definition.taskKinds,
         }),
-        stringOption("--rule", "A rule id this use applied; repeat it.", {
-          required: false,
-          repeatable: true,
-          choices: rules,
-        }),
+        stringOption(
+          "--rule",
+          "Build: rule id applied (repeatable). Finding: the rule that should have caught it (or none with --skill none on a fix finding).",
+          { required: false, repeatable: true, choices: ruleChoices },
+        ),
         stringOption(
           "--file",
-          "A file of the skill this use opened; repeat it.",
+          "Build: skill file opened (repeatable). Review finding: repository file path.",
           {
             required: false,
             repeatable: true,
-            choices: definition.files,
+            choices: null,
+            minLength: 1,
+            maxLength: 1024,
           },
         ),
-        stringOption("--outcome", "clean, or gap when the skill fell short.", {
-          required: true,
-          repeatable: false,
-          choices: ["clean", "gap"],
-        }),
-        stringOption("--gap", "With --outcome gap: how the skill fell short.", {
-          required: false,
-          repeatable: false,
-          choices: gapKinds,
-        }),
+        stringOption(
+          "--outcome",
+          "Build: clean, or gap when the skill fell short.",
+          { required: false, repeatable: false, choices: ["clean", "gap"] },
+        ),
+        stringOption(
+          "--gap",
+          "Build (--outcome gap) or finding: how the skill fell short.",
+          { required: false, repeatable: false, choices: gapKinds },
+        ),
         stringOption(
           "--gap-rule",
-          "With --outcome gap: the rule the gap concerns; for missing-rule, the nearest rule.",
+          "Build (--outcome gap): the rule the gap concerns; for missing-rule, the nearest rule.",
           { required: false, repeatable: false, choices: rules },
         ),
         stringOption(
           "--pushback",
-          "disagreed when the person or reviewer disagreed with the skill's advice; otherwise none.",
-          { required: true, repeatable: false, choices: pushbacks },
+          "Build: disagreed when the person or reviewer disagreed with the skill's advice; otherwise none.",
+          { required: false, repeatable: false, choices: pushbacks },
         ),
         stringOption(
           "--note",
-          `One plain sentence about this use, at most ${String(noteMaxBytes)} UTF-8 bytes; no code, secrets or paths.`,
+          `One plain sentence about this record, at most ${String(noteMaxBytes)} UTF-8 bytes; no code, secrets or paths.`,
           {
             required: false,
             repeatable: false,
@@ -149,7 +154,7 @@ function makeReportAddCommand(
         ),
         stringOption(
           "--base",
-          "Starting commit SHA (full or unambiguous short) for stamping commits; overrides NATHANVALE_SKILLS_BASE.",
+          "Build: starting commit SHA (full or unambiguous short) for stamping commits; overrides NATHANVALE_SKILLS_BASE.",
           {
             required: false,
             repeatable: false,
@@ -157,6 +162,89 @@ function makeReportAddCommand(
             minLength: 1,
             maxLength: 128,
           },
+        ),
+        stringOption(
+          "--clean-rule",
+          "Review: a rule id checked and found clean; repeat it.",
+          { required: false, repeatable: true, choices: rules },
+        ),
+        stringOption(
+          "--source",
+          "Finding: review (from a review report) or fix (an escape fixed in HEAD).",
+          { required: false, repeatable: false, choices: findingSources },
+        ),
+        stringOption(
+          "--priority",
+          "Finding: P0 or P1 (P2 and P3 are refused as minor).",
+          { required: false, repeatable: false, choices: allPriorities },
+        ),
+        stringOption(
+          "--why",
+          `Finding: one plain line explaining why the rule should have caught it, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: noteMaxBytes * 4,
+          },
+        ),
+        {
+          name: "--line",
+          aliases: [],
+          summary: "Review finding: 1-based line number in --file at HEAD.",
+          required: false,
+          repeatable: false,
+          value: { kind: "integer", minimum: 1, maximum: maxLineNumber },
+        },
+        stringOption(
+          "--finding",
+          "Fix finding: http or https URL of the review thread or report this fix closes.",
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: 2048,
+          },
+        ),
+        stringOption(
+          "--expected",
+          `Fix finding: what should have happened, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: noteMaxBytes * 4,
+          },
+        ),
+        stringOption(
+          "--actual",
+          `Fix finding: what actually happened, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: noteMaxBytes * 4,
+          },
+        ),
+        stringOption(
+          "--introduced-by",
+          "Fix finding: optional commit SHA when an add-only fix cannot be blamed.",
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: 128,
+          },
+        ),
+        stringOption(
+          "--skill",
+          "Fix finding: pass none with --rule none when no design skill owns the cause.",
+          { required: false, repeatable: false, choices: ["none"] },
         ),
       ],
       constraints: [],
@@ -191,8 +279,8 @@ function makeReportAddCommand(
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_GAP_MISSING",
         trigger: "--outcome gap was given without --gap or without --gap-rule.",
-        guidance: { next: { kind: "instruction", text: gapRepair } },
-        repairAction: `Repair: ${gapRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.gap } },
+        repairAction: `Repair: ${repairs.gap}`,
         independentObservable: "The records folder gained no file.",
       }),
       station(causes, {
@@ -200,8 +288,8 @@ function makeReportAddCommand(
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_GAP_UNEXPECTED",
         trigger: "--outcome clean was given with --gap or --gap-rule.",
-        guidance: { next: { kind: "instruction", text: gapRepair } },
-        repairAction: `Repair: ${gapRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.gap } },
+        repairAction: `Repair: ${repairs.gap}`,
         independentObservable: "The records folder gained no file.",
       }),
       station(causes, {
@@ -210,17 +298,56 @@ function makeReportAddCommand(
         causeCode: "DOMAIN_REPORT_BASE_INVALID",
         trigger:
           "--base or NATHANVALE_SKILLS_BASE is malformed, names a non-commit object, or is an ambiguous short SHA.",
-        guidance: { next: { kind: "instruction", text: baseRepair } },
-        repairAction: `Repair: ${baseRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.base } },
+        repairAction: `Repair: ${repairs.base}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_INTRODUCED_BY_INVALID",
+        trigger:
+          "--introduced-by is malformed, names a non-commit object, names HEAD, or is an ambiguous short SHA.",
+        guidance: { next: { kind: "instruction", text: repairs.introducedBy } },
+        repairAction: `Repair: ${repairs.introducedBy}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_PRIORITY_MINOR",
+        trigger: "--priority P2 or P3 was passed on a finding.",
+        guidance: { next: { kind: "instruction", text: repairs.priority } },
+        repairAction: `Repair: ${repairs.priority}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_STAMPED_FIELD",
+        trigger:
+          "A tool-stamped option such as --file or --line on a fix finding, or --introduced-by on a non-fix record, was passed.",
+        guidance: { next: { kind: "instruction", text: repairs.stamped } },
+        repairAction: `Repair: ${repairs.stamped}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_INPUT_INVALID",
+        trigger:
+          "A required option for this record kind was missing, an option did not belong to this kind, or a value failed domain validation.",
+        guidance: { next: { kind: "instruction", text: repairs.input } },
+        repairAction: `Repair: ${repairs.input}`,
         independentObservable: "The records folder gained no file.",
       }),
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_NOTE_TOO_LONG",
-        trigger: `--note is longer than ${String(noteMaxBytes)} UTF-8 bytes, or the stamped record exceeds the ${String(recordMaxBytes)}-byte cap (records are never truncated).`,
-        guidance: { next: { kind: "instruction", text: noteRepair } },
-        repairAction: `Repair: ${noteRepair}`,
+        trigger: `--note, --why, --expected or --actual is longer than ${String(noteMaxBytes)} UTF-8 bytes, or the stamped record exceeds the ${String(recordMaxBytes)}-byte cap (records are never truncated).`,
+        guidance: { next: { kind: "instruction", text: repairs.note } },
+        repairAction: `Repair: ${repairs.note}`,
         independentObservable: "The records folder gained no file.",
       }),
       station(causes, {
@@ -229,8 +356,8 @@ function makeReportAddCommand(
         causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
         trigger:
           "NATHANVALE_SKILLS_STATE_HOME is relative, or no absolute state folder can be found.",
-        guidance: { next: { kind: "instruction", text: stateRepair } },
-        repairAction: `Repair: ${stateRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.state } },
+        repairAction: `Repair: ${repairs.state}`,
         independentObservable: "No records folder was created.",
       }),
       station(causes, {
@@ -238,8 +365,8 @@ function makeReportAddCommand(
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_WRITE_FAILED",
         trigger: "The records folder or the record file could not be written.",
-        guidance: { next: { kind: "instruction", text: writeRepair } },
-        repairAction: `Repair: ${writeRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.write } },
+        repairAction: `Repair: ${repairs.write}`,
         independentObservable: "The records folder gained no record file.",
       }),
       station(causes, { ...runtimeStationWords, commandIdentity: identity }),
@@ -263,6 +390,7 @@ function makeReportAddCommand(
         );
       const prepared = await prepareRecord(
         input,
+        definition,
         skill,
         host,
         context.programs,
@@ -270,7 +398,7 @@ function makeReportAddCommand(
       );
       if (!prepared.ok) return refuse(prepared.refusal);
       const { record, stateRoot } = prepared.value;
-      const folder = recordsFolder(stateRoot, skill.value);
+      const folder = recordsFolder(stateRoot, record.skill.value);
       const appended = recordLog({
         root: folder,
         format: formatUseRecord,
@@ -288,7 +416,7 @@ function makeReportAddCommand(
         return context.result(
           { commandIdentity: identity, causeCode: succeeded },
           {
-            message: `Recorded this ${skill.value} use in ${appended.path}. Warning: ${warning}`,
+            message: `Recorded this ${record.skill.value} use in ${appended.path}. Warning: ${warning}`,
             data: {
               path: appended.path,
               record: recordFile(record),
@@ -301,7 +429,7 @@ function makeReportAddCommand(
       return context.result(
         { commandIdentity: identity, causeCode: succeeded },
         {
-          message: `Recorded this ${skill.value} use in ${appended.path}.`,
+          message: `Recorded this ${record.skill.value} use in ${appended.path}.`,
           data: { path: appended.path, record: recordFile(record) },
           effects: noEffects,
         },

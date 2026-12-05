@@ -89,37 +89,81 @@ function shippedFiles(folder: string): readonly string[] {
   return [...rootFiles, ...lessonFiles].toSorted();
 }
 
-function recordOf(value: unknown): Readonly<Record<string, unknown>> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : null;
+function runSteerClean(
+  cli: string,
+  state: string,
+  taskKind: string,
+  extra: readonly string[],
+) {
+  return runCli(
+    cli,
+    [
+      "report",
+      "add",
+      "--mode",
+      "steer",
+      "--task-kind",
+      taskKind,
+      "--outcome",
+      "clean",
+      "--pushback",
+      "none",
+      ...extra,
+      "--json",
+    ],
+    { cwd: state, env: baseEnv(state) },
+  );
 }
 
-function declaredFileChoices(folder: string, name: string): readonly string[] {
-  const ran = runCli(
-    join(folder, "dist", "cli.mjs"),
-    ["--discover-command", `${name}.report.add`, "--json"],
-    { cwd: folder, env: baseEnv(folder) },
-  );
-  if (ran.exitCode !== 0)
-    throw new Error(
-      `Discovery failed for ${name} with exit ${String(ran.exitCode)}: ${ran.stderr || ran.stdout}`,
+function expectRecorded(ran: ReturnType<typeof runCli>): void {
+  expect({
+    exitCode: ran.exitCode,
+    envelope: envelopeOf(ran),
+  }).toMatchObject({
+    exitCode: 0,
+    envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+  });
+}
+
+function checkShippedFilesAccepted(
+  folder: string,
+  name: string,
+  taskKind: string,
+): void {
+  const shipped = shippedFiles(folder);
+  const state = testFolder(`files-${name}-`);
+  try {
+    const cli = join(folder, "dist", "cli.mjs");
+    const ran = runSteerClean(
+      cli,
+      state,
+      taskKind,
+      shipped.flatMap((file) => ["--file", file]),
     );
-  const envelope = recordOf(envelopeOf(ran));
-  const result = recordOf(envelope?.["result"]);
-  const data = recordOf(result?.["data"]);
-  const input = recordOf(data?.["input"]);
-  const options = Array.isArray(input?.["options"]) ? input["options"] : [];
-  const fileOption = options
-    .map((item) => recordOf(item))
-    .find((item) => item?.["name"] === "--file");
-  const value = recordOf(fileOption?.["value"]);
-  const choices = Array.isArray(value?.["choices"]) ? value["choices"] : null;
-  if (choices === null)
-    throw new Error(`No --file choices found in discovery for ${name}.`);
-  return choices
-    .flatMap((choice) => (typeof choice === "string" ? [choice] : []))
-    .toSorted();
+    expectRecorded(ran);
+    expect(
+      recordsIn(join(state, name, "records")).map((file) => file.body),
+    ).toMatchObject([{ filesOpened: shipped }]);
+
+    const bad = runSteerClean(cli, state, taskKind, [
+      "--file",
+      "not-a-skill-file.md",
+    ]);
+    expect({
+      exitCode: bad.exitCode,
+      envelope: envelopeOf(bad),
+    }).toMatchObject({
+      exitCode: 3,
+      envelope: {
+        message: matching(
+          new RegExp(`^--file not-a-skill-file\\.md must be one of: .*`),
+        ),
+        result: { causeCode: "DOMAIN_REPORT_INPUT_INVALID" },
+      },
+    });
+  } finally {
+    rmSync(state, { recursive: true, force: true });
+  }
 }
 
 export function testSkillPackage(folder: string, skill: SkillPackage): void {
@@ -151,7 +195,7 @@ export function testSkillPackage(folder: string, skill: SkillPackage): void {
   });
 
   test(`${name}: report add --file lists every shipped skill file and lesson`, () => {
-    expect(declaredFileChoices(folder, name)).toEqual(shippedFiles(folder));
+    checkShippedFilesAccepted(folder, name, skill.taskKind);
   });
 
   test(`${name}: a copy without node_modules records one use from an unrelated folder`, () => {
@@ -183,13 +227,7 @@ export function testSkillPackage(folder: string, skill: SkillPackage): void {
           env: { ...baseEnv(state), CLAUDE_CODE_SESSION_ID: "portable-1" },
         },
       );
-      expect({
-        exitCode: ran.exitCode,
-        envelope: envelopeOf(ran),
-      }).toMatchObject({
-        exitCode: 0,
-        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
-      });
+      expectRecorded(ran);
       expect(
         recordsIn(join(state, name, "records")).map((file) => file.body),
       ).toEqual([
@@ -219,24 +257,11 @@ export function testSkillPackage(folder: string, skill: SkillPackage): void {
   test(`${name}: an undefined rule id is refused with the list of valid ids, and nothing is written`, () => {
     const state = testFolder("state-");
     try {
-      const ran = runCli(
+      const ran = runSteerClean(
         join(folder, "dist", "cli.mjs"),
-        [
-          "report",
-          "add",
-          "--mode",
-          "steer",
-          "--task-kind",
-          skill.taskKind,
-          "--rule",
-          "decide.never-defined",
-          "--outcome",
-          "clean",
-          "--pushback",
-          "none",
-          "--json",
-        ],
-        { cwd: state, env: baseEnv(state) },
+        state,
+        skill.taskKind,
+        ["--rule", "decide.never-defined"],
       );
       expect({
         exitCode: ran.exitCode,
@@ -244,7 +269,7 @@ export function testSkillPackage(folder: string, skill: SkillPackage): void {
       }).toMatchObject({
         exitCode: 2,
         envelope: {
-          message: `The option --rule must be one of: ${activeIds(folder).join(", ")}.`,
+          message: `The option --rule must be one of: ${[...activeIds(folder), "none"].join(", ")}.`,
           result: {
             causeCode: "USAGE_INVALID_INVOCATION",
             repairAction:

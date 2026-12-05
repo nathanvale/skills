@@ -66,6 +66,7 @@ function distinct(values: readonly (string | null)[]): number {
 
 function gapUses(records: readonly ReadRecord[]): readonly GapUse[] {
   return records.flatMap((read) => {
+    if (read.record.kind !== "build") return [];
     const { outcome, skill } = read.record;
     if (outcome.kind !== "gap") return [];
     const signature = `${skill.value}:${gapRule(outcome.gap).value}:${outcome.gap.kind}`;

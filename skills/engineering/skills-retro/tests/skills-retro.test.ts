@@ -248,7 +248,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         entries.filter(([key]) => key !== "commits"),
       );
       plant(state, "test-design", {
-        "a-review-kind.json": JSON.stringify({ ...base, kind: "review" }),
+        "a-future-kind.json": JSON.stringify({ ...base, kind: "future" }),
         "b-missing-kind.json": JSON.stringify(withoutKind),
         "c-bad-commits.json": JSON.stringify({ ...base, commits: ["ABC"] }),
         "d-missing-commits.json": JSON.stringify(withoutCommits),
@@ -270,7 +270,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
                   temps: 0,
                   refused: [
                     {
-                      name: "a-review-kind.json",
+                      name: "a-future-kind.json",
                       problem: "unknown-format",
                       field: "kind",
                     },
@@ -300,6 +300,50 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
               ],
             },
           },
+        },
+      });
+    });
+  });
+
+  test("format 2 review and finding records are read and counted without crashing", () => {
+    inState((state) => {
+      const sha = "a".repeat(40);
+      plant(state, "test-design", {
+        "a-build.json": record({}),
+        "b-review.json": JSON.stringify({
+          format: 2,
+          kind: "review",
+          time: "2026-12-05T09:00:00.000Z",
+          session: { kind: "known", id: "rev-1" },
+          repository: { kind: "known", id: "example/widgets" },
+          skill: "test-design",
+          note: "",
+          reviewed: sha,
+          cleanRules: ["decide.own-data"],
+        }),
+        "c-finding.json": JSON.stringify({
+          format: 2,
+          kind: "finding",
+          source: "review",
+          time: "2026-12-05T09:01:00.000Z",
+          session: { kind: "known", id: "rev-1" },
+          repository: { kind: "known", id: "example/widgets" },
+          skill: "test-design",
+          note: "",
+          priority: "P0",
+          rule: "row.races",
+          gap: "not-reached",
+          why: "Missed a race.",
+          file: "src/app.ts",
+          line: 10,
+          introducedBy: sha,
+        }),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message:
+            "0 patterns, 1 candidate and 0 cross-skill patterns from 3 records; 0 records refused; 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
         },
       });
     });

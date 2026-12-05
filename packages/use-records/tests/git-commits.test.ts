@@ -2,8 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { testFolder } from "@repo/test-support";
 import type { GitRunResult, GitRunner } from "../src/git-commits.ts";
-import { stampBuildCommits } from "../src/git-commits.ts";
+import {
+  blameReviewFinding,
+  stampBuildCommits,
+  stampFixFinding,
+  stampReviewCommit,
+} from "../src/git-commits.ts";
 import { hostFrom } from "../src/host.ts";
+import { lineNumber, sha, sourceFile } from "../src/use-record.ts";
 
 const shaA = "1".repeat(40);
 const shaB = "2".repeat(40);
@@ -157,5 +163,170 @@ describe("stampBuildCommits with injected GitRunner", () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+});
+
+function must<T>(
+  parsed: { ok: true; value: T } | { ok: false; reason: string },
+): T {
+  if (!parsed.ok) throw new Error(parsed.reason);
+  return parsed.value;
+}
+
+describe("review and finding git stamping with injected GitRunner", () => {
+  test("stampReviewCommit returns HEAD or unknown when git is unavailable", async () => {
+    const unavailable: GitRunner = () =>
+      Promise.resolve({ ok: false, kind: "unavailable", detail: "ENOENT" });
+    expect(await stampReviewCommit(unavailable)).toBe("unknown");
+
+    const git = scriptedGit({
+      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+      "rev-parse --verify --quiet HEAD^{commit}": {
+        ok: true,
+        stdout: `${shaB}\n`,
+      },
+    });
+    expect(await stampReviewCommit(git)).toEqual(must(sha(shaB)));
+  });
+
+  test("blameReviewFinding blames the file and line at HEAD using --first-parent", async () => {
+    const git = scriptedGit({
+      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+      "rev-parse --verify --quiet HEAD^{commit}": {
+        ok: true,
+        stdout: `${shaB}\n`,
+      },
+      [`blame --first-parent --line-porcelain -L 4,4 ${shaB} -- src/a.ts`]: {
+        ok: true,
+        stdout: `${shaA} 4 4 1\nauthor Test\n\tconst bad = true;\n`,
+      },
+    });
+    expect(
+      await blameReviewFinding(
+        must(sourceFile("src/a.ts")),
+        must(lineNumber(4)),
+        git,
+      ),
+    ).toEqual(must(sha(shaA)));
+  });
+
+  test("stampFixFinding diffs HEAD^1 to HEAD, blames in HEAD^1, and picks newest by first-parent order", async () => {
+    const diffOutput = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "index 1111111..2222222 100644",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -2 +2 @@",
+      "-old line 2",
+      "+new line 2",
+      "@@ -5,2 +5,2 @@",
+      "-old line 5",
+      "-old line 6",
+      "+new line 5",
+      "+new line 6",
+    ].join("\n");
+    const blameOutput = [
+      `${shaA} 2 2 1`,
+      "author Test",
+      "\told line 2",
+      `${shaB} 5 5 1`,
+      "author Test",
+      "\told line 5",
+      `${shaA} 6 6 1`,
+      "author Test",
+      "\told line 6",
+    ].join("\n");
+    const git = scriptedGit({
+      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+      "rev-parse --verify --quiet HEAD^{commit}": {
+        ok: true,
+        stdout: `${shaC}\n`,
+      },
+      "rev-parse --verify --quiet HEAD^1^{commit}": {
+        ok: true,
+        stdout: `${shaB}\n`,
+      },
+      [`-c core.quotePath=false -c diff.mnemonicPrefix=false -c diff.noprefix=false diff --unified=0 --no-ext-diff ${shaB} ${shaC}`]:
+        { ok: true, stdout: diffOutput },
+      [`blame --first-parent --line-porcelain -L 2,2 -L 5,6 ${shaB} -- src/a.ts`]:
+        { ok: true, stdout: blameOutput },
+      [`merge-base --is-ancestor ${shaA} ${shaB}`]: { ok: true, stdout: "" },
+    });
+    expect(await stampFixFinding(null, git)).toEqual({
+      ok: true,
+      fixedIn: must(sha(shaC)),
+      file: must(sourceFile("src/a.ts")),
+      line: must(lineNumber(2)),
+      introducedBy: must(sha(shaB)),
+    });
+  });
+
+  test("stampFixFinding returns unknown introducedBy on add-only fix and refuses --introduced-by equal to HEAD", async () => {
+    const diffOutput = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "index 1111111..2222222 100644",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -3,0 +4,2 @@",
+      "+added 1",
+      "+added 2",
+    ].join("\n");
+    const git = scriptedGit({
+      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+      "rev-parse --verify --quiet HEAD^{commit}": {
+        ok: true,
+        stdout: `${shaC}\n`,
+      },
+      "rev-parse --verify --quiet HEAD^1^{commit}": {
+        ok: true,
+        stdout: `${shaB}\n`,
+      },
+      [`-c core.quotePath=false -c diff.mnemonicPrefix=false -c diff.noprefix=false diff --unified=0 --no-ext-diff ${shaB} ${shaC}`]:
+        { ok: true, stdout: diffOutput },
+      [`rev-parse --verify ${shaC}^{commit}`]: {
+        ok: true,
+        stdout: `${shaC}\n`,
+      },
+    });
+    expect(await stampFixFinding(null, git)).toEqual({
+      ok: true,
+      fixedIn: must(sha(shaC)),
+      file: must(sourceFile("src/a.ts")),
+      line: must(lineNumber(4)),
+      introducedBy: "unknown",
+    });
+    expect(await stampFixFinding(shaC, git)).toEqual({
+      ok: false,
+      kind: "self-commit",
+      raw: shaC,
+    });
+  });
+
+  test("stampFixFinding handles root commit with no parent as unknown", async () => {
+    const git = scriptedGit({
+      "rev-parse --is-inside-work-tree": { ok: true, stdout: "true\n" },
+      "symbolic-ref --quiet HEAD": { ok: true, stdout: "refs/heads/main\n" },
+      "rev-parse --verify --quiet HEAD^{commit}": {
+        ok: true,
+        stdout: `${shaA}\n`,
+      },
+      "rev-parse --verify --quiet HEAD^1^{commit}": {
+        ok: false,
+        kind: "exit",
+        exitCode: 128,
+        stderr: "fatal: Needed a single revision\n",
+      },
+    });
+    expect(await stampFixFinding(null, git)).toEqual({
+      ok: true,
+      fixedIn: must(sha(shaA)),
+      file: "unknown",
+      line: "unknown",
+      introducedBy: "unknown",
+    });
   });
 });

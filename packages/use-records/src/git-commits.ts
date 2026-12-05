@@ -1,6 +1,13 @@
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
-import type { Commits, Sha } from "./use-record.ts";
+import { blameLinesAt, parseFixDiff } from "./git-blame.ts";
+import type {
+  Commits,
+  LineNumber,
+  Sha,
+  SourceFile,
+  StampedCommit,
+} from "./use-record.ts";
 import { sha } from "./use-record.ts";
 
 export type GitRunResult =
@@ -208,4 +215,137 @@ export async function stampBuildCommits(
   return commits === null
     ? { ok: true, commits: "unknown" }
     : { ok: true, commits };
+}
+
+export async function stampReviewCommit(
+  git: GitRunner,
+): Promise<StampedCommit> {
+  return (await headCommit(git)) ?? "unknown";
+}
+
+export async function blameReviewFinding(
+  file: SourceFile,
+  line: LineNumber,
+  git: GitRunner,
+): Promise<StampedCommit> {
+  const headSha = await headCommit(git);
+  if (headSha === null) return "unknown";
+  return blameLinesAt(
+    headSha,
+    [{ file: file.value, ranges: [[line.value, line.value]] }],
+    git,
+  );
+}
+
+type FixStampResult =
+  | {
+      readonly ok: true;
+      readonly fixedIn: StampedCommit;
+      readonly file: SourceFile | "unknown";
+      readonly line: LineNumber | "unknown";
+      readonly introducedBy: StampedCommit;
+    }
+  | {
+      readonly ok: false;
+      readonly kind: "ambiguous" | "malformed" | "self-commit";
+      readonly raw: string;
+    };
+
+async function firstParentCommit(git: GitRunner): Promise<Sha | null> {
+  const parent = await git([
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "HEAD^1^{commit}",
+  ]);
+  if (!parent.ok) return null;
+  const parsed = sha(parent.stdout.trim());
+  return parsed.ok ? parsed.value : null;
+}
+
+type ExplicitIntroduced =
+  | { readonly ok: true; readonly value: StampedCommit | null }
+  | {
+      readonly ok: false;
+      readonly kind: "ambiguous" | "malformed" | "self-commit";
+      readonly raw: string;
+    };
+
+async function resolveExplicitIntroducedBy(
+  raw: string | null,
+  headSha: Sha,
+  git: GitRunner,
+): Promise<ExplicitIntroduced> {
+  if (raw === null) return { ok: true, value: null };
+  const resolved = await resolveBaseCommit(raw, git);
+  if (resolved.kind === "invalid")
+    return { ok: false, kind: resolved.reason, raw };
+  if (resolved.kind === "sha" && resolved.sha.value === headSha.value)
+    return { ok: false, kind: "self-commit", raw };
+  return {
+    ok: true,
+    value: resolved.kind === "sha" ? resolved.sha : "unknown",
+  };
+}
+
+function unknownFixLocation(
+  fixedIn: StampedCommit,
+  introducedBy: StampedCommit,
+): FixStampResult {
+  return {
+    ok: true,
+    fixedIn,
+    file: "unknown",
+    line: "unknown",
+    introducedBy,
+  };
+}
+
+export async function stampFixFinding(
+  introducedByRaw: string | null,
+  git: GitRunner,
+): Promise<FixStampResult> {
+  if (introducedByRaw !== null && isInvalidBaseSyntax(introducedByRaw))
+    return { ok: false, kind: "malformed", raw: introducedByRaw };
+
+  const headSha = await headCommit(git);
+  if (headSha === null) return unknownFixLocation("unknown", "unknown");
+
+  const explicit = await resolveExplicitIntroducedBy(
+    introducedByRaw,
+    headSha,
+    git,
+  );
+  if (!explicit.ok) return explicit;
+
+  const parentSha = await firstParentCommit(git);
+  if (parentSha === null)
+    return unknownFixLocation(headSha, explicit.value ?? "unknown");
+
+  const diffed = await git([
+    "-c",
+    "core.quotePath=false",
+    "-c",
+    "diff.mnemonicPrefix=false",
+    "-c",
+    "diff.noprefix=false",
+    "diff",
+    "--unified=0",
+    "--no-ext-diff",
+    parentSha.value,
+    headSha.value,
+  ]);
+  if (!diffed.ok)
+    return unknownFixLocation(headSha, explicit.value ?? "unknown");
+
+  const parsed = parseFixDiff(diffed.stdout);
+  const introducedBy =
+    explicit.value ?? (await blameLinesAt(parentSha, parsed.targets, git));
+  return {
+    ok: true,
+    fixedIn: headSha,
+    file: parsed.file,
+    line: parsed.line,
+    introducedBy,
+  };
 }
