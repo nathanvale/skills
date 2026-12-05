@@ -1,5 +1,5 @@
 export { hostFrom } from "./host.ts";
-export { reportCli } from "./report-add.ts";
+export { reportCli, runReportProcess } from "./report-cli.ts";
 export { retroCli } from "./retro.ts";
 export {
   parseRuleLedger,

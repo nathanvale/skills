@@ -5,24 +5,23 @@ import { hostFrom, reportCli } from "../src/index.ts";
 const ledger = { active: ["decide.tag"], retired: [] };
 
 async function reportOn(runtimeVersion: string) {
-  const run = runInProcess(
-    reportCli(
-      {
-        skill: "demo-design",
-        ledger,
-        taskKinds: ["other"],
-        files: ["SKILL.md"],
+  const cli = reportCli(
+    {
+      skill: "demo-design",
+      ledger,
+      taskKinds: ["other"],
+      files: ["SKILL.md"],
+    },
+    {
+      ...hostFrom({}, "/", runtimeVersion),
+      stateRoot: {
+        ok: false,
+        variable: "HOME",
+        detail: "No state folder in this test.",
       },
-      {
-        ...hostFrom({}, "/", runtimeVersion),
-        stateRoot: {
-          ok: false,
-          variable: "HOME",
-          detail: "No state folder in this test.",
-        },
-      },
-    ),
+    },
   );
+  const run = runInProcess(cli.contract, cli.setup);
   const ran = await run([
     "report",
     "add",

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import type { RecordingOverride, StateRoot } from "../src/host.ts";
 import {
+  baseFrom,
   recordingFrom,
   repositoryAt,
   resolveStateRoot,
@@ -120,6 +121,20 @@ describe("sessionFrom", () => {
     ["with a space", { CLAUDE_CODE_SESSION_ID: "two words" }],
   ])("an %s session variable is an unknown session", (_name, env) => {
     expect(sessionFrom(env)).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("baseFrom", () => {
+  test.each([
+    ["absent variable is null", {}, null],
+    ["empty variable is null", { NATHANVALE_SKILLS_BASE: "" }, null],
+    [
+      "non-empty variable is returned",
+      { NATHANVALE_SKILLS_BASE: "abcdef1234" },
+      "abcdef1234",
+    ],
+  ])("%s", (_name, env, expected) => {
+    expect(baseFrom(env)).toBe(expected);
   });
 });
 

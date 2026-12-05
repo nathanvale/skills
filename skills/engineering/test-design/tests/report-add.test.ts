@@ -73,7 +73,7 @@ function inState<T>(run: (state: string, records: string) => T): T {
   }
 }
 
-describe("report add stores one validated version 1 record", () => {
+describe("report add stores one validated version 2 build record", () => {
   test("a gap use is stored whole, with the time, session and repository the CLI stamps", () => {
     inState((state, records) => {
       const project = join(state, "project");
@@ -106,7 +106,8 @@ describe("report add stores one validated version 1 record", () => {
         ),
         mode: 0o600,
         body: {
-          format: 1,
+          format: 2,
+          kind: "build",
           time,
           session: { kind: "known", id: "session-one" },
           skill: "test-design",
@@ -120,6 +121,7 @@ describe("report add stores one validated version 1 record", () => {
           },
           pushback: "none",
           repository: { kind: "known", id: "example/widgets" },
+          commits: "unknown",
           note: "Skipped the crash row until the review asked for it.",
         },
       });
@@ -143,7 +145,8 @@ describe("report add stores one validated version 1 record", () => {
       expect(ran.exitCode).toBe(0);
       expect(recordsIn(records).map((file) => file.body)).toEqual([
         {
-          format: 1,
+          format: 2,
+          kind: "build",
           time: anyText(),
           session: { kind: "unknown" },
           skill: "test-design",
@@ -154,6 +157,7 @@ describe("report add stores one validated version 1 record", () => {
           outcome: { kind: "clean" },
           pushback: "none",
           repository: { kind: "unknown" },
+          commits: "unknown",
           note: "",
         },
       ]);

@@ -132,7 +132,7 @@ A skill's `rule-ledger.json`: its active **Rule id**s, which its rule lines carr
 _Avoid_: rule registry, id list
 
 **Use record**:
-One JSON file a skill's `report add` writes about one use of that skill: its mode, task kind, **Rule id**s used, files opened, outcome (clean or a gap), pushback and a short note, stamped by the CLI with time, session and repository. Records live one per file under `<state root>/<skill>/records/`, where the state root is `$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`. Only `report add` writes one.
+One format 2 JSON file a skill's `report add` writes about one use of that skill: the shared envelope (`format: 2`, `time`, `session`, `repository`, `skill`, `note`) plus its `kind` (`build` for builder runs) and the builder's fields (mode, task kind, **Rule id**s used, files opened, outcome as clean or a gap, pushback) and `commits` (a list of full 40-character first-parent commit SHAs stamped from git, or `"unknown"`). Format 1 files remain readable as `build` records with `commits: "unknown"`. Records live one per file under `<state root>/<skill>/records/`, where the state root is `$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`. Only `report add` writes one.
 _Avoid_: feedback entry, log line, sighting
 
 **Recording switch**:

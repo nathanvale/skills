@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { baseEnv, envelopeOf, runCli } from "@repo/use-records/testing";
-import { inState, plant, record } from "./support/records.ts";
+import { inState, plant, record, recordV2 } from "./support/records.ts";
 
 setDefaultTimeout(60_000);
 
@@ -101,6 +101,52 @@ describe("skills-retro draft-eval writes a draft eval case into a pack", () => {
         expected: { rule: "row.races", gap: "not-reached" },
         records: ["test-design/a.json", "test-design/b.json"],
       });
+    });
+  });
+
+  test("draft-eval drafts a case from format 2 build records", () => {
+    inState((state) => {
+      plant(state, "test-design", {
+        "a.json": recordV2({ session: "s1", commits: ["a".repeat(40)] }),
+        "b.json": recordV2({ session: "s2", commits: ["b".repeat(40)] }),
+      });
+      const pack = join(state, "pack");
+      mkdirSync(pack);
+      expect(draft(state, signature, "--pack", pack)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message: `Drafted ${join(pack, caseFolder)} from 2 records; write its task before you run it.`,
+          result: {
+            causeCode: "SUCCESS_COMPLETED",
+            data: {
+              folder: join(pack, caseFolder),
+              files: ["answer-key.json", "brief.md"],
+            },
+          },
+        },
+      });
+      expect(readFileSync(join(pack, caseFolder, "brief.md"), "utf8")).toBe(
+        brief,
+      );
+    });
+  });
+
+  test("draft-eval refuses when only a format 3 file carries the signature, and writes nothing", () => {
+    inState((state) => {
+      const formatThree = recordV2({ session: "s1" }).replace(
+        '"format":2',
+        '"format":3',
+      );
+      plant(state, "test-design", { "v3.json": formatThree });
+      const pack = join(state, "pack");
+      mkdirSync(pack);
+      expect(draft(state, signature, "--pack", pack)).toMatchObject({
+        exitCode: 3,
+        envelope: {
+          result: { causeCode: "DOMAIN_RETRO_SIGNATURE_UNKNOWN" },
+        },
+      });
+      expect(readdirSync(pack)).toEqual([]);
     });
   });
 

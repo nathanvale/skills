@@ -1,52 +1,32 @@
-import { command, contractFor, station } from "agent-cli-kernel";
+import type { ParsedPath } from "agent-cli-kernel";
+import { command, station } from "agent-cli-kernel";
 import {
   causes,
   noEffects,
   recordsFolder,
-  runtimeRepair,
   runtimeStationWords,
-  runtimeSupported,
   stationWords,
   succeeded,
 } from "./cli-words.ts";
 import type { Host } from "./host.ts";
 import { recordLog } from "./record-log.ts";
-import { evaluateSwitch } from "./recording-switch.ts";
+import type { Refusal, SkillDefinition } from "./report-prepare.ts";
 import {
-  switchOffCommand,
-  switchOnCommand,
-  switchStatusCommand,
-} from "./report-switch.ts";
-import { parseRuleLedger } from "./rule-ledger.ts";
-import type {
-  Gap,
-  GapKind,
-  Note,
-  Outcome,
-  RuleId,
-  UseRecord,
-} from "./use-record.ts";
+  checkSwitchGate,
+  definedSkill,
+  prepareRecord,
+  repairs,
+} from "./report-prepare.ts";
 import {
   formatUseRecord,
   gapKinds,
-  instant,
   modes,
-  note,
   noteMaxBytes,
   parseUseRecord,
   pushbacks,
   recordFile,
   recordMaxBytes,
-  ruleId,
-  skillName,
 } from "./use-record.ts";
-
-type SkillDefinition = {
-  readonly skill: string;
-  readonly ledger: unknown;
-  readonly taskKinds: readonly string[];
-  readonly files: readonly string[];
-};
 
 function stringOption<
   const Name extends string,
@@ -79,144 +59,36 @@ function stringOption<
   } as const;
 }
 
-function definedSkill(definition: SkillDefinition) {
-  const skill = skillName(definition.skill);
-  const ledger = parseRuleLedger(definition.ledger);
-  if (!skill.ok) throw new Error(skill.reason);
-  if (!ledger.ok) throw new Error(ledger.reason);
-  return { skill: skill.value, rules: ledger.value.active };
-}
-
-function mustRule(text: string): RuleId {
-  const parsed = ruleId(text);
-  if (!parsed.ok) throw new Error(parsed.reason);
-  return parsed.value;
-}
-
-function gapOf(kind: GapKind, rule: RuleId): Gap {
-  return kind === "missing-rule" ? { kind, nearest: rule } : { kind, rule };
-}
-
-function member<T extends string>(value: string, members: readonly T[]): T {
-  const found = members.find((item) => item === value);
-  if (found === undefined) throw new Error(`${value} is not declared.`);
-  return found;
-}
-
 function compactTime(time: string): string {
   return time.replaceAll(":", "-").replaceAll(".", "-");
 }
 
-const repairs = {
-  state:
-    "Set NATHANVALE_SKILLS_STATE_HOME or XDG_STATE_HOME to an absolute path, or set HOME, then run report add again.",
-  note: `Shorten --note to at most ${String(noteMaxBytes)} UTF-8 bytes, then run report add again.`,
-  gap: "With --outcome gap, pass --gap with its kind and --gap-rule with the rule it concerns (for missing-rule, the nearest rule); with --outcome clean, pass neither.",
-  write:
-    "Make the records folder named in the message writable by this user, then run report add again.",
-} as const;
-
-type Refusal = {
-  readonly causeCode:
-    | "DOMAIN_REPORT_GAP_MISSING"
-    | "DOMAIN_REPORT_GAP_UNEXPECTED"
-    | "DOMAIN_REPORT_NOTE_TOO_LONG"
-    | "DOMAIN_REPORT_STATE_ROOT_INVALID"
-    | "DOMAIN_REPORT_WRITE_FAILED"
-    | "DOMAIN_RUNTIME_UNSUPPORTED";
-  readonly message: string;
-};
-
-type Checked<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly refusal: Refusal };
-
-type OutcomeInput = {
-  readonly "--outcome": string;
-  readonly "--gap"?: string | undefined;
-  readonly "--gap-rule"?: string | undefined;
-  readonly "--note"?: string | undefined;
-};
-
-function refusal<T>(
-  causeCode: Refusal["causeCode"],
-  message: string,
-): Checked<T> {
-  return { ok: false, refusal: { causeCode, message } };
-}
-
-function outcomeOf(input: OutcomeInput): Checked<Outcome> {
-  const gap = input["--gap"];
-  const rule = input["--gap-rule"];
-  if (input["--outcome"] === "clean")
-    return gap === undefined && rule === undefined
-      ? { ok: true, value: { kind: "clean" } }
-      : refusal(
-          "DOMAIN_REPORT_GAP_UNEXPECTED",
-          `--outcome clean takes neither --gap nor --gap-rule; nothing was recorded. Repair: ${repairs.gap}`,
-        );
-  if (gap === undefined)
-    return refusal(
-      "DOMAIN_REPORT_GAP_MISSING",
-      `--outcome gap needs --gap; nothing was recorded. Repair: ${repairs.gap}`,
-    );
-  if (rule === undefined)
-    return refusal(
-      "DOMAIN_REPORT_GAP_MISSING",
-      `--outcome gap needs --gap-rule; nothing was recorded. Repair: ${repairs.gap}`,
-    );
-  return {
-    ok: true,
-    value: { kind: "gap", gap: gapOf(member(gap, gapKinds), mustRule(rule)) },
-  };
-}
-
-function checkedUse(
-  input: OutcomeInput,
+export function reportAddCommand(
+  definition: SkillDefinition,
   host: Host,
-  words: typeof repairs,
-): Checked<{
-  readonly outcome: Outcome;
-  readonly noteText: Note;
-  readonly stateRoot: string;
-}> {
-  if (!runtimeSupported(host.runtimeVersion))
-    return refusal(
-      "DOMAIN_RUNTIME_UNSUPPORTED",
-      `Bun ${host.runtimeVersion} is not supported; nothing was recorded. Repair: ${runtimeRepair}`,
-    );
-  const outcome = outcomeOf(input);
-  if (!outcome.ok) return outcome;
-  const noteText = note(input["--note"] ?? "");
-  if (!noteText.ok)
-    return refusal(
-      "DOMAIN_REPORT_NOTE_TOO_LONG",
-      `--note: ${noteText.reason} Nothing was recorded. Repair: ${words.note}`,
-    );
-  if (!host.stateRoot.ok)
-    return refusal(
-      "DOMAIN_REPORT_STATE_ROOT_INVALID",
-      `${host.stateRoot.variable}: ${host.stateRoot.detail} Nothing was recorded. Repair: ${words.state}`,
-    );
-  return {
-    ok: true,
-    value: {
-      outcome: outcome.value,
-      noteText: noteText.value,
-      stateRoot: host.stateRoot.root,
-    },
-  };
+  parsePath: (value: string) => ParsedPath,
+): ReturnType<typeof makeReportAddCommand> {
+  return makeReportAddCommand(definition, host, parsePath);
 }
 
-function reportAddCommand(definition: SkillDefinition, host: Host) {
+function makeReportAddCommand(
+  definition: SkillDefinition,
+  host: Host,
+  parsePath: (value: string) => ParsedPath,
+) {
   const { skill, rules } = definedSkill(definition);
   const identity = `${skill.value}.report.add`;
-  const { state: stateRepair, note: noteRepair, gap: gapRepair } = repairs;
+  const {
+    base: baseRepair,
+    state: stateRepair,
+    note: noteRepair,
+    gap: gapRepair,
+  } = repairs;
   const writeRepair = repairs.write;
   return command({
     identity,
     route: ["report", "add"],
-    summary: `Record one use of ${skill.value}: its mode, task kind, rules used, files opened, outcome and pushback. The CLI stamps time, session and repository.`,
+    summary: `Record one use of ${skill.value}: its mode, task kind, rules used, files opened, outcome and pushback. The CLI stamps time, session, repository and commits.`,
     input: {
       arguments: [],
       options: [
@@ -275,13 +147,24 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
             maxLength: noteMaxBytes * 4,
           },
         ),
+        stringOption(
+          "--base",
+          "Starting commit SHA (full or unambiguous short) for stamping commits; overrides NATHANVALE_SKILLS_BASE.",
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: 128,
+          },
+        ),
       ],
       constraints: [],
       deadlineSupported: false,
       additionalArguments: false,
       additionalOptions: false,
     },
-    capabilities: {},
+    capabilities: { programs: true },
     stations: [
       station(causes, {
         ...stationWords,
@@ -324,8 +207,18 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_BASE_INVALID",
+        trigger:
+          "--base or NATHANVALE_SKILLS_BASE could not be resolved to one commit (unknown or ambiguous short SHA).",
+        guidance: { next: { kind: "instruction", text: baseRepair } },
+        repairAction: `Repair: ${baseRepair}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_NOTE_TOO_LONG",
-        trigger: `--note is longer than ${String(noteMaxBytes)} UTF-8 bytes.`,
+        trigger: `--note is longer than ${String(noteMaxBytes)} UTF-8 bytes, or the stamped record exceeds the ${String(recordMaxBytes)}-byte cap (records are never truncated).`,
         guidance: { next: { kind: "instruction", text: noteRepair } },
         repairAction: `Repair: ${noteRepair}`,
         independentObservable: "The records folder gained no file.",
@@ -351,55 +244,32 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
       }),
       station(causes, { ...runtimeStationWords, commandIdentity: identity }),
     ],
-    run: (input, context) => {
-      const refuse = (refusal: Refusal) =>
+    run: async (input, context) => {
+      const refuse = (refusalValue: Refusal) =>
         context.result(
-          { commandIdentity: identity, causeCode: refusal.causeCode },
-          { message: refusal.message, data: null, effects: noEffects },
+          { commandIdentity: identity, causeCode: refusalValue.causeCode },
+          { message: refusalValue.message, data: null, effects: noEffects },
         );
-      if (!runtimeSupported(host.runtimeVersion))
-        return refuse({
-          causeCode: "DOMAIN_RUNTIME_UNSUPPORTED",
-          message: `Bun ${host.runtimeVersion} is not supported; nothing was recorded. Repair: ${runtimeRepair}`,
-        });
-      const skipped = (reason: string) =>
-        context.result(
+      const gate = checkSwitchGate(host);
+      if (gate.kind === "refuse") return refuse(gate.refusal);
+      if (gate.kind === "skip")
+        return context.result(
           { commandIdentity: identity, causeCode: "RECORDING_OFF" },
           {
-            message: `Recording is off (${reason}); skipped.`,
+            message: `Recording is off (${gate.reason}); skipped.`,
             data: { outcome: "skipped", cause: "RECORDING_OFF" },
             effects: noEffects,
           },
         );
-      if (host.recording.kind === "off") return skipped("variable");
-      if (host.recording.kind !== "on") {
-        if (!host.stateRoot.ok)
-          return refuse({
-            causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
-            message: `${host.stateRoot.variable}: ${host.stateRoot.detail} Nothing was recorded. Repair: ${repairs.state}`,
-          });
-        const status = evaluateSwitch(host, host.stateRoot.root);
-        if (status.state === "off") return skipped(status.reason);
-      }
-      const checked = checkedUse(input, host, repairs);
-      if (!checked.ok) return refuse(checked.refusal);
-      const { outcome, noteText, stateRoot } = checked.value;
-      const time = instant(host.now().toISOString());
-      if (!time.ok) throw new Error(time.reason);
-      const record: UseRecord = {
-        format: 1,
-        time: time.value,
-        session: host.session,
+      const prepared = await prepareRecord(
+        input,
         skill,
-        mode: member(input["--mode"], modes),
-        taskKind: input["--task-kind"],
-        rulesUsed: [...new Set(input["--rule"] ?? [])].toSorted().map(mustRule),
-        filesOpened: [...new Set(input["--file"] ?? [])].toSorted(),
-        outcome,
-        pushback: member(input["--pushback"], pushbacks),
-        repository: host.repository,
-        note: noteText,
-      };
+        host,
+        context.programs,
+        parsePath,
+      );
+      if (!prepared.ok) return refuse(prepared.refusal);
+      const { record, stateRoot } = prepared.value;
       const folder = recordsFolder(stateRoot, skill.value);
       const appended = recordLog({
         root: folder,
@@ -407,7 +277,7 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
         parse: parseUseRecord,
         maxBytes: recordMaxBytes,
         files: host.files,
-      }).append(record, `${compactTime(time.value.value)}-${host.newId()}`);
+      }).append(record, `${compactTime(record.time.value)}-${host.newId()}`);
       if (appended.kind === "failed")
         return refuse({
           causeCode: "DOMAIN_REPORT_WRITE_FAILED",
@@ -437,25 +307,5 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
         },
       );
     },
-  });
-}
-
-type ReportContract = ReturnType<typeof contractFor>;
-
-export function reportCli(
-  definition: SkillDefinition,
-  host: Host,
-): ReportContract {
-  const { skill } = definedSkill(definition);
-  return contractFor({
-    cli: definition.skill,
-    causes,
-    commands: [
-      reportAddCommand(definition, host),
-      switchOnCommand(skill.value, host),
-      switchOffCommand(skill.value, host),
-      switchStatusCommand(skill.value, host),
-    ],
-    installedAddons: [],
   });
 }

@@ -39,17 +39,16 @@ async function invoke(
   args: readonly string[],
   extraEnv: Readonly<Record<string, string | undefined>> = {},
 ) {
-  const run = runInProcess(
-    reportCli(definition, {
-      ...hostFrom(
-        { NATHANVALE_SKILLS_STATE_HOME: folder, ...extraEnv },
-        folder,
-        process.versions.bun,
-      ),
-      now: () => now,
-      newId: () => "fixed-id",
-    }),
-  );
+  const cli = reportCli(definition, {
+    ...hostFrom(
+      { NATHANVALE_SKILLS_STATE_HOME: folder, ...extraEnv },
+      folder,
+      process.versions.bun,
+    ),
+    now: () => now,
+    newId: () => "fixed-id",
+  });
+  const run = runInProcess(cli.contract, cli.setup);
   const ran = await run([...args]);
   if (ran.kind !== "envelope")
     throw new Error(`Expected an envelope, got ${ran.kind}.`);

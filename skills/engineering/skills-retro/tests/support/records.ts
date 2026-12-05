@@ -6,12 +6,12 @@ type Fixture = {
   readonly session?: string | null;
   readonly rule?: string;
   readonly gap?: string;
+  readonly commits?: readonly string[] | "unknown";
 };
 
-export function record(fixture: Fixture, skill = "test-design"): string {
+function baseFields(fixture: Fixture, skill: string) {
   const rule = fixture.rule ?? "row.races";
-  return `${JSON.stringify({
-    format: 1,
+  return {
     time: "2026-12-03T09:33:00.000Z",
     session:
       fixture.session === null
@@ -29,6 +29,19 @@ export function record(fixture: Fixture, skill = "test-design"): string {
     pushback: "none",
     repository: { kind: "known", id: "example/widgets" },
     note: "Fixture.",
+  };
+}
+
+export function record(fixture: Fixture, skill = "test-design"): string {
+  return `${JSON.stringify({ format: 1, ...baseFields(fixture, skill) })}\n`;
+}
+
+export function recordV2(fixture: Fixture, skill = "test-design"): string {
+  return `${JSON.stringify({
+    format: 2,
+    kind: "build",
+    ...baseFields(fixture, skill),
+    commits: fixture.commits ?? ["a".repeat(40)],
   })}\n`;
 }
 

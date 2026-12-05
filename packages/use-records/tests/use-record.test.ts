@@ -4,10 +4,12 @@ import {
   formatUseRecord,
   instant,
   note,
+  parseFormatTwoUseRecord,
   parseUseRecord,
   repositoryId,
   ruleId,
   sessionId,
+  sha,
   skillName,
 } from "../src/use-record.ts";
 
@@ -18,8 +20,12 @@ function must<T>(
   return parsed.value;
 }
 
+const sampleSha = "a".repeat(40);
+const secondSha = "b".repeat(40);
+
 const written: UseRecord = {
-  format: 1,
+  format: 2,
+  kind: "build",
   time: must(instant("2026-12-03T09:33:00.000Z")),
   session: { kind: "known", id: must(sessionId("session-one")) },
   skill: must(skillName("test-design")),
@@ -33,20 +39,93 @@ const written: UseRecord = {
   },
   pushback: "disagreed",
   repository: { kind: "known", id: must(repositoryId("example/widgets")) },
+  commits: [must(sha(sampleSha)), must(sha(secondSha))],
   note: must(note('A note with é and a quote ".')),
 };
+
+const formatOneJson = JSON.stringify({
+  format: 1,
+  time: "2026-12-03T09:33:00.000Z",
+  session: { kind: "known", id: "session-one" },
+  skill: "test-design",
+  mode: "review",
+  taskKind: "durable-state",
+  rulesUsed: ["decide.own-data", "row.races"],
+  filesOpened: ["SKILL.md", "review-checklist.md", "situations.md"],
+  outcome: {
+    kind: "gap",
+    gap: { kind: "missing-rule", nearest: "row.races" },
+  },
+  pushback: "disagreed",
+  repository: { kind: "known", id: "example/widgets" },
+  note: 'A note with é and a quote ".',
+});
 
 test("every record report add can write reads back as the same record", () => {
   expect(parseUseRecord(formatUseRecord(written))).toEqual({
     ok: true,
     value: written,
   });
+  const emptyCommits: UseRecord = { ...written, commits: [] };
+  expect(parseUseRecord(formatUseRecord(emptyCommits))).toEqual({
+    ok: true,
+    value: emptyCommits,
+  });
+  const unknownCommits: UseRecord = { ...written, commits: "unknown" };
+  expect(parseUseRecord(formatUseRecord(unknownCommits))).toEqual({
+    ok: true,
+    value: unknownCommits,
+  });
+});
+
+test("a format 1 record reads as a format 2 build record with unknown commits and keeps its review mode", () => {
+  expect(parseUseRecord(formatOneJson)).toEqual({
+    ok: true,
+    value: { ...written, commits: "unknown" },
+  });
+});
+
+test("a format 1 record fed to the strict format 2 parser fails as unknown-format", () => {
+  expect(parseFormatTwoUseRecord(formatOneJson)).toEqual({
+    ok: false,
+    problem: "unknown-format",
+  });
+  expect(parseFormatTwoUseRecord(formatUseRecord(written))).toEqual({
+    ok: true,
+    value: written,
+  });
 });
 
 test.each([
-  ["format 2", '{"format":2}', "unknown-format"],
+  ["format 3", '{"format":3}', "unknown-format"],
+  [
+    "format 2 with unknown kind",
+    formatUseRecord(written).replace('"kind": "build"', '"kind": "future"'),
+    "unknown-format",
+  ],
+  [
+    "format 2 missing kind",
+    JSON.stringify({
+      ...JSON.parse(formatUseRecord(written)),
+      kind: undefined,
+    }),
+    "unparseable",
+  ],
+  [
+    "format 2 with null commits",
+    formatUseRecord(written).replace(
+      `"commits": [\n    "${sampleSha}",\n    "${secondSha}"\n  ]`,
+      '"commits": null',
+    ),
+    "unparseable",
+  ],
+  [
+    "format 2 with short SHA commit",
+    formatUseRecord(written).replace(sampleSha, "abc1234"),
+    "unparseable",
+  ],
   ["no format", '{"time":"x"}', "unparseable"],
-  ["format as text", '{"format":"1"}', "unparseable"],
+  ["format as text", '{"format":"2"}', "unparseable"],
   ["not JSON", "{", "unparseable"],
   ["a JSON list", "[1]", "unparseable"],
   [

@@ -292,21 +292,20 @@ describe("report add distinguishes post-rename sync failure from pre-rename fail
         Reflect.set(error, "code", "EIO");
         throw error;
       });
-      const run = runInProcess(
-        reportCli(definition, {
-          ...hostFrom(
-            {
-              NATHANVALE_SKILLS_STATE_HOME: folder,
-              NATHANVALE_SKILLS_RECORDING: "on",
-            },
-            folder,
-            process.versions.bun,
-          ),
-          now: () => new Date("2026-12-03T09:33:00.000Z"),
-          newId: () => "sync-warn-id",
-          files,
-        }),
-      );
+      const cli = reportCli(definition, {
+        ...hostFrom(
+          {
+            NATHANVALE_SKILLS_STATE_HOME: folder,
+            NATHANVALE_SKILLS_RECORDING: "on",
+          },
+          folder,
+          process.versions.bun,
+        ),
+        now: () => new Date("2026-12-03T09:33:00.000Z"),
+        newId: () => "sync-warn-id",
+        files,
+      });
+      const run = runInProcess(cli.contract, cli.setup);
       const ran = await run([...reportArgs]);
       if (ran.kind !== "envelope")
         throw new Error(`Expected an envelope, got ${ran.kind}.`);
@@ -356,21 +355,20 @@ describe("report add distinguishes post-rename sync failure from pre-rename fail
           throw error;
         },
       };
-      const run = runInProcess(
-        reportCli(definition, {
-          ...hostFrom(
-            {
-              NATHANVALE_SKILLS_STATE_HOME: folder,
-              NATHANVALE_SKILLS_RECORDING: "on",
-            },
-            folder,
-            process.versions.bun,
-          ),
-          now: () => new Date("2026-12-03T09:33:00.000Z"),
-          newId: () => "rename-fail-id",
-          files,
-        }),
-      );
+      const cli = reportCli(definition, {
+        ...hostFrom(
+          {
+            NATHANVALE_SKILLS_STATE_HOME: folder,
+            NATHANVALE_SKILLS_RECORDING: "on",
+          },
+          folder,
+          process.versions.bun,
+        ),
+        now: () => new Date("2026-12-03T09:33:00.000Z"),
+        newId: () => "rename-fail-id",
+        files,
+      });
+      const run = runInProcess(cli.contract, cli.setup);
       const ran = await run([...reportArgs]);
       if (ran.kind !== "envelope")
         throw new Error(`Expected an envelope, got ${ran.kind}.`);
