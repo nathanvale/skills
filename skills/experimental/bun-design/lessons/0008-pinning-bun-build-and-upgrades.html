@@ -190,7 +190,7 @@ function assertPinnedBun(expectedVersion: string): void {
 <p>Answer before you open each one.</p>
 <details>
   <summary>Why check <code>process.stdout.isTTY</code> instead of <code>process.stdout instanceof tty.WriteStream</code>?</summary>
-  <p>In Bun 1.5 (#47395), piped <code>process.stdout</code> is no longer an instance of <code>tty.WriteStream</code>, so an <code>instanceof</code> gate changes behaviour across the upgrade. <code>isTTY</code> stays reliable, but only says the stream is a terminal: keep <code>hasColors()</code> behind it, because a terminal can have color off (<code>NO_COLOR</code>, <code>TERM=dumb</code>), and on Bun 1.4.4 and 1.4.5 piped <code>process.stdout</code> lacks <code>hasColors</code> until <code>tty.WriteStream.prototype</code> is read (then answers <code>true</code>), so unguarded pipe calls can throw and <code>isTTY</code> prevents both.</p>
+  <p>In Bun 1.5 (#47395), piped <code>process.stdout</code> is no longer an instance of <code>tty.WriteStream</code>, so an <code>instanceof</code> gate changes behaviour across the upgrade. <code>isTTY</code> stays reliable, but only says the stream is a terminal: keep <code>hasColors()</code> behind it, because a terminal can have color off (<code>NO_COLOR</code>, <code>TERM=dumb</code>), and on Bun 1.4.4 and 1.4.5 piped <code>process.stdout</code> lacks <code>hasColors</code> until <code>tty.WriteStream.prototype</code> is read (then answers <code>true</code>), so an unguarded <code>hasColors()</code> on a pipe throws, and checking <code>isTTY</code> first stops both the throw and the misleading <code>true</code>.</p>
 </details>
 <details>
   <summary>What should you check before relying on a <code>bun build --compile</code> flag or binary size budget?</summary>
