@@ -41,6 +41,9 @@ export default tseslint.config(
       "coverage/**",
       ".fallow/**",
       ".worktrees/**",
+      "evals/skill-rules/**/starter/**",
+      "evals/skill-rules/**/reference/**",
+      "evals/skill-rules/**/mutant/**",
     ],
   },
   { linterOptions: { noInlineConfig: true } },
@@ -126,6 +129,8 @@ export default tseslint.config(
       "packages/known-flaky/src/**/*.ts",
       "packages/test-support/src/**/*.ts",
       "packages/test-support/tests/**/*.ts",
+      "evals/skill-rules/*/case.ts",
+      "evals/skill-rules/*/sibling/case.ts",
     ],
     extends: [
       js.configs.recommended,

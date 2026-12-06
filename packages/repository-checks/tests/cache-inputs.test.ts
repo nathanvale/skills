@@ -17,6 +17,7 @@ import {
   everyCommandTask,
   googleContacts,
   helloWorld,
+  passThroughVariables,
   reground,
   repositoryChecksTest,
   skillsCliTest,
@@ -214,20 +215,17 @@ const packageInputs: readonly InputRow[] = [
     invalidates: [repositoryChecksTest],
   },
   {
+    input: "$TURBO_ROOT$ evals/**, which eval-pack.test.ts verifies",
+    change: {
+      file: "evals/skill-rules/bun-design--decide.isolate-env-and-entry--not-reached/case.ts",
+    },
+    invalidates: [repositoryChecksTest],
+  },
+  {
     input: "repository-checks tests",
     change: { file: "packages/repository-checks/tests/git-fixture.test.ts" },
     invalidates: [repositoryChecksTest],
   },
-];
-
-const passThroughVariables: readonly string[] = [
-  "TMPDIR",
-  "TMP",
-  "TEMP",
-  "STATE_TEST_DIR",
-  "TEST_RUN_FOLDER",
-  "TEST_RUN_PID",
-  "HOME",
 ];
 
 function withChange<T>(root: string, change: InputChange, run: () => T): T {

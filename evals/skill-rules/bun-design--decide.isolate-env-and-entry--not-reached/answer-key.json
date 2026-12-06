@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "signature": "bun-design:decide.isolate-env-and-entry:not-reached",
+  "skill": "bun-design",
+  "expected": {
+    "rule": "decide.isolate-env-and-entry",
+    "gap": "not-reached"
+  },
+  "records": []
+}
