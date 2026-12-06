@@ -21,7 +21,6 @@ import {
   reground,
   repositoryChecksTest,
   skillsCliTest,
-  useRecordsDependents,
 } from "./support/task-ids.ts";
 
 type InputChange =
@@ -73,7 +72,7 @@ const sharedPackageInputs: readonly InputRow[] = [
   {
     input: "@repo/use-records source",
     change: { file: "packages/use-records/src/index.ts" },
-    invalidates: useRecordsDependents,
+    invalidates: everyCommandTask,
   },
   {
     input: "@repo/agent-evals source",
