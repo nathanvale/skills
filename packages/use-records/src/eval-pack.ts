@@ -129,7 +129,33 @@ function readResultsFolder(
       ],
     };
   }
-  if (state !== "directory") return { results: [], refused: [] };
+  if (state === "missing") return { results: [], refused: [] };
+  if (state !== "directory") {
+    return {
+      results: [],
+      refused: [
+        {
+          caseId,
+          file: prefix.replace(/\/$/, ""),
+          problem: "unparseable",
+          field: "not-directory",
+        },
+      ],
+    };
+  }
+  const entries = files.names(resultsDir);
+  if (entries === null) return { results: [], refused: [] };
+  const unexpected: RefusedEvalResult[] = entries
+    .filter(
+      (entryName) => !entryName.endsWith(".json") || entryName.startsWith("."),
+    )
+    .toSorted(compareText)
+    .map((entryName) => ({
+      caseId,
+      file: `${prefix}${entryName}`,
+      problem: "unparseable",
+      field: "unexpected-entry",
+    }));
   const listing = recordLog({
     root: resultsDir,
     format: () => "",
@@ -137,15 +163,18 @@ function readResultsFolder(
     maxBytes: recordMaxBytes,
     files,
   }).list();
-  if (listing.kind === "missing") return { results: [], refused: [] };
+  if (listing.kind === "missing") return { results: [], refused: unexpected };
   return {
     results: listing.records.map((entry) => entry.record),
-    refused: listing.refused.map((entry) => ({
-      caseId,
-      file: `${prefix}${entry.name}`,
-      problem: entry.problem,
-      ...(entry.field === undefined ? {} : { field: entry.field }),
-    })),
+    refused: [
+      ...unexpected,
+      ...listing.refused.map((entry) => ({
+        caseId,
+        file: `${prefix}${entry.name}`,
+        problem: entry.problem,
+        ...(entry.field === undefined ? {} : { field: entry.field }),
+      })),
+    ],
   };
 }
 
@@ -182,7 +211,15 @@ export function readEvalPack(
     if (folderState !== "directory") continue;
     const identity =
       identityFromAnswerKey(folder, files) ?? identityFromFolderName(name);
-    if (identity === null) continue;
+    if (identity === null) {
+      refusedResults.push({
+        caseId: name,
+        file: name,
+        problem: "unparseable",
+        field: "case-identity",
+      });
+      continue;
+    }
     const primary = readResultsFolder(
       join(folder, "results"),
       name,

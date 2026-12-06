@@ -4,6 +4,7 @@ import { envelopeOf } from "@repo/use-records/testing";
 
 export function envelopeResult(ran: Parameters<typeof envelopeOf>[0]): {
   readonly causeCode: unknown;
+  readonly message: unknown;
   readonly data: unknown;
 } {
   const raw = envelopeOf(ran);
@@ -14,6 +15,7 @@ export function envelopeResult(ran: Parameters<typeof envelopeOf>[0]): {
   }
   return {
     causeCode: Reflect.get(result, "causeCode"),
+    message: Reflect.get(raw, "message"),
     data: Reflect.get(result, "data"),
   };
 }
