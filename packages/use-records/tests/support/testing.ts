@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 export { writersAtBarrier } from "./barrier.ts";
+export { runEvalCheck, runEvalChecks } from "./eval-check-runner.ts";
 export {
   baseEnv,
   containing,
