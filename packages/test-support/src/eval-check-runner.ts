@@ -151,19 +151,19 @@ function classifyExit(options: {
       ...streams,
     };
   }
-  if (options.aborted) {
+  if (options.timedOut) {
     return {
-      kind: "aborted",
+      kind: "timed-out",
       name: options.name,
       terminationConfirmed: options.terminationConfirmed,
       ...streams,
     };
   }
-  if (options.timedOut && !options.terminationConfirmed) {
+  if (options.aborted) {
     return {
-      kind: "timed-out",
+      kind: "aborted",
       name: options.name,
-      terminationConfirmed: false,
+      terminationConfirmed: options.terminationConfirmed,
       ...streams,
     };
   }

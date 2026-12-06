@@ -281,6 +281,51 @@ describe("runEvalCheck", () => {
     }
   }, 3_000);
 
+  test("classifies a check that traps SIGTERM and exits 0 after timeout as timed-out, while fast exit 0 stays passed", async () => {
+    const folder = testFolder("eval-check-timeout-exit-zero");
+    try {
+      writeFileSync(
+        join(folder, "trap-exit-zero.ts"),
+        [
+          'process.on("SIGTERM", () => { process.exit(0); });',
+          "setTimeout(() => {}, 15_000);",
+        ].join("\n"),
+      );
+      writeFileSync(join(folder, "fast-zero.ts"), "process.exitCode = 0;\n");
+
+      const lateExit = await runEvalCheck({
+        check: {
+          name: "trap-exit-zero",
+          command: ["bun", "trap-exit-zero.ts"],
+          timeoutMs: 120,
+        },
+        cwd: folder,
+        env: { ...process.env },
+        graceMs: 500,
+      });
+      expect(lateExit.kind).toBe("timed-out");
+      if (lateExit.kind === "timed-out") {
+        expect(lateExit.terminationConfirmed).toBe(true);
+      }
+
+      const fastExit = await runEvalCheck({
+        check: {
+          name: "fast-zero",
+          command: ["bun", "fast-zero.ts"],
+          timeoutMs: 5_000,
+        },
+        cwd: folder,
+        env: { ...process.env },
+      });
+      expect(fastExit.kind).toBe("passed");
+      if (fastExit.kind === "passed") {
+        expect(fastExit.exitCode).toBe(0);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   test("reports failed exit code and spawn-error ENOENT without throwing through runEvalChecks", async () => {
     const folder = testFolder("eval-check-fail");
     try {
