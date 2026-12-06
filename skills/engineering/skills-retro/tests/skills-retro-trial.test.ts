@@ -116,42 +116,51 @@ describe("skills-retro trial report", () => {
       git(repo, "commit", "-q", "-m", "update isolate-env rule");
       const newCommit = git(repo, "rev-parse", "HEAD");
 
-      plant(state, "bun-design", {
-        "01-clean.json": JSON.stringify({
+      const buildJson = (
+        skill: string,
+        session: string,
+        time: string,
+        rule: string,
+        outcome: unknown,
+        commits: readonly string[] | "unknown",
+      ) =>
+        JSON.stringify({
           format: 2,
           kind: "build",
-          time: "2026-12-06T01:00:00.000Z",
-          session: { kind: "known", id: "s1" },
+          time,
+          session: { kind: "known", id: session },
           repository: { kind: "known", id: "nathanvale/skills" },
-          skill: "bun-design",
+          skill,
           mode: "steer",
           taskKind: "feature",
-          rulesUsed: ["decide.isolate-env-and-entry"],
+          rulesUsed: [rule],
           filesOpened: ["SKILL.md"],
-          outcome: { kind: "clean" },
+          outcome,
           pushback: "none",
-          commits: [oldCommit],
-          note: "clean build",
-        }),
-        "02-build-gap.json": JSON.stringify({
-          format: 2,
-          kind: "build",
-          time: "2026-12-06T02:00:00.000Z",
-          session: { kind: "known", id: "s2" },
-          repository: { kind: "known", id: "nathanvale/skills" },
-          skill: "bun-design",
-          mode: "steer",
-          taskKind: "feature",
-          rulesUsed: ["decide.isolate-env-and-entry"],
-          filesOpened: ["SKILL.md"],
-          outcome: {
+          commits,
+          note: `${skill} ${session}`,
+        });
+
+      plant(state, "bun-design", {
+        "01-clean.json": buildJson(
+          "bun-design",
+          "s1",
+          "2026-12-06T01:00:00.000Z",
+          "decide.isolate-env-and-entry",
+          { kind: "clean" },
+          [oldCommit],
+        ),
+        "02-build-gap.json": buildJson(
+          "bun-design",
+          "s2",
+          "2026-12-06T02:00:00.000Z",
+          "decide.isolate-env-and-entry",
+          {
             kind: "gap",
             gap: { kind: "unclear", rule: "decide.isolate-env-and-entry" },
           },
-          pushback: "none",
-          commits: [oldCommit],
-          note: "build gap",
-        }),
+          [oldCommit],
+        ),
         "03-escape.json": JSON.stringify({
           format: 2,
           kind: "finding",
@@ -198,44 +207,28 @@ describe("skills-retro trial report", () => {
         }),
       });
       plant(state, "codebase-design", {
-        "05-unchecked-1.json": JSON.stringify({
-          format: 2,
-          kind: "build",
-          time: "2026-12-09T01:00:00.000Z",
-          session: { kind: "known", id: "s10" },
-          repository: { kind: "known", id: "nathanvale/skills" },
-          skill: "codebase-design",
-          mode: "steer",
-          taskKind: "feature",
-          rulesUsed: ["check.hide-complexity"],
-          filesOpened: ["SKILL.md"],
-          outcome: {
+        "05-unchecked-1.json": buildJson(
+          "codebase-design",
+          "s10",
+          "2026-12-09T01:00:00.000Z",
+          "check.hide-complexity",
+          {
             kind: "gap",
             gap: { kind: "unclear", rule: "check.hide-complexity" },
           },
-          pushback: "none",
-          commits: "unknown",
-          note: "unchecked 1",
-        }),
-        "06-unchecked-2.json": JSON.stringify({
-          format: 2,
-          kind: "build",
-          time: "2026-12-09T02:00:00.000Z",
-          session: { kind: "known", id: "s11" },
-          repository: { kind: "known", id: "nathanvale/skills" },
-          skill: "codebase-design",
-          mode: "steer",
-          taskKind: "feature",
-          rulesUsed: ["check.hide-complexity"],
-          filesOpened: ["SKILL.md"],
-          outcome: {
+          "unknown",
+        ),
+        "06-unchecked-2.json": buildJson(
+          "codebase-design",
+          "s11",
+          "2026-12-09T02:00:00.000Z",
+          "check.hide-complexity",
+          {
             kind: "gap",
             gap: { kind: "unclear", rule: "check.hide-complexity" },
           },
-          pushback: "none",
-          commits: "unknown",
-          note: "unchecked 2",
-        }),
+          "unknown",
+        ),
       });
 
       const fixedCase = join(

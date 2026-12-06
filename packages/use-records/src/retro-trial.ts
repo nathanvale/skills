@@ -18,7 +18,12 @@ import type { Host } from "./host.ts";
 import { calendarDate } from "./recording-switch.ts";
 import { ruleChangedBetween } from "./repo-rules.ts";
 import type { RetroDefinition } from "./retro-suite.ts";
-import { readSuite, resolveSuiteSkills, stateRepair } from "./retro-suite.ts";
+import {
+  readSuite,
+  resolveRetroHost,
+  resolveSuiteSkills,
+  stateRepair,
+} from "./retro-suite.ts";
 import type { CommitPairForCase } from "./trial-report.ts";
 import {
   buildTrialReport,
@@ -202,10 +207,20 @@ function makeTrialReportCommand(
       station(causes, { ...runtimeStationWords, commandIdentity: identity }),
     ],
     run: async (input, context) => {
+      const resolvedHost = resolveRetroHost(
+        host,
+        runtimeSupported,
+        runtimeRepair,
+      );
+      if (!resolvedHost.ok) {
+        return context.result(
+          { commandIdentity: identity, causeCode: resolvedHost.causeCode },
+          { message: resolvedHost.message, data: null, effects: noEffects },
+        );
+      }
+
       const refuse = (
         causeCode:
-          | "DOMAIN_RUNTIME_UNSUPPORTED"
-          | "DOMAIN_RETRO_STATE_ROOT_INVALID"
           | "DOMAIN_TRIAL_DATE_INVALID"
           | "DOMAIN_TRIAL_REPO_MISSING"
           | "DOMAIN_RETRO_PACK_MISSING"
@@ -215,17 +230,6 @@ function makeTrialReportCommand(
         context.result(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: noEffects },
-        );
-
-      if (!runtimeSupported(host.runtimeVersion))
-        return refuse(
-          "DOMAIN_RUNTIME_UNSUPPORTED",
-          `Bun ${host.runtimeVersion} is not supported. Repair: ${runtimeRepair}`,
-        );
-      if (!host.stateRoot.ok)
-        return refuse(
-          "DOMAIN_RETRO_STATE_ROOT_INVALID",
-          `${host.stateRoot.variable}: ${host.stateRoot.detail} Repair: ${stateRepair}`,
         );
 
       const from = calendarDate(input["--from"]);
@@ -262,7 +266,7 @@ function makeTrialReportCommand(
         );
 
       const skills = resolveSuiteSkills(definition, host);
-      const suite = readSuite(host.stateRoot.root, skills, host);
+      const suite = readSuite(resolvedHost.stateRoot, skills, host);
       const pack = readEvalPack(resolvedPack, host.files);
       const git =
         host.gitFor?.(resolvedRepo) ??
@@ -302,7 +306,7 @@ function makeTrialReportCommand(
         {
           message: formatTrialReportMessage(built.report),
           data: {
-            stateRoot: host.stateRoot.root,
+            stateRoot: resolvedHost.stateRoot,
             repo: resolvedRepo,
             pack: pack.packRoot,
             folders: suite.folders,

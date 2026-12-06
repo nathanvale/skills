@@ -245,30 +245,42 @@ describe("verdict", () => {
   });
 
   test("enforces exact precedence across the full 5-trial outcome grid", () => {
-    for (let noSkill = 0; noSkill <= 5; noSkill += 1) {
-      for (let old = 0; old <= 5; old += 1) {
-        for (const newPassed of [4, 5]) {
-          for (const siblingPassed of [4, 5]) {
-            const result = verdict({
-              oldTrials: makeTrials(old, 5),
-              newTrials: makeTrials(newPassed, 5),
-              noSkillTrials: makeTrials(noSkill, 5),
-              siblingNewTrials: makeTrials(siblingPassed, 5),
-              otherCasesAtNewCommit: [],
-            });
-            expect(result.ok).toBe(true);
-            if (!result.ok) continue;
-            const expectedKind =
-              noSkill === 5
-                ? "redundant"
-                : old >= 4
-                  ? "false-alarm"
-                  : old <= 1 && newPassed === 5 && siblingPassed === 5
-                    ? "fixed"
-                    : "unproven";
-            expect(result.verdict.kind).toBe(expectedKind);
-          }
-        }
+    const expectedKind = (
+      noSkill: number,
+      old: number,
+      newPassed: number,
+      siblingPassed: number,
+    ): string => {
+      if (noSkill === 5) return "redundant";
+      if (old >= 4) return "false-alarm";
+      if (old <= 1 && newPassed === 5 && siblingPassed === 5) return "fixed";
+      return "unproven";
+    };
+    const cases: readonly (readonly [number, number, number, number])[] = [
+      ...[0, 1, 2, 3, 4, 5].flatMap((noSkill) =>
+        [0, 1, 2, 3, 4, 5].flatMap((old) =>
+          [4, 5].flatMap((newPassed) =>
+            [4, 5].map(
+              (siblingPassed) =>
+                [noSkill, old, newPassed, siblingPassed] as const,
+            ),
+          ),
+        ),
+      ),
+    ];
+    for (const [noSkill, old, newPassed, siblingPassed] of cases) {
+      const result = verdict({
+        oldTrials: makeTrials(old, 5),
+        newTrials: makeTrials(newPassed, 5),
+        noSkillTrials: makeTrials(noSkill, 5),
+        siblingNewTrials: makeTrials(siblingPassed, 5),
+        otherCasesAtNewCommit: [],
+      });
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.verdict.kind).toBe(
+          expectedKind(noSkill, old, newPassed, siblingPassed),
+        );
       }
     }
   });
