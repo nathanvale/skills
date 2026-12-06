@@ -164,6 +164,111 @@ describe("ruleLinesIn", () => {
       expect(beforeEntries[1]?.text).toBe(afterEntries[1]?.text);
     }
   });
+
+  test("keeps unindented lazy continuation lines inside bullet and numbered rule items", () => {
+    const markdown = [
+      "- `decide.brand` **Brand** every unit.",
+      "continued without indent on line two",
+      "and line three.",
+      "1. `check.return-results` **Return results.**",
+      "lazy continuation of a numbered item.",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: [
+          "- `decide.brand` **Brand** every unit.",
+          "continued without indent on line two",
+          "and line three.",
+        ].join("\n"),
+      },
+      {
+        id: "check.return-results",
+        text: [
+          "1. `check.return-results` **Return results.**",
+          "lazy continuation of a numbered item.",
+        ].join("\n"),
+      },
+    ]);
+  });
+
+  test("detects edits made only to unindented lazy continuation lines across generated rule items", () => {
+    const families = ["decide", "check", "row"] as const;
+    for (let sample = 1; sample <= 20; sample += 1) {
+      const family = families[sample % families.length] ?? "decide";
+      const firstId = `${family}.lazy-alpha-${String(sample)}`;
+      const secondId = `${family}.lazy-beta-${String(sample)}`;
+      const before = [
+        `- \`${firstId}\` First rule ${String(sample)}.`,
+        `lazy continuation ${String(sample)}`,
+        `- \`${secondId}\` Second rule ${String(sample)}.`,
+      ].join("\n");
+      const after = [
+        `- \`${firstId}\` First rule ${String(sample)}.`,
+        `lazy continuation ${String(sample)} updated`,
+        `- \`${secondId}\` Second rule ${String(sample)}.`,
+      ].join("\n");
+
+      const beforeEntries = ruleLinesIn(before);
+      const afterEntries = ruleLinesIn(after);
+      expect(beforeEntries.map((entry) => entry.id)).toEqual([
+        firstId,
+        secondId,
+      ]);
+      expect(beforeEntries[0]?.text).not.toBe(afterEntries[0]?.text);
+      expect(beforeEntries[1]?.text).toBe(afterEntries[1]?.text);
+    }
+  });
+
+  test("keeps a following heading outside the rule item", () => {
+    const markdown = ["- `decide.brand` **Brand** every unit.", "## Done"].join(
+      "\n",
+    );
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: "- `decide.brand` **Brand** every unit.",
+      },
+    ]);
+  });
+
+  test("keeps a following table row outside the rule item and never continues a table row", () => {
+    const markdown = [
+      "- `decide.brand` **Brand** every unit.",
+      "| Id | You see | Reach for |",
+      "| --- | --- | --- |",
+      "| `row.spawn-env-snapshot` | Spawn without env | Pass explicit env |",
+      "unindented line after table row does not attach",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: "- `decide.brand` **Brand** every unit.",
+      },
+      {
+        id: "row.spawn-env-snapshot",
+        text: "| `row.spawn-env-snapshot` | Spawn without env | Pass explicit env |",
+      },
+    ]);
+  });
+
+  test("stops lazy continuation after a blank line", () => {
+    const markdown = [
+      "- `decide.brand` **Brand** every unit.",
+      "",
+      "Unindented paragraph after a blank line.",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: "- `decide.brand` **Brand** every unit.",
+      },
+    ]);
+  });
 });
 
 describe("parseRuleLedger", () => {
