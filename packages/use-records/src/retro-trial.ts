@@ -90,12 +90,18 @@ function mapRepoRulesFailure(
 
 function mapVerdictRefusal(failure: TrialReportRefusal): {
   readonly causeCode:
+    | "DOMAIN_TRIAL_RESULTS_REFUSED"
     | "DOMAIN_TRIAL_MIXED_PINS"
     | "DOMAIN_TRIAL_MIXED_COMMITS"
     | "DOMAIN_TRIAL_EXCESS_TRIALS";
   readonly message: string;
 } {
   switch (failure.kind) {
+    case "invalid-sibling-arm":
+      return {
+        causeCode: "DOMAIN_TRIAL_RESULTS_REFUSED",
+        message: `Sibling results in ${failure.caseId} must use arm "new" (found ${failure.arm}). Repair: ${trialRepairs.results}`,
+      };
     case "mixed-pins": {
       const pinsText = failure.observedPins
         .map(

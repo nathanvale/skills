@@ -16,7 +16,11 @@ import {
 type RefusedEvalResult = {
   readonly caseId: string;
   readonly file: string;
-  readonly problem: "unparseable" | "unknown-format" | "oversized";
+  readonly problem:
+    | "unparseable"
+    | "unknown-format"
+    | "oversized"
+    | "invalid-sibling-arm";
   readonly field?: string;
 };
 
@@ -106,15 +110,17 @@ function inspectFolder(path: string): FolderState {
   }
 }
 
-function readResultsFolder(
-  resultsDir: string,
-  caseId: string,
-  prefix: string,
-  files: RecordFiles,
-): {
+function readResultsFolder(options: {
+  readonly resultsDir: string;
+  readonly caseId: string;
+  readonly prefix: string;
+  readonly files: RecordFiles;
+  readonly requireNewArm: boolean;
+}): {
   readonly results: readonly EvalResult[];
   readonly refused: readonly RefusedEvalResult[];
 } {
+  const { resultsDir, caseId, prefix, files, requireNewArm } = options;
   const state = inspectFolder(resultsDir);
   if (state === "symlink") {
     return {
@@ -164,8 +170,22 @@ function readResultsFolder(
     files,
   }).list();
   if (listing.kind === "missing") return { results: [], refused: unexpected };
+  const results: EvalResult[] = [];
+  const invalidArms: RefusedEvalResult[] = [];
+  for (const entry of listing.records) {
+    if (requireNewArm && entry.record.arm.kind !== "new") {
+      invalidArms.push({
+        caseId,
+        file: `${prefix}${entry.name}`,
+        problem: "invalid-sibling-arm",
+        field: entry.record.arm.kind,
+      });
+    } else {
+      results.push(entry.record);
+    }
+  }
   return {
-    results: listing.records.map((entry) => entry.record),
+    results,
     refused: [
       ...unexpected,
       ...listing.refused.map((entry) => ({
@@ -174,6 +194,7 @@ function readResultsFolder(
         problem: entry.problem,
         ...(entry.field === undefined ? {} : { field: entry.field }),
       })),
+      ...invalidArms,
     ],
   };
 }
@@ -220,12 +241,13 @@ export function readEvalPack(
       });
       continue;
     }
-    const primary = readResultsFolder(
-      join(folder, "results"),
-      name,
-      "results/",
+    const primary = readResultsFolder({
+      resultsDir: join(folder, "results"),
+      caseId: name,
+      prefix: "results/",
       files,
-    );
+      requireNewArm: false,
+    });
     const siblingDir = join(folder, "sibling");
     const siblingState = inspectFolder(siblingDir);
     if (siblingState === "symlink") {
@@ -239,12 +261,13 @@ export function readEvalPack(
     }
     const sibling =
       siblingState === "directory"
-        ? readResultsFolder(
-            join(siblingDir, "results"),
-            name,
-            "sibling/results/",
+        ? readResultsFolder({
+            resultsDir: join(siblingDir, "results"),
+            caseId: name,
+            prefix: "sibling/results/",
             files,
-          )
+            requireNewArm: true,
+          })
         : { results: [], refused: [] };
     refusedResults.push(...primary.refused, ...sibling.refused);
     cases.push({

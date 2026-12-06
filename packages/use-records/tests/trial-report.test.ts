@@ -440,4 +440,42 @@ describe("buildTrialReport", () => {
     expect(built.ok).toBe(false);
     if (!built.ok) expect(built.kind).toBe("mixed-pins");
   });
+
+  test("refuses non-new sibling trials (old and no-skill) before judging", () => {
+    for (const badArm of [
+      { kind: "old", commit: commitA },
+      { kind: "no-skill" },
+    ] as const) {
+      const built = buildTrialReport({
+        from: mustDate("2026-12-05"),
+        until: mustDate("2026-12-19"),
+        records: [],
+        cases: [
+          {
+            caseId: "bun-design--decide.spawn-explicitly--not-reached",
+            signature: "bun-design:decide.spawn-explicitly:not-reached",
+            skill: "bun-design",
+            rule: "decide.spawn-explicitly",
+            trials: [
+              ...makeTrialBatch({ kind: "old", commit: commitA }, 0, 5),
+              ...makeTrialBatch({ kind: "new", commit: commitB }, 5, 5),
+              ...makeTrialBatch({ kind: "no-skill" }, 0, 5),
+            ],
+            siblingTrials: [
+              ...makeTrialBatch({ kind: "new", commit: commitB }, 5, 5),
+              ...makeTrialBatch(badArm, 1, 1),
+            ],
+          },
+        ],
+        changedRules: new Set(),
+      });
+      expect(built.ok).toBe(false);
+      if (!built.ok) {
+        expect(built.kind).toBe("invalid-sibling-arm");
+        if (built.kind === "invalid-sibling-arm") {
+          expect(built.arm).toBe(badArm.kind);
+        }
+      }
+    }
+  });
 });

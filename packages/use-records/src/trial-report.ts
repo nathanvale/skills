@@ -73,7 +73,14 @@ type TrialReport = {
   readonly uncheckedPatterns: readonly string[];
 };
 
-export type TrialReportRefusal = { readonly caseId: string } & VerdictRefusal;
+export type TrialReportRefusal =
+  | ({ readonly caseId: string } & VerdictRefusal)
+  | {
+      readonly ok: false;
+      readonly kind: "invalid-sibling-arm";
+      readonly caseId: string;
+      readonly arm: "old" | "no-skill";
+    };
 
 type TrialReportBuildResult =
   | { readonly ok: true; readonly report: TrialReport }
@@ -279,6 +286,17 @@ export function buildTrialReport(
   const checkedSignatures = new Set<string>();
 
   for (const item of input.cases) {
+    const invalidSibling = item.siblingTrials.find(
+      (trial) => trial.arm.kind !== "new",
+    );
+    if (invalidSibling !== undefined && invalidSibling.arm.kind !== "new") {
+      return {
+        ok: false,
+        kind: "invalid-sibling-arm",
+        caseId: item.caseId,
+        arm: invalidSibling.arm.kind,
+      };
+    }
     const oldTrials = skillTrialsForArm(item.trials, "old");
     const newTrials = skillTrialsForArm(item.trials, "new");
     const noSkillTrials = item.trials.filter(

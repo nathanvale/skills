@@ -319,4 +319,119 @@ describe("skills-retro trial report pack and commit refusals", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("refuses non-new sibling trials (old or no-skill) naming the file, and judges the same pack without the extra file", () => {
+    const root = testFolder("retro-trial-sibling-arm");
+    const state = join(root, "state");
+    const repo = join(root, "repo");
+    const pack = join(root, "pack");
+    const validCaseId = "bun-design--decide.isolate-env-and-entry--unclear";
+    try {
+      mkdirSync(state, { recursive: true });
+      initFixtureRepo(repo);
+      writeFileSync(join(repo, "README.md"), "hello\n");
+      runFixtureGit(repo, "add", "README.md");
+      runFixtureGit(repo, "commit", "-q", "-m", "c1");
+      const commitOld = runFixtureGit(repo, "rev-parse", "HEAD");
+      writeFileSync(join(repo, "README.md"), "hello 2\n");
+      runFixtureGit(repo, "add", "README.md");
+      runFixtureGit(repo, "commit", "-q", "-m", "c2");
+      const commitNew = runFixtureGit(repo, "rev-parse", "HEAD");
+
+      const caseDir = join(pack, validCaseId);
+      writeTrialBatch(
+        join(caseDir, "results"),
+        "old",
+        { kind: "old", commit: commitOld },
+        0,
+        5,
+      );
+      writeTrialBatch(
+        join(caseDir, "results"),
+        "new",
+        { kind: "new", commit: commitNew },
+        5,
+        5,
+      );
+      writeTrialBatch(
+        join(caseDir, "results"),
+        "no-skill",
+        { kind: "no-skill" },
+        0,
+        5,
+      );
+      writeTrialBatch(
+        join(caseDir, "sibling", "results"),
+        "new",
+        { kind: "new", commit: commitNew },
+        5,
+        5,
+      );
+
+      const env = baseEnv(state);
+      const runReport = () =>
+        runCli(
+          cli,
+          [
+            "trial",
+            "report",
+            "--from",
+            "2026-12-05",
+            "--until",
+            "2026-12-19",
+            "--repo",
+            repo,
+            "--pack",
+            pack,
+            "--json",
+          ],
+          { cwd: root, env },
+        );
+
+      const extraOldFile = join(caseDir, "sibling", "results", "old-0.json");
+      writeTrialFile(join(caseDir, "sibling", "results"), "old-0.json", {
+        arm: { kind: "old", commit: commitOld },
+        passed: false,
+      });
+      const withOld = runReport();
+      expect(withOld.exitCode).toBe(3);
+      expect(envelopeResult(withOld).causeCode).toBe(
+        "DOMAIN_TRIAL_RESULTS_REFUSED",
+      );
+      expect(envelopeResult(withOld).message).toContain(
+        "sibling/results/old-0.json",
+      );
+      rmSync(extraOldFile);
+
+      const extraNoSkillFile = join(
+        caseDir,
+        "sibling",
+        "results",
+        "no-skill-0.json",
+      );
+      writeTrialFile(join(caseDir, "sibling", "results"), "no-skill-0.json", {
+        arm: { kind: "no-skill" },
+        passed: false,
+      });
+      const withNoSkill = runReport();
+      expect(withNoSkill.exitCode).toBe(3);
+      expect(envelopeResult(withNoSkill).causeCode).toBe(
+        "DOMAIN_TRIAL_RESULTS_REFUSED",
+      );
+      expect(envelopeResult(withNoSkill).message).toContain(
+        "sibling/results/no-skill-0.json",
+      );
+      rmSync(extraNoSkillFile);
+
+      const clean = runReport();
+      expect(clean.exitCode).toBe(0);
+      expect(envelopeResult(clean).causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(envelopeResult(clean).data).toMatchObject({
+        totalRuns: 20,
+        fixedCases: [{ caseId: validCaseId }],
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
