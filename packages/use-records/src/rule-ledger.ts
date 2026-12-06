@@ -16,8 +16,100 @@ type RuleLine = {
   readonly text: string;
 };
 
-const ruleLinePattern = /^(?:- |\d+\. |\| )`([^`\s]*\.[^`\s]*)`/;
+type BlockState =
+  | { readonly kind: "paragraph" }
+  | { readonly kind: "non-paragraph" }
+  | { readonly kind: "indented-code" }
+  | {
+      readonly kind: "fence";
+      readonly marker: "`" | "~";
+      readonly length: number;
+    };
+
+const orderedMarkerDigitsSource = "\\d{1,9}";
+const listItemPrefixPattern = new RegExp(
+  `^(?:- |${orderedMarkerDigitsSource}\\. )`,
+);
+const ruleLinePattern = new RegExp(
+  `^(?:- |${orderedMarkerDigitsSource}\\. |\\| )\`([^\`\\s]*\\.[^\`\\s]*)\``,
+);
 const indentedLinePattern = /^(?: +|\t)/;
+const indentedCodeColumnOffset = 4;
+const fenceOpenPattern = /^(`{3,}|~{3,})/;
+const containerOrFenceStartPattern = new RegExp(
+  `^(?:[-*+](?:[ \\t]|$)|${orderedMarkerDigitsSource}[.)](?:[ \\t]|$)|\`{3,}|~{3,}|>)`,
+);
+const nonParagraphLeafStartPattern =
+  /^(?:#{1,6}(?:[ \t]|$)|\||(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:\*[ \t]*){3,}$|=+[ \t]*$)/;
+const htmlBlockCondition6Tags = [
+  "address",
+  "article",
+  "aside",
+  "base",
+  "basefont",
+  "blockquote",
+  "body",
+  "caption",
+  "center",
+  "col",
+  "colgroup",
+  "dd",
+  "details",
+  "dialog",
+  "dir",
+  "div",
+  "dl",
+  "dt",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "footer",
+  "form",
+  "frame",
+  "frameset",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "head",
+  "header",
+  "hr",
+  "html",
+  "iframe",
+  "legend",
+  "li",
+  "link",
+  "main",
+  "menu",
+  "menuitem",
+  "nav",
+  "noframes",
+  "ol",
+  "optgroup",
+  "option",
+  "p",
+  "param",
+  "search",
+  "section",
+  "summary",
+  "table",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "title",
+  "tr",
+  "track",
+  "ul",
+] as const;
+const htmlBlockMarkupStartPattern = /^(?:<!--|<\?|<![A-Za-z]|<!\[CDATA\[)/;
+const htmlBlockTagStartPattern = new RegExp(
+  `^(?:<(?:pre|script|style|textarea)(?:[ \\t>]|$)|</?(?:${htmlBlockCondition6Tags.join("|")})(?:[ \\t]|$|/?>))`,
+  "i",
+);
 
 const ruleIdShape =
   "A rule id is decide., check. or row. and lowercase words joined by hyphens, at most 64 characters.";
@@ -29,6 +121,84 @@ function wellFormedRuleId(text: string): boolean {
   return ruleId(text).ok;
 }
 
+function isNonParagraphLeafStart(line: string): boolean {
+  return (
+    nonParagraphLeafStartPattern.test(line) ||
+    htmlBlockMarkupStartPattern.test(line) ||
+    htmlBlockTagStartPattern.test(line)
+  );
+}
+
+function startsNewBlock(line: string): boolean {
+  return (
+    containerOrFenceStartPattern.test(line) || isNonParagraphLeafStart(line)
+  );
+}
+
+function isFenceClose(
+  trimmed: string,
+  state: Extract<BlockState, { readonly kind: "fence" }>,
+): boolean {
+  let count = 0;
+  while (trimmed[count] === state.marker) count += 1;
+  return count >= state.length && trimmed.slice(count).trim() === "";
+}
+
+function leadingColumns(line: string): number {
+  let columns = 0;
+  for (const char of line) {
+    if (char === " ") {
+      columns += 1;
+    } else if (char === "\t") {
+      columns += 4 - (columns % 4);
+    } else {
+      break;
+    }
+  }
+  return columns;
+}
+
+function listItemContentIndent(line: string): number {
+  return listItemPrefixPattern.exec(line)?.[0].length ?? 0;
+}
+
+function nextBlockState(options: {
+  readonly state: BlockState;
+  readonly line: string;
+  readonly contentIndent: number;
+}): BlockState {
+  const { state, line, contentIndent } = options;
+  const trimmed = line.trimStart();
+  const isIndentedCode =
+    leadingColumns(line) >= contentIndent + indentedCodeColumnOffset;
+  switch (state.kind) {
+    case "fence":
+      return isFenceClose(trimmed, state) ? { kind: "non-paragraph" } : state;
+    case "indented-code":
+    case "non-paragraph":
+      if (isIndentedCode) return { kind: "indented-code" };
+      break;
+    case "paragraph":
+      if (isIndentedCode) return { kind: "paragraph" };
+      break;
+    default: {
+      const unhandled: never = state;
+      return unhandled;
+    }
+  }
+  const fence = fenceOpenPattern.exec(trimmed)?.[1];
+  if (fence !== undefined) {
+    return {
+      kind: "fence",
+      marker: fence[0] === "~" ? "~" : "`",
+      length: fence.length,
+    };
+  }
+  return isNonParagraphLeafStart(trimmed)
+    ? { kind: "non-paragraph" }
+    : { kind: "paragraph" };
+}
+
 function nextNonBlankIndex(lines: readonly string[], start: number): number {
   let cursor = start;
   while (cursor < lines.length && (lines[cursor] ?? "").trim() === "")
@@ -36,18 +206,39 @@ function nextNonBlankIndex(lines: readonly string[], start: number): number {
   return cursor;
 }
 
-function continuationTarget(
-  lines: readonly string[],
-  cursor: number,
-): number | null {
+function continuationTarget(options: {
+  readonly lines: readonly string[];
+  readonly cursor: number;
+  readonly state: BlockState;
+  readonly contentIndent: number;
+}): { readonly end: number; readonly state: BlockState } | null {
+  const { lines, cursor, state, contentIndent } = options;
   const line = lines[cursor] ?? "";
-  if (indentedLinePattern.test(line)) return cursor + 1;
-  if (line.trim() !== "") return null;
+  if (indentedLinePattern.test(line)) {
+    return {
+      end: cursor,
+      state: nextBlockState({ state, line, contentIndent }),
+    };
+  }
+  if (line.trim() !== "") {
+    if (state.kind !== "paragraph" || startsNewBlock(line)) return null;
+    return { end: cursor, state: { kind: "paragraph" } };
+  }
   const nextContent = nextNonBlankIndex(lines, cursor + 1);
   const nextLine = lines[nextContent];
-  return nextLine !== undefined && indentedLinePattern.test(nextLine)
-    ? nextContent + 1
-    : null;
+  if (nextLine === undefined || !indentedLinePattern.test(nextLine)) {
+    return null;
+  }
+  const priorState: BlockState =
+    state.kind === "fence" ? state : { kind: "non-paragraph" };
+  return {
+    end: nextContent,
+    state: nextBlockState({
+      state: priorState,
+      line: nextLine,
+      contentIndent,
+    }),
+  };
 }
 
 function readBulletBlock(
@@ -56,11 +247,19 @@ function readBulletBlock(
 ): { readonly text: string; readonly end: number } {
   const first = lines[start] ?? "";
   if (first.startsWith("| ")) return { text: first, end: start };
+  const contentIndent = listItemContentIndent(first);
   let end = start;
+  let state: BlockState = { kind: "paragraph" };
   while (end + 1 < lines.length) {
-    const nextEnd = continuationTarget(lines, end + 1);
-    if (nextEnd === null) break;
-    end = nextEnd - 1;
+    const next = continuationTarget({
+      lines,
+      cursor: end + 1,
+      state,
+      contentIndent,
+    });
+    if (next === null) break;
+    end = next.end;
+    state = next.state;
   }
   return { text: lines.slice(start, end + 1).join("\n"), end };
 }

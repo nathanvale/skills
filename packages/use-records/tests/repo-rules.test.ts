@@ -218,6 +218,209 @@ describe("ruleChangedBetween and resolveChangedRules", () => {
     }
   });
 
+  test("reports a rule as changed when only its unindented lazy continuation line changes", async () => {
+    const repo = testFolder("repo-rules-lazy");
+    try {
+      const git = await initGitRepo(repo);
+      const skillDir = join(
+        repo,
+        "skills",
+        "experimental",
+        "typescript-design",
+      );
+      mkdirSync(skillDir, { recursive: true });
+      writeFileSync(
+        join(skillDir, "SKILL.md"),
+        [
+          "## Decide",
+          "",
+          "- `decide.brand` **Brand** every unit.",
+          "continued without indent v1.",
+          "- `decide.parse` **Parse** at the trust boundary.",
+        ].join("\n"),
+      );
+      await git(["add", "skills"]);
+      await git(["commit", "-q", "-m", "initial lazy continuation"]);
+      const first = await git(["rev-parse", "HEAD"]);
+      expect(first.ok).toBe(true);
+      if (!first.ok) return;
+
+      writeFileSync(
+        join(skillDir, "SKILL.md"),
+        [
+          "## Decide",
+          "",
+          "- `decide.brand` **Brand** every unit.",
+          "continued without indent v2.",
+          "- `decide.parse` **Parse** at the trust boundary.",
+        ].join("\n"),
+      );
+      await git(["add", "skills"]);
+      await git(["commit", "-q", "-m", "edit lazy continuation line only"]);
+      const second = await git(["rev-parse", "HEAD"]);
+      expect(second.ok).toBe(true);
+      if (!second.ok) return;
+
+      const oldCommit = mustSha(first.stdout.trim());
+      const newCommit = mustSha(second.stdout.trim());
+      const skill = mustSkill("typescript-design");
+
+      expect(
+        await ruleChangedBetween({
+          git,
+          oldCommit,
+          newCommit,
+          skill,
+          rule: mustRule("decide.brand"),
+        }),
+      ).toEqual({ ok: true, changed: true });
+
+      const resolved = await resolveChangedRules(
+        [
+          {
+            skill: "typescript-design",
+            rule: "decide.brand",
+            oldCommit,
+            newCommit,
+          },
+          {
+            skill: "typescript-design",
+            rule: "decide.parse",
+            oldCommit,
+            newCommit,
+          },
+        ],
+        git,
+      );
+      expect(resolved.ok).toBe(true);
+      if (resolved.ok) {
+        expect([...resolved.changed]).toEqual([
+          "typescript-design:decide.brand",
+        ]);
+      }
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("ignores edits to a CommonMark HTML block immediately after a rule", async () => {
+    const repo = testFolder("repo-rules-html-block");
+    try {
+      const git = await initGitRepo(repo);
+      const skillDir = join(
+        repo,
+        "skills",
+        "experimental",
+        "typescript-design",
+      );
+      mkdirSync(skillDir, { recursive: true });
+      writeFileSync(
+        join(skillDir, "SKILL.md"),
+        [
+          "## Decide",
+          "",
+          "- `decide.brand` **Brand** every unit.",
+          "<details>",
+          "<summary>Notes v1</summary>",
+          "</details>",
+        ].join("\n"),
+      );
+      await git(["add", "skills"]);
+      await git(["commit", "-q", "-m", "initial html block"]);
+      const first = await git(["rev-parse", "HEAD"]);
+      expect(first.ok).toBe(true);
+      if (!first.ok) return;
+
+      writeFileSync(
+        join(skillDir, "SKILL.md"),
+        [
+          "## Decide",
+          "",
+          "- `decide.brand` **Brand** every unit.",
+          "<details>",
+          "<summary>Notes v2</summary>",
+          "</details>",
+        ].join("\n"),
+      );
+      await git(["add", "skills"]);
+      await git(["commit", "-q", "-m", "edit html block only"]);
+      const second = await git(["rev-parse", "HEAD"]);
+      expect(second.ok).toBe(true);
+      if (!second.ok) return;
+
+      expect(
+        await ruleChangedBetween({
+          git,
+          oldCommit: mustSha(first.stdout.trim()),
+          newCommit: mustSha(second.stdout.trim()),
+          skill: mustSkill("typescript-design"),
+          rule: mustRule("decide.brand"),
+        }),
+      ).toEqual({ ok: true, changed: false });
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("ignores edits to column-0 prose following an indented code block inside a rule", async () => {
+    const repo = testFolder("repo-rules-indented-code");
+    try {
+      const git = await initGitRepo(repo);
+      const skillDir = join(
+        repo,
+        "skills",
+        "experimental",
+        "typescript-design",
+      );
+      mkdirSync(skillDir, { recursive: true });
+      writeFileSync(
+        join(skillDir, "SKILL.md"),
+        [
+          "## Decide",
+          "",
+          "- `decide.brand` **Brand** every unit.",
+          "",
+          "      const x = 1;",
+          "Trailing prose v1.",
+        ].join("\n"),
+      );
+      await git(["add", "skills"]);
+      await git(["commit", "-q", "-m", "initial indented code"]);
+      const first = await git(["rev-parse", "HEAD"]);
+      expect(first.ok).toBe(true);
+      if (!first.ok) return;
+
+      writeFileSync(
+        join(skillDir, "SKILL.md"),
+        [
+          "## Decide",
+          "",
+          "- `decide.brand` **Brand** every unit.",
+          "",
+          "      const x = 1;",
+          "Trailing prose v2.",
+        ].join("\n"),
+      );
+      await git(["add", "skills"]);
+      await git(["commit", "-q", "-m", "edit trailing prose only"]);
+      const second = await git(["rev-parse", "HEAD"]);
+      expect(second.ok).toBe(true);
+      if (!second.ok) return;
+
+      expect(
+        await ruleChangedBetween({
+          git,
+          oldCommit: mustSha(first.stdout.trim()),
+          newCommit: mustSha(second.stdout.trim()),
+          skill: mustSkill("typescript-design"),
+          rule: mustRule("decide.brand"),
+        }),
+      ).toEqual({ ok: true, changed: false });
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
   test("refuses non-git repo, missing commit, and git timeout/truncated errors without treating rules as absent", async () => {
     const oldCommit = mustSha(commitA);
     const newCommit = mustSha(commitB);
