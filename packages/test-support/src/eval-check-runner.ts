@@ -333,14 +333,14 @@ export async function runEvalCheck(
       resolve(event);
     };
     triggerUnconfirmedStop = () => {
-      child.stdout.destroy();
-      child.stderr.destroy();
-      child.unref();
       settle({
         kind: "unconfirmed-stop",
         exitCode: child.exitCode,
         signal: child.signalCode,
       });
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.unref();
     };
     child.once("error", (error) => {
       settle({ kind: "error", code: errorCodeOf(error) });
