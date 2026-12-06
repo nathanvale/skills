@@ -8,8 +8,10 @@ export function envelopeResult(ran: Parameters<typeof envelopeOf>[0]): {
   readonly data: unknown;
 } {
   const raw = envelopeOf(ran);
-  const result: unknown =
-    typeof raw === "object" && raw !== null ? Reflect.get(raw, "result") : null;
+  if (typeof raw !== "object" || raw === null) {
+    throw new Error("Missing object in CLI JSON envelope.");
+  }
+  const result: unknown = Reflect.get(raw, "result");
   if (typeof result !== "object" || result === null) {
     throw new Error("Missing result object in CLI JSON envelope.");
   }
