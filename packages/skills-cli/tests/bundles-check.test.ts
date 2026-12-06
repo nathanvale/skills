@@ -9,6 +9,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { repositoryRoot, testFolder } from "@repo/test-support";
+import {
+  rootMapBundles,
+  workspaceBundle,
+  workspaceGlobs,
+} from "../src/bundles/rules.ts";
 import { discoverSkills } from "../src/skills-catalog/skills-catalog.ts";
 import { runCli } from "./support/run-cli.ts";
 
@@ -157,7 +162,22 @@ test("bundles check refuses a bundle whose committed source map is missing", () 
   });
 });
 
-test("bundles check verifies every committed bundle: five skill CLIs report use records, among nine in all", {
+function workspaceBundleCount(root: string): number {
+  const readManifest = (folder: string): unknown =>
+    JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
+  const workspaceCount = workspaceGlobs
+    .flatMap((pattern) =>
+      [...new Bun.Glob(`${pattern}/package.json`).scanSync({ cwd: root })].map(
+        (manifest) => join(root, manifest, ".."),
+      ),
+    )
+    .filter(
+      (folder) => workspaceBundle(folder, readManifest(folder)) !== undefined,
+    ).length;
+  return workspaceCount + rootMapBundles(root, readManifest(root)).length;
+}
+
+test("bundles check verifies every committed workspace bundle, including the reporting skill CLIs", {
   timeout: 120_000,
 }, () => {
   const reportingBundles = [
@@ -178,8 +198,10 @@ test("bundles check verifies every committed bundle: five skill CLIs report use 
       )
       .toSorted(),
   ).toEqual(reportingBundles);
+  const expectedCount = workspaceBundleCount(repositoryRoot());
+  expect(expectedCount).toBeGreaterThanOrEqual(reportingBundles.length);
   expect(runCli(["bundles", "check"])).toMatchObject({
     exitCode: 0,
-    message: "Verified 9 workspace bundles and source maps match fresh builds.",
+    message: `Verified ${String(expectedCount)} workspace bundles and source maps match fresh builds.`,
   });
 });
