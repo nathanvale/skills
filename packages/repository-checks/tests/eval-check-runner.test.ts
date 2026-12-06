@@ -71,6 +71,63 @@ describe("runEvalCheck", () => {
     }
   });
 
+  test("bounds line observer buffer at maxOutputBytes when a child writes one unbounded line with no newline", async () => {
+    const folder = testFolder("eval-check-observer-cap");
+    const cap = 64;
+    try {
+      writeFileSync(
+        join(folder, "unbounded-line.ts"),
+        'for (let index = 0; index < 200; index += 1) { process.stdout.write("x".repeat(512)); }\n',
+      );
+      writeFileSync(
+        join(folder, "unbounded-utf8-line.ts"),
+        'process.stdout.write("a".repeat(62) + "😀".repeat(5_000));\n',
+      );
+
+      const asciiLines: string[] = [];
+      const asciiResult = await runEvalCheck({
+        check: {
+          name: "unbounded-ascii",
+          command: ["bun", "unbounded-line.ts"],
+        },
+        cwd: folder,
+        env: { ...process.env },
+        maxOutputBytes: cap,
+        onStdoutLine: (line) => {
+          asciiLines.push(line);
+        },
+      });
+      expect(asciiResult.kind).toBe("passed");
+      if (asciiResult.kind !== "passed") return;
+      expect(asciiResult.stdoutTruncated).toBe(true);
+      expect(asciiLines.length).toBe(1);
+      for (const line of asciiLines) {
+        expect(Buffer.byteLength(line, "utf8")).toBeLessThanOrEqual(cap);
+      }
+
+      const utf8Lines: string[] = [];
+      const utf8Result = await runEvalCheck({
+        check: {
+          name: "unbounded-utf8",
+          command: ["bun", "unbounded-utf8-line.ts"],
+        },
+        cwd: folder,
+        env: { ...process.env },
+        maxOutputBytes: cap,
+        onStdoutLine: (line) => {
+          utf8Lines.push(line);
+        },
+      });
+      expect(utf8Result.kind).toBe("passed");
+      if (utf8Result.kind !== "passed") return;
+      expect(utf8Result.stdoutTruncated).toBe(true);
+      expect(utf8Lines).toEqual(["a".repeat(62)]);
+      expect(utf8Lines[0]?.includes("\uFFFD")).toBe(false);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   test("returns aborted immediately when AbortSignal is already aborted", async () => {
     const folder = testFolder("eval-check-pre-aborted");
     const controller = new AbortController();

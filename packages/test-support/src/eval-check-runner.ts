@@ -142,7 +142,7 @@ function trimIncompleteUtf8(bytes: Buffer): Buffer {
 
 function createLineObserver(onLine?: (line: string) => void): {
   readonly push: (chunk: Buffer) => void;
-  readonly flush: () => void;
+  readonly flush: (options: { readonly truncated: boolean }) => void;
 } {
   if (onLine === undefined) return { push: () => {}, flush: () => {} };
   const decoder = new TextDecoder("utf-8", { fatal: false });
@@ -158,8 +158,8 @@ function createLineObserver(onLine?: (line: string) => void): {
   };
   return {
     push: (chunk) => emitLines(decoder.decode(chunk, { stream: true })),
-    flush: () => {
-      emitLines(decoder.decode());
+    flush: ({ truncated }) => {
+      if (!truncated) emitLines(decoder.decode());
       if (pending.length > 0) {
         onLine(pending.replace(/\r$/, ""));
         pending = "";
@@ -188,16 +188,18 @@ function captureStream(
     stream.on("data", (chunk: Buffer | string) => {
       const bytes =
         typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
-      observer.push(bytes);
       if (collected < maxBytes) {
         const remaining = maxBytes - collected;
         if (bytes.length <= remaining) {
           chunks.push(bytes);
           collected += bytes.length;
+          observer.push(bytes);
         } else {
-          chunks.push(bytes.subarray(0, remaining));
+          const retained = bytes.subarray(0, remaining);
+          chunks.push(retained);
           collected = maxBytes;
           truncated = true;
+          observer.push(retained);
         }
       } else {
         truncated = true;
@@ -209,7 +211,7 @@ function captureStream(
     });
 
     const complete = (): void => {
-      observer.flush();
+      observer.flush({ truncated });
       const joined = Buffer.concat(chunks);
       const validUtf8 = truncated ? trimIncompleteUtf8(joined) : joined;
       finish({ ok: true, text: validUtf8.toString("utf8"), truncated });
