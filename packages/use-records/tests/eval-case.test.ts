@@ -207,4 +207,72 @@ describe("loadEvalCase", () => {
       rmSync(outside, { recursive: true, force: true });
     }
   });
+
+  test("loads a case just under the 65536-byte limit and refuses oversized cases with eval-case-too-large instead of a JSON parse error", async () => {
+    const caseLimitBytes = 65_536;
+    const pack = testFolder("load-eval-case-size-bound");
+    const makeCase = (promptLength: number) => ({
+      skill: "bun-design",
+      rule: "decide.isolate-env-and-entry",
+      prompt: "p".repeat(promptLength),
+      starter: "starter",
+      checks: [
+        {
+          name: "smoke",
+          command: ["bun", "-e", "process.exit(0)"],
+          timeoutMs: 30_000,
+        },
+      ],
+      turnLimit: 10,
+    });
+    const baseBytes = Buffer.byteLength(JSON.stringify(makeCase(0)), "utf8");
+    const justUnderCase = makeCase(caseLimitBytes - baseBytes);
+    const justOverCase = makeCase(caseLimitBytes - baseBytes + 1);
+    const wayOverCase = makeCase(caseLimitBytes + 10_000);
+
+    try {
+      const underDir = join(pack, "under-limit");
+      mkdirSync(underDir, { recursive: true });
+      writeFileSync(
+        join(underDir, "case.ts"),
+        `export const evalCase = ${JSON.stringify(justUnderCase)} as const;\n`,
+      );
+      const loadedUnder = await loadEvalCase({
+        packRoot: pack,
+        caseDir: underDir,
+        loadModule: importEvalCaseModule,
+      });
+      expect(loadedUnder.ok).toBe(true);
+
+      for (const [folderName, rawCase] of [
+        ["just-over-limit", justOverCase],
+        ["way-over-limit", wayOverCase],
+      ] as const) {
+        const overDir = join(pack, folderName);
+        mkdirSync(overDir, { recursive: true });
+        writeFileSync(
+          join(overDir, "case.ts"),
+          `export const evalCase = ${JSON.stringify(rawCase)} as const;\n`,
+        );
+        const loadedOver = await loadEvalCase({
+          packRoot: pack,
+          caseDir: overDir,
+          loadModule: importEvalCaseModule,
+        });
+        expect(loadedOver.ok).toBe(false);
+        if (!loadedOver.ok) {
+          expect(loadedOver.reason).toContain("eval-case-too-large");
+          expect(loadedOver.reason).not.toContain("JSON");
+        }
+      }
+
+      const parsedOver = parseEvalCase(justOverCase);
+      expect(parsedOver.ok).toBe(false);
+      if (!parsedOver.ok) {
+        expect(parsedOver.reason).toContain("eval-case-too-large");
+      }
+    } finally {
+      rmSync(pack, { recursive: true, force: true });
+    }
+  });
 });

@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import type { Parsed, RuleId, SkillName } from "./use-record-types.ts";
-import { ruleId, skillName } from "./use-record-types.ts";
+import { ruleId, skillName, utf8Bytes } from "./use-record-types.ts";
 
 const turnLimitBrand: unique symbol = Symbol("turnLimit");
 const millisecondsBrand: unique symbol = Symbol("milliseconds");
@@ -56,6 +56,7 @@ type LoadedEvalCase = {
 const defaultCheckTimeoutMs = 30_000;
 const maxTimeoutMs = 2_147_483_647;
 const maxTurnLimit = 1_000;
+const evalCaseMaxBytes = 65_536;
 const shellExecutables = new Set([
   "sh",
   "/bin/sh",
@@ -200,6 +201,25 @@ export function parseEvalCase(raw: unknown): Parsed<LoadedEvalCase> {
   if (!parsedTurnLimit.ok) return parsedTurnLimit;
   const checks = parseChecks(Reflect.get(obj, "checks"));
   if (!checks.ok) return checks;
+  const serializedBytes = utf8Bytes(
+    JSON.stringify({
+      skill: skill.value.value,
+      rule: rule.value.value,
+      prompt,
+      starter,
+      checks: checks.value.map((check) => ({
+        name: check.name,
+        command: check.command,
+        timeoutMs: check.timeoutMs.value,
+      })),
+      turnLimit: parsedTurnLimit.value.value,
+    }),
+  );
+  if (serializedBytes > evalCaseMaxBytes) {
+    return refused(
+      `eval-case-too-large: EvalCase is ${String(serializedBytes)} UTF-8 bytes; the bound is ${String(evalCaseMaxBytes)}.`,
+    );
+  }
   return {
     ok: true,
     value: {
@@ -252,7 +272,10 @@ function isRegularUnlinkedFile(filePath: string): boolean {
 export async function loadEvalCase(options: {
   readonly packRoot: string;
   readonly caseDir: string;
-  readonly loadModule: (caseFile: string) => Promise<unknown>;
+  readonly loadModule: (
+    caseFile: string,
+    maxCaseBytes: number,
+  ) => Promise<unknown>;
 }): Promise<Parsed<LoadedEvalCase>> {
   let resolvedPack: string;
   try {
@@ -279,7 +302,10 @@ export async function loadEvalCase(options: {
     return refused(`case.ts must be a regular unlinked file: ${caseFile}`);
   }
   try {
-    const loaded: unknown = await options.loadModule(resolvedCaseFile);
+    const loaded: unknown = await options.loadModule(
+      resolvedCaseFile,
+      evalCaseMaxBytes,
+    );
     const rawCase: unknown =
       typeof loaded === "object" && loaded !== null
         ? Reflect.get(loaded, "evalCase")

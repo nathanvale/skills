@@ -1,6 +1,11 @@
 import { runEvalCheck } from "./eval-check-runner.ts";
 
-export async function importEvalCaseModule(caseFile: string): Promise<unknown> {
+const evalCaseEnvelopeBytes = 4_096;
+
+export async function importEvalCaseModule(
+  caseFile: string,
+  maxCaseBytes: number,
+): Promise<unknown> {
   const ran = await runEvalCheck({
     check: {
       name: "load-eval-case",
@@ -17,9 +22,15 @@ export async function importEvalCaseModule(caseFile: string): Promise<unknown> {
       TMPDIR: process.env.TMPDIR,
       STATE_TEST_DIR: process.env.STATE_TEST_DIR,
     },
+    maxOutputBytes: maxCaseBytes + evalCaseEnvelopeBytes,
   });
   if (ran.kind !== "passed") {
     throw new Error(`Could not load ${caseFile} (${ran.kind}).`);
+  }
+  if (ran.stdoutTruncated) {
+    throw new Error(
+      `eval-case-too-large: EvalCase in ${caseFile} exceeds the ${String(maxCaseBytes)}-byte limit.`,
+    );
   }
   return JSON.parse(ran.stdout);
 }
