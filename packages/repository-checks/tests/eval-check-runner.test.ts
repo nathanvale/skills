@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runEvalCheck, runEvalChecks, testFolder } from "../src/index.ts";
+import { runEvalCheck, runEvalChecks, testFolder } from "@repo/test-support";
 
 function isProcessAlive(pid: number): boolean {
   try {

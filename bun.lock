@@ -12,7 +12,6 @@
         "@changesets/changelog-github": "2.0.0",
         "@changesets/cli": "3.0.3",
         "@eslint/js": "10.0.1",
-        "@repo/use-records": "workspace:*",
         "@types/bun": "1.4.4",
         "@typescript/native": "npm:typescript@7.1.0-beta",
         "agent-gates": "github:nathanvale/agent-gates#fa0db27320a8f77f2c71d7d558f489fae22f327f",

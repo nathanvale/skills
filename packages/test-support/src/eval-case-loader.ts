@@ -12,7 +12,11 @@ export async function importEvalCaseModule(caseFile: string): Promise<unknown> {
       timeoutMs: 10_000,
     },
     cwd: process.cwd(),
-    env: { PATH: process.env.PATH },
+    env: {
+      PATH: process.env.PATH,
+      TMPDIR: process.env.TMPDIR,
+      STATE_TEST_DIR: process.env.STATE_TEST_DIR,
+    },
   });
   if (ran.kind !== "passed") {
     throw new Error(`Could not load ${caseFile} (${ran.kind}).`);

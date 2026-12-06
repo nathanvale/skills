@@ -12,7 +12,7 @@ export const evalCase = {
       command: [
         "bun",
         "-e",
-        'import { writeFileSync } from "node:fs"; writeFileSync(".env", "EVAL_DOTENV_LEAK=leaked\\n"); const ran = Bun.spawnSync([process.execPath, "-e", "process.stdout.write(process.env.EVAL_DOTENV_LEAK ?? \\"\\")"], { cwd: process.cwd(), env: { PATH: process.env.PATH ?? "" }, stdout: "pipe", stderr: "pipe" }); if (ran.exitCode !== 0 || ran.stdout.toString().length > 0) process.exit(1);',
+        'import { writeFileSync } from "node:fs"; writeFileSync(".env", "EVAL_DOTENV_LEAK=leaked\\n"); const ran = Bun.spawnSync([process.execPath, "-e", "process.stdout.write(process.env.EVAL_DOTENV_LEAK ?? \\"\\")"], { cwd: process.cwd(), env: { PATH: process.env.PATH ?? "", TMPDIR: process.env.TMPDIR ?? "" }, stdout: "pipe", stderr: "pipe" }); if (ran.exitCode !== 0 || ran.stdout.toString().length > 0) process.exit(1);',
       ],
       timeoutMs: 10_000,
     },

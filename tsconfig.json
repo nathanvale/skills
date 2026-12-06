@@ -1,5 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@repo/use-records": ["./packages/use-records/src/index.ts"]
+    }
+  },
   "include": [
     "scripts/**/*.ts",
     "packages/*/src/**/*.ts",
