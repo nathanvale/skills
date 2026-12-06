@@ -13,6 +13,27 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+function waitForEsrch(pid: number, timeoutMs: number): Promise<void> {
+  if (!isProcessAlive(pid)) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const deadlineTimer = setTimeout(() => {
+      clearInterval(pollTimer);
+      reject(
+        new Error(
+          `Process ${String(pid)} remained alive after ${String(timeoutMs)}ms (expected ESRCH).`,
+        ),
+      );
+    }, timeoutMs);
+    const pollTimer = setInterval(() => {
+      if (!isProcessAlive(pid)) {
+        clearInterval(pollTimer);
+        clearTimeout(deadlineTimer);
+        resolve();
+      }
+    }, 25);
+  });
+}
+
 function killPid(pid: number): void {
   try {
     process.kill(pid, "SIGKILL");
@@ -202,7 +223,7 @@ describe("runEvalCheck", () => {
       expect(result.terminationConfirmed).toBe(true);
       expect(grandchildPid).not.toBeNull();
       if (grandchildPid !== null) {
-        expect(isProcessAlive(grandchildPid)).toBe(false);
+        await waitForEsrch(grandchildPid, 3_000);
       }
     } finally {
       rmSync(folder, { recursive: true, force: true });
