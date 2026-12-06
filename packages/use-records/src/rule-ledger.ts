@@ -16,8 +16,22 @@ type RuleLine = {
   readonly text: string;
 };
 
+type BlockState =
+  | { readonly kind: "paragraph" }
+  | { readonly kind: "other" }
+  | {
+      readonly kind: "fence";
+      readonly marker: "`" | "~";
+      readonly length: number;
+    };
+
 const ruleLinePattern = /^(?:- |\d+\. |\| )`([^`\s]*\.[^`\s]*)`/;
 const indentedLinePattern = /^(?: +|\t)/;
+const fenceOpenPattern = /^(`{3,}|~{3,})/;
+const listOrQuoteOrFencePattern =
+  /^(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3,}|~{3,}|>)/;
+const nonParagraphBlockPattern =
+  /^(?:#{1,6}(?:[ \t]|$)|\||<!--|(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:\*[ \t]*){3,}$|=+[ \t]*$)/;
 
 const ruleIdShape =
   "A rule id is decide., check. or row. and lowercase words joined by hyphens, at most 64 characters.";
@@ -29,6 +43,39 @@ function wellFormedRuleId(text: string): boolean {
   return ruleId(text).ok;
 }
 
+function startsNewBlock(line: string): boolean {
+  return (
+    listOrQuoteOrFencePattern.test(line) || nonParagraphBlockPattern.test(line)
+  );
+}
+
+function isFenceClose(
+  trimmed: string,
+  state: Extract<BlockState, { readonly kind: "fence" }>,
+): boolean {
+  let count = 0;
+  while (trimmed[count] === state.marker) count += 1;
+  return count >= state.length && trimmed.slice(count).trim() === "";
+}
+
+function nextBlockState(state: BlockState, line: string): BlockState {
+  const trimmed = line.trimStart();
+  if (state.kind === "fence") {
+    return isFenceClose(trimmed, state) ? { kind: "other" } : state;
+  }
+  const fence = fenceOpenPattern.exec(trimmed)?.[1];
+  if (fence !== undefined) {
+    return {
+      kind: "fence",
+      marker: fence[0] === "~" ? "~" : "`",
+      length: fence.length,
+    };
+  }
+  return nonParagraphBlockPattern.test(trimmed)
+    ? { kind: "other" }
+    : { kind: "paragraph" };
+}
+
 function nextNonBlankIndex(lines: readonly string[], start: number): number {
   let cursor = start;
   while (cursor < lines.length && (lines[cursor] ?? "").trim() === "")
@@ -36,18 +83,28 @@ function nextNonBlankIndex(lines: readonly string[], start: number): number {
   return cursor;
 }
 
-function continuationTarget(
-  lines: readonly string[],
-  cursor: number,
-): number | null {
+function continuationTarget(options: {
+  readonly lines: readonly string[];
+  readonly cursor: number;
+  readonly state: BlockState;
+}): { readonly end: number; readonly state: BlockState } | null {
+  const { lines, cursor, state } = options;
   const line = lines[cursor] ?? "";
-  if (indentedLinePattern.test(line)) return cursor + 1;
-  if (line.trim() !== "") return null;
+  if (indentedLinePattern.test(line)) {
+    return { end: cursor, state: nextBlockState(state, line) };
+  }
+  if (line.trim() !== "") {
+    if (state.kind !== "paragraph" || startsNewBlock(line)) return null;
+    return { end: cursor, state: { kind: "paragraph" } };
+  }
   const nextContent = nextNonBlankIndex(lines, cursor + 1);
   const nextLine = lines[nextContent];
-  return nextLine !== undefined && indentedLinePattern.test(nextLine)
-    ? nextContent + 1
-    : null;
+  if (nextLine === undefined || !indentedLinePattern.test(nextLine)) {
+    return null;
+  }
+  const priorState: BlockState =
+    state.kind === "fence" ? state : { kind: "other" };
+  return { end: nextContent, state: nextBlockState(priorState, nextLine) };
 }
 
 function readBulletBlock(
@@ -57,10 +114,12 @@ function readBulletBlock(
   const first = lines[start] ?? "";
   if (first.startsWith("| ")) return { text: first, end: start };
   let end = start;
+  let state: BlockState = { kind: "paragraph" };
   while (end + 1 < lines.length) {
-    const nextEnd = continuationTarget(lines, end + 1);
-    if (nextEnd === null) break;
-    end = nextEnd - 1;
+    const next = continuationTarget({ lines, cursor: end + 1, state });
+    if (next === null) break;
+    end = next.end;
+    state = next.state;
   }
   return { text: lines.slice(start, end + 1).join("\n"), end };
 }
