@@ -113,7 +113,7 @@ The hook needs `bun` on `PATH`. Without `bun`, the hook does nothing. The hook l
 
 ## Work on this repository
 
-You need Bun 1.4.4, the version in `devEngines.packageManager`.
+You need Bun 1.4.5, the version in `devEngines.packageManager`.
 
 1. Install the dependencies:
 
