@@ -11,7 +11,13 @@ export type RuleIdProblem = {
   readonly id: string;
 };
 
+type RuleLine = {
+  readonly id: string;
+  readonly text: string;
+};
+
 const ruleLinePattern = /^(?:- |\d+\. |\| )`([^`\s]*\.[^`\s]*)`/;
+const indentedLinePattern = /^(?: +|\t)/;
 
 const ruleIdShape =
   "A rule id is decide., check. or row. and lowercase words joined by hyphens, at most 64 characters.";
@@ -23,11 +29,57 @@ function wellFormedRuleId(text: string): boolean {
   return ruleId(text).ok;
 }
 
+function nextNonBlankIndex(lines: readonly string[], start: number): number {
+  let cursor = start;
+  while (cursor < lines.length && (lines[cursor] ?? "").trim() === "")
+    cursor += 1;
+  return cursor;
+}
+
+function continuationTarget(
+  lines: readonly string[],
+  cursor: number,
+): number | null {
+  const line = lines[cursor] ?? "";
+  if (indentedLinePattern.test(line)) return cursor + 1;
+  if (line.trim() !== "") return null;
+  const nextContent = nextNonBlankIndex(lines, cursor + 1);
+  const nextLine = lines[nextContent];
+  return nextLine !== undefined && indentedLinePattern.test(nextLine)
+    ? nextContent + 1
+    : null;
+}
+
+function readBulletBlock(
+  lines: readonly string[],
+  start: number,
+): { readonly text: string; readonly end: number } {
+  const first = lines[start] ?? "";
+  if (first.startsWith("| ")) return { text: first, end: start };
+  let end = start;
+  while (end + 1 < lines.length) {
+    const nextEnd = continuationTarget(lines, end + 1);
+    if (nextEnd === null) break;
+    end = nextEnd - 1;
+  }
+  return { text: lines.slice(start, end + 1).join("\n"), end };
+}
+
+export function ruleLinesIn(markdown: string): readonly RuleLine[] {
+  const lines = markdown.split(/\r?\n/);
+  const result: RuleLine[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const id = ruleLinePattern.exec(lines[index] ?? "")?.[1];
+    if (id === undefined) continue;
+    const block = readBulletBlock(lines, index);
+    result.push({ id, text: block.text });
+    index = block.end;
+  }
+  return result;
+}
+
 export function ruleIdsIn(markdown: string): readonly string[] {
-  return markdown.split("\n").flatMap((line) => {
-    const id = ruleLinePattern.exec(line)?.[1];
-    return id === undefined ? [] : [id];
-  });
+  return ruleLinesIn(markdown).map((entry) => entry.id);
 }
 
 function idList(value: unknown): readonly unknown[] | null {

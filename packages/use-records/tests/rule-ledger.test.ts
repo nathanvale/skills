@@ -4,6 +4,7 @@ import {
   parseRuleLedger,
   ruleIdsIn,
   ruleLedgerProblems,
+  ruleLinesIn,
 } from "../src/rule-ledger.ts";
 
 const skillText = [
@@ -52,6 +53,115 @@ describe("ruleIdsIn", () => {
         id,
         id,
       ]);
+    }
+  });
+});
+
+describe("ruleLinesIn", () => {
+  test("captures whole-bullet text including indented continuation lines and fenced code blocks", () => {
+    const markdown = [
+      "## Decide",
+      "",
+      "- `decide.brand` **Brand** every unit.",
+      "",
+      "  ```ts",
+      '  type Milliseconds = number & { readonly __brand: "Milliseconds" };',
+      "",
+      "  function isMilliseconds(v: number): v is Milliseconds {",
+      "    return Number.isInteger(v) && v >= 0;",
+      "  }",
+      "  ```",
+      "",
+      "- `decide.parse` **Parse** at the trust boundary.",
+      "",
+      "## Done",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: [
+          "- `decide.brand` **Brand** every unit.",
+          "",
+          "  ```ts",
+          '  type Milliseconds = number & { readonly __brand: "Milliseconds" };',
+          "",
+          "  function isMilliseconds(v: number): v is Milliseconds {",
+          "    return Number.isInteger(v) && v >= 0;",
+          "  }",
+          "  ```",
+        ].join("\n"),
+      },
+      {
+        id: "decide.parse",
+        text: "- `decide.parse` **Parse** at the trust boundary.",
+      },
+    ]);
+  });
+
+  test("captures numbered items with indented code blocks and single-line table rows without trailing blank lines", () => {
+    const markdown = [
+      "1. `check.accept-dependencies` **Accept dependencies.**",
+      "",
+      "   ```ts",
+      "   function processOrder(order: unknown, gateway: unknown) {}",
+      "   ```",
+      "",
+      "2. `check.return-results` **Return results.**",
+      "",
+      "| Id | You see | Reach for |",
+      "| --- | --- | --- |",
+      "| `row.spawn-env-snapshot` | Spawn without env | Pass explicit env |",
+      "  indented line after table does not attach to row",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "check.accept-dependencies",
+        text: [
+          "1. `check.accept-dependencies` **Accept dependencies.**",
+          "",
+          "   ```ts",
+          "   function processOrder(order: unknown, gateway: unknown) {}",
+          "   ```",
+        ].join("\n"),
+      },
+      {
+        id: "check.return-results",
+        text: "2. `check.return-results` **Return results.**",
+      },
+      {
+        id: "row.spawn-env-snapshot",
+        text: "| `row.spawn-env-snapshot` | Spawn without env | Pass explicit env |",
+      },
+    ]);
+  });
+
+  test("preserves rule text and detects indented-line edits across generated multi-line bullets", () => {
+    const families = ["decide", "check", "row"] as const;
+    for (let sample = 1; sample <= 20; sample += 1) {
+      const family = families[sample % families.length] ?? "decide";
+      const firstId = `${family}.alpha-${String(sample)}`;
+      const secondId = `${family}.beta-${String(sample)}`;
+      const before = [
+        `- \`${firstId}\` First rule ${String(sample)}.`,
+        `  continuation ${String(sample)}`,
+        `- \`${secondId}\` Second rule ${String(sample)}.`,
+      ].join("\n");
+      const after = [
+        `- \`${firstId}\` First rule ${String(sample)}.`,
+        `  continuation ${String(sample)} updated`,
+        `- \`${secondId}\` Second rule ${String(sample)}.`,
+      ].join("\n");
+
+      const beforeEntries = ruleLinesIn(before);
+      const afterEntries = ruleLinesIn(after);
+      expect(beforeEntries.map((entry) => entry.id)).toEqual([
+        firstId,
+        secondId,
+      ]);
+      expect(beforeEntries[0]?.text).not.toBe(afterEntries[0]?.text);
+      expect(beforeEntries[1]?.text).toBe(afterEntries[1]?.text);
     }
   });
 });
