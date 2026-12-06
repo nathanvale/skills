@@ -9,7 +9,7 @@ type EvalArm =
   | { readonly kind: "new"; readonly commit: Sha }
   | { readonly kind: "no-skill" };
 
-type EvalPins = {
+export type EvalPins = {
   readonly model: string;
   readonly harness: string;
   readonly turnLimit: TurnLimit;

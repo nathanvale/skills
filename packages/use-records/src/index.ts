@@ -11,3 +11,5 @@ export {
   ruleLedgerProblems,
   ruleLedgerReport,
 } from "./rule-ledger.ts";
+export type { VerdictResult } from "./verdict.ts";
+export { verdict } from "./verdict.ts";
