@@ -4,7 +4,7 @@ import { ruleId, skillName } from "./use-record-types.ts";
 const turnLimitBrand: unique symbol = Symbol("turnLimit");
 const millisecondsBrand: unique symbol = Symbol("milliseconds");
 
-type TurnLimit = {
+export type TurnLimit = {
   readonly [turnLimitBrand]: true;
   readonly value: number;
 };
@@ -60,7 +60,7 @@ function refused<T>(reason: string): Parsed<T> {
   return { ok: false, reason };
 }
 
-function turnLimit(value: number): Parsed<TurnLimit> {
+export function turnLimit(value: number): Parsed<TurnLimit> {
   return Number.isInteger(value) && value >= 1 && value <= maxTurnLimit
     ? { ok: true, value: { [turnLimitBrand]: true, value } }
     : refused(

@@ -1,5 +1,6 @@
 export type { EvalCase } from "./eval-case.ts";
 export { parseEvalCase } from "./eval-case.ts";
+export { parseEvalResult } from "./eval-result.ts";
 export { hostFrom } from "./host.ts";
 export { defaultSkillsRoot } from "./installed-skills.ts";
 export { reportCli, runReportProcess } from "./report-cli.ts";
