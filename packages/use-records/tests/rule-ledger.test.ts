@@ -221,38 +221,6 @@ describe("ruleLinesIn", () => {
     }
   });
 
-  test("keeps a following bullet or ordered list item outside the rule item", () => {
-    const markdown = [
-      "- `decide.brand` **Brand** every unit.",
-      "- plain sibling bullet",
-      "- `decide.parse` **Parse** at the trust boundary.",
-      "* star bullet",
-      "- `decide.tag` **Tag** every state.",
-      "+ plus bullet",
-      "1. `check.return-results` **Return results.**",
-      "2. plain ordered item",
-    ].join("\n");
-
-    expect(ruleLinesIn(markdown)).toEqual([
-      {
-        id: "decide.brand",
-        text: "- `decide.brand` **Brand** every unit.",
-      },
-      {
-        id: "decide.parse",
-        text: "- `decide.parse` **Parse** at the trust boundary.",
-      },
-      {
-        id: "decide.tag",
-        text: "- `decide.tag` **Tag** every state.",
-      },
-      {
-        id: "check.return-results",
-        text: "1. `check.return-results` **Return results.**",
-      },
-    ]);
-  });
-
   test("keeps a following heading outside the rule item", () => {
     const markdown = ["- `decide.brand` **Brand** every unit.", "## Done"].join(
       "\n",

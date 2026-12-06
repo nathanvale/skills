@@ -18,19 +18,23 @@ type RuleLine = {
 
 type BlockState =
   | { readonly kind: "paragraph" }
-  | { readonly kind: "other" }
+  | { readonly kind: "non-paragraph" }
   | {
       readonly kind: "fence";
       readonly marker: "`" | "~";
       readonly length: number;
     };
 
-const ruleLinePattern = /^(?:- |\d+\. |\| )`([^`\s]*\.[^`\s]*)`/;
+const orderedMarkerDigitsSource = "\\d{1,9}";
+const ruleLinePattern = new RegExp(
+  `^(?:- |${orderedMarkerDigitsSource}\\. |\\| )\`([^\`\\s]*\\.[^\`\\s]*)\``,
+);
 const indentedLinePattern = /^(?: +|\t)/;
 const fenceOpenPattern = /^(`{3,}|~{3,})/;
-const listOrQuoteOrFencePattern =
-  /^(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3,}|~{3,}|>)/;
-const nonParagraphBlockPattern =
+const containerOrFenceStartPattern = new RegExp(
+  `^(?:[-*+](?:[ \\t]|$)|${orderedMarkerDigitsSource}[.)](?:[ \\t]|$)|\`{3,}|~{3,}|>)`,
+);
+const nonParagraphLeafStartPattern =
   /^(?:#{1,6}(?:[ \t]|$)|\||<!--|(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:\*[ \t]*){3,}$|=+[ \t]*$)/;
 
 const ruleIdShape =
@@ -45,7 +49,8 @@ function wellFormedRuleId(text: string): boolean {
 
 function startsNewBlock(line: string): boolean {
   return (
-    listOrQuoteOrFencePattern.test(line) || nonParagraphBlockPattern.test(line)
+    containerOrFenceStartPattern.test(line) ||
+    nonParagraphLeafStartPattern.test(line)
   );
 }
 
@@ -61,7 +66,7 @@ function isFenceClose(
 function nextBlockState(state: BlockState, line: string): BlockState {
   const trimmed = line.trimStart();
   if (state.kind === "fence") {
-    return isFenceClose(trimmed, state) ? { kind: "other" } : state;
+    return isFenceClose(trimmed, state) ? { kind: "non-paragraph" } : state;
   }
   const fence = fenceOpenPattern.exec(trimmed)?.[1];
   if (fence !== undefined) {
@@ -71,8 +76,8 @@ function nextBlockState(state: BlockState, line: string): BlockState {
       length: fence.length,
     };
   }
-  return nonParagraphBlockPattern.test(trimmed)
-    ? { kind: "other" }
+  return nonParagraphLeafStartPattern.test(trimmed)
+    ? { kind: "non-paragraph" }
     : { kind: "paragraph" };
 }
 
@@ -103,7 +108,7 @@ function continuationTarget(options: {
     return null;
   }
   const priorState: BlockState =
-    state.kind === "fence" ? state : { kind: "other" };
+    state.kind === "fence" ? state : { kind: "non-paragraph" };
   return { end: nextContent, state: nextBlockState(priorState, nextLine) };
 }
 
