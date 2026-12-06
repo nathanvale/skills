@@ -25,6 +25,7 @@ type GapsBySource = {
   readonly build: number;
   readonly review: number;
   readonly fix: number;
+  readonly reviewFixOverlap: number;
 };
 
 type FixedCaseSummary = {
@@ -72,9 +73,11 @@ type TrialReport = {
   readonly uncheckedPatterns: readonly string[];
 };
 
+export type TrialReportRefusal = { readonly caseId: string } & VerdictRefusal;
+
 type TrialReportBuildResult =
   | { readonly ok: true; readonly report: TrialReport }
-  | ({ readonly caseId: string } & VerdictRefusal);
+  | TrialReportRefusal;
 
 type BuildTrialReportInput = {
   readonly from: CalendarDate;
@@ -119,9 +122,13 @@ function countGapsAndEscapes(records: readonly ReadRecord[]): {
   }
   let reviewFindings = 0;
   let matchedEscapes = 0;
+  let reviewFixOverlap = 0;
   for (const finding of deduped.active) {
-    if (finding.matchedSources.includes("review")) reviewFindings += 1;
-    if (finding.matchedSources.includes("fix")) matchedEscapes += 1;
+    const hasReview = finding.matchedSources.includes("review");
+    const hasFix = finding.matchedSources.includes("fix");
+    if (hasReview) reviewFindings += 1;
+    if (hasFix) matchedEscapes += 1;
+    if (hasReview && hasFix) reviewFixOverlap += 1;
   }
   const noneEscapes = deduped.noneFindings.filter(
     (item) => item.source === "fix",
@@ -134,6 +141,7 @@ function countGapsAndEscapes(records: readonly ReadRecord[]): {
       build: buildGaps,
       review: reviewModeGaps + reviewFindings,
       fix: escapes,
+      reviewFixOverlap,
     },
   };
 }
@@ -350,10 +358,14 @@ export function formatTrialReportMessage(report: TrialReport): string {
     report.totalCostUsd === null
       ? ""
       : `, cost $${report.totalCostUsd.toFixed(2)}`;
+  const overlapPart =
+    report.gapsBySource.reviewFixOverlap === 0
+      ? ""
+      : ` (${String(report.gapsBySource.reviewFixOverlap)} in both review and fix)`;
   const summary = [
     `Trial report (${report.from} to ${report.until}, k=${String(report.k)}, ${String(report.totalRuns)} runs${costPart}):`,
     `${String(report.escapes)} escapes (${String(report.matchedEscapes)} matched),`,
-    `gaps by source build=${String(report.gapsBySource.build)} review=${String(report.gapsBySource.review)} fix=${String(report.gapsBySource.fix)},`,
+    `gaps by source build=${String(report.gapsBySource.build)} review=${String(report.gapsBySource.review)} fix=${String(report.gapsBySource.fix)}${overlapPart},`,
     `${String(report.rulesChanged.length)} rules changed,`,
     `${String(report.fixedCases.length)} fixed,`,
     `${String(report.falseAlarms.length)} false alarms,`,

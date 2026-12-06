@@ -1,18 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { testFolder } from "@repo/test-support";
-import { turnLimit } from "../src/eval-case.ts";
 import { parseEvalResult } from "../src/eval-result.ts";
-import type { GitRunner } from "../src/git-commits.ts";
 import type { ReadRecord } from "../src/patterns-join.ts";
 import { calendarDate } from "../src/recording-switch.ts";
-import { ruleChangedBetween } from "../src/repo-rules.ts";
 import {
   buildTrialReport,
   formatTrialReportMessage,
 } from "../src/trial-report.ts";
-import { parseUseRecord, sha, skillName, ruleId } from "../src/use-record.ts";
+import { parseUseRecord } from "../src/use-record.ts";
 
 const commitA = "a".repeat(40);
 const commitB = "b".repeat(40);
@@ -35,24 +29,6 @@ function mustParseResult(payload: Record<string, unknown>) {
 
 function mustDate(value: string) {
   const parsed = calendarDate(value);
-  if (!parsed.ok) throw new Error(parsed.reason);
-  return parsed.value;
-}
-
-function mustSha(value: string) {
-  const parsed = sha(value);
-  if (!parsed.ok) throw new Error(parsed.reason);
-  return parsed.value;
-}
-
-function mustSkill(value: string) {
-  const parsed = skillName(value);
-  if (!parsed.ok) throw new Error(parsed.reason);
-  return parsed.value;
-}
-
-function mustRule(value: string) {
-  const parsed = ruleId(value);
   if (!parsed.ok) throw new Error(parsed.reason);
   return parsed.value;
 }
@@ -293,7 +269,12 @@ describe("buildTrialReport", () => {
     const report = built.report;
     expect(report.escapes).toBe(2);
     expect(report.matchedEscapes).toBe(1);
-    expect(report.gapsBySource).toEqual({ build: 1, review: 2, fix: 2 });
+    expect(report.gapsBySource).toEqual({
+      build: 1,
+      review: 2,
+      fix: 2,
+      reviewFixOverlap: 1,
+    });
     expect(report.rulesChanged).toEqual(["bun-design:decide.spawn-explicitly"]);
     expect(report.fixedCases.map((item) => item.caseId)).toEqual([
       "bun-design--decide.spawn-explicitly--not-reached",
@@ -321,6 +302,115 @@ describe("buildTrialReport", () => {
     expect(message).toContain("35 runs");
     expect(message).toContain("redundant: the model already applies this rule");
     expect(message).toContain("$1.75");
+    expect(message).toContain("1 in both review and fix");
+  });
+
+  test("positive control: another skill's failing case at the new commit does not block fixed", () => {
+    const built = buildTrialReport({
+      from: mustDate("2026-12-05"),
+      until: mustDate("2026-12-19"),
+      records: [],
+      cases: [
+        {
+          caseId: "bun-design--decide.spawn-explicitly--not-reached",
+          signature: "bun-design:decide.spawn-explicitly:not-reached",
+          skill: "bun-design",
+          rule: "decide.spawn-explicitly",
+          trials: [
+            ...makeTrialBatch({ kind: "old", commit: commitA }, 0, 5),
+            ...makeTrialBatch({ kind: "new", commit: commitB }, 5, 5),
+            ...makeTrialBatch({ kind: "no-skill" }, 0, 5),
+          ],
+          siblingTrials: makeTrialBatch({ kind: "new", commit: commitB }, 5, 5),
+        },
+        {
+          caseId: "node-design--decide.bound-buffers--unclear",
+          signature: "node-design:decide.bound-buffers:unclear",
+          skill: "node-design",
+          rule: "decide.bound-buffers",
+          trials: [
+            ...makeTrialBatch({ kind: "old", commit: commitA }, 0, 5),
+            ...makeTrialBatch({ kind: "new", commit: commitB }, 1, 5),
+            ...makeTrialBatch({ kind: "no-skill" }, 0, 5),
+          ],
+          siblingTrials: makeTrialBatch({ kind: "new", commit: commitB }, 1, 5),
+        },
+      ],
+      changedRules: new Set(),
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.report.fixedCases.map((item) => item.caseId)).toEqual([
+      "bun-design--decide.spawn-explicitly--not-reached",
+    ]);
+    expect(built.report.unprovenCases.map((item) => item.caseId)).toEqual([
+      "node-design--decide.bound-buffers--unclear",
+    ]);
+  });
+
+  test("negative control: clean steer build, clean review-mode build, and kind:review records count in no gap bucket", () => {
+    const records: ReadRecord[] = [
+      mustParseRecord("ts/01-clean-steer.json", {
+        format: 2,
+        kind: "build",
+        time: "2026-12-06T01:00:00.000Z",
+        session: knownSession("s1"),
+        repository: repoKnown,
+        skill: "typescript-design",
+        mode: "steer",
+        taskKind: "feature",
+        rulesUsed: ["decide.brand"],
+        filesOpened: ["SKILL.md"],
+        outcome: { kind: "clean" },
+        pushback: "none",
+        commits: [commitA],
+        note: "clean steer",
+      }),
+      mustParseRecord("ts/02-clean-review-build.json", {
+        format: 2,
+        kind: "build",
+        time: "2026-12-06T02:00:00.000Z",
+        session: knownSession("s2"),
+        repository: repoKnown,
+        skill: "typescript-design",
+        mode: "review",
+        taskKind: "review",
+        rulesUsed: ["decide.brand"],
+        filesOpened: ["SKILL.md"],
+        outcome: { kind: "clean" },
+        pushback: "none",
+        commits: [commitA],
+        note: "clean review-mode build",
+      }),
+      mustParseRecord("ts/03-clean-review-kind.json", {
+        format: 2,
+        kind: "review",
+        time: "2026-12-06T03:00:00.000Z",
+        session: knownSession("s3"),
+        repository: repoKnown,
+        skill: "typescript-design",
+        reviewed: commitA,
+        cleanRules: ["decide.brand"],
+        note: "clean kind:review",
+      }),
+    ];
+    const built = buildTrialReport({
+      from: mustDate("2026-12-05"),
+      until: mustDate("2026-12-19"),
+      records,
+      cases: [],
+      changedRules: new Set(),
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.report.escapes).toBe(0);
+    expect(built.report.matchedEscapes).toBe(0);
+    expect(built.report.gapsBySource).toEqual({
+      build: 0,
+      review: 0,
+      fix: 0,
+      reviewFixOverlap: 0,
+    });
   });
 
   test("refuses mixed pins in pack results", () => {
@@ -351,107 +441,3 @@ describe("buildTrialReport", () => {
     if (!built.ok) expect(built.kind).toBe("mixed-pins");
   });
 });
-
-function gitIn(folder: string): GitRunner {
-  return (args) => {
-    const ran = Bun.spawnSync(["git", "-C", folder, ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    if (ran.exitCode === 0)
-      return Promise.resolve({ ok: true, stdout: ran.stdout.toString() });
-    return Promise.resolve({
-      ok: false,
-      kind: "exit",
-      exitCode: ran.exitCode,
-      stderr: ran.stderr.toString(),
-    });
-  };
-}
-
-describe("ruleChangedBetween", () => {
-  test("detects whole-bullet edits including indented code blocks and ignores edits to other rules", async () => {
-    const repo = testFolder("repo-rules-git");
-    try {
-      const git = gitIn(repo);
-      await git(["init", "-q"]);
-      await git(["config", "user.email", "test@example.com"]);
-      await git(["config", "user.name", "Test"]);
-
-      const skillDir = join(
-        repo,
-        "skills",
-        "experimental",
-        "typescript-design",
-      );
-      mkdirSync(skillDir, { recursive: true });
-      writeFileSync(
-        join(skillDir, "SKILL.md"),
-        [
-          "## Decide",
-          "",
-          "- `decide.brand` **Brand** every unit.",
-          "",
-          "  ```ts",
-          "  type Ms = number;",
-          "  ```",
-          "",
-          "- `decide.parse` **Parse** at the trust boundary.",
-        ].join("\n"),
-      );
-      await git(["add", "skills/experimental/typescript-design/SKILL.md"]);
-      await git(["commit", "-q", "-m", "initial"]);
-      const first = await git(["rev-parse", "HEAD"]);
-      expect(first.ok).toBe(true);
-      if (!first.ok) return;
-
-      writeFileSync(
-        join(skillDir, "SKILL.md"),
-        [
-          "## Decide",
-          "",
-          "- `decide.brand` **Brand** every unit.",
-          "",
-          "  ```ts",
-          '  type Ms = number & { readonly __brand: "Ms" };',
-          "  ```",
-          "",
-          "- `decide.parse` **Parse** at the trust boundary.",
-        ].join("\n"),
-      );
-      await git(["add", "skills/experimental/typescript-design/SKILL.md"]);
-      await git(["commit", "-q", "-m", "edit brand code example"]);
-      const second = await git(["rev-parse", "HEAD"]);
-      expect(second.ok).toBe(true);
-      if (!second.ok) return;
-
-      const oldCommit = mustSha(first.stdout.trim());
-      const newCommit = mustSha(second.stdout.trim());
-      const skill = mustSkill("typescript-design");
-
-      expect(
-        await ruleChangedBetween({
-          git,
-          oldCommit,
-          newCommit,
-          skill,
-          rule: mustRule("decide.brand"),
-        }),
-      ).toBe(true);
-
-      expect(
-        await ruleChangedBetween({
-          git,
-          oldCommit,
-          newCommit,
-          skill,
-          rule: mustRule("decide.parse"),
-        }),
-      ).toBe(false);
-    } finally {
-      rmSync(repo, { recursive: true, force: true });
-    }
-  });
-});
-
-void turnLimit;

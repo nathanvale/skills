@@ -12,11 +12,11 @@ import {
   succeeded,
 } from "./cli-words.ts";
 import { readEvalPack } from "./eval-pack.ts";
-import type { GitRunner } from "./git-commits.ts";
 import { gitRunnerFor } from "./git-commits.ts";
 import type { Host } from "./host.ts";
 import { calendarDate } from "./recording-switch.ts";
-import { ruleChangedBetween } from "./repo-rules.ts";
+import type { RepoRulesFailure } from "./repo-rules.ts";
+import { resolveChangedRules } from "./repo-rules.ts";
 import type { RetroDefinition } from "./retro-suite.ts";
 import {
   readSuite,
@@ -24,18 +24,20 @@ import {
   resolveSuiteSkills,
   stateRepair,
 } from "./retro-suite.ts";
-import type { CommitPairForCase } from "./trial-report.ts";
+import type { TrialReportRefusal } from "./trial-report.ts";
 import {
   buildTrialReport,
   commitPairsForCases,
   formatTrialReportMessage,
 } from "./trial-report.ts";
-import { ruleId, skillName } from "./use-record-types.ts";
 
 const trialRepairs = {
   date: "Pass --from and --until as real YYYY-MM-DD calendar dates with --from on or before --until, then run trial report again.",
   repo: "Pass --repo as the absolute path of an existing git repository checkout, then run trial report again.",
+  git: "Verify git is installed, --repo is a healthy git repository, and every referenced commit is fetched, then run trial report again.",
   pack: "Create the eval pack folder or pass an existing one with --pack, then run trial report again.",
+  results:
+    "Fix or remove every refused file or symlink under the eval pack's results folders, then run trial report again.",
   pins: "Rerun the affected eval case trials with one matching model, harness and turnLimit, remove stale mixed results, and run trial report again.",
   commits:
     "Remove stale trials from earlier commits so each arm shares one commit SHA, then run trial report again.",
@@ -52,25 +54,74 @@ function resolveDirectory(path: string): string | null {
   }
 }
 
-async function resolveChangedRules(
-  pairs: readonly CommitPairForCase[],
-  git: GitRunner,
-): Promise<ReadonlySet<string>> {
-  const changed = new Set<string>();
-  for (const pair of pairs) {
-    const parsedSkill = skillName(pair.skill);
-    const parsedRule = ruleId(pair.rule);
-    if (!parsedSkill.ok || !parsedRule.ok) continue;
-    const differed = await ruleChangedBetween({
-      git,
-      oldCommit: pair.oldCommit,
-      newCommit: pair.newCommit,
-      skill: parsedSkill.value,
-      rule: parsedRule.value,
-    });
-    if (differed) changed.add(`${pair.skill}:${pair.rule}`);
+function mapRepoRulesFailure(
+  resolvedRepo: string,
+  failure: RepoRulesFailure,
+): {
+  readonly causeCode:
+    | "DOMAIN_TRIAL_REPO_NOT_GIT"
+    | "DOMAIN_TRIAL_COMMIT_MISSING"
+    | "DOMAIN_TRIAL_GIT_FAILED";
+  readonly message: string;
+} {
+  switch (failure.kind) {
+    case "not-git-repo":
+      return {
+        causeCode: "DOMAIN_TRIAL_REPO_NOT_GIT",
+        message: `${resolvedRepo} is not a git repository: ${failure.detail} Repair: ${trialRepairs.repo}`,
+      };
+    case "commit-missing":
+      return {
+        causeCode: "DOMAIN_TRIAL_COMMIT_MISSING",
+        message: `${failure.detail} Repair: ${trialRepairs.git}`,
+      };
+    case "git-failed":
+      return {
+        causeCode: "DOMAIN_TRIAL_GIT_FAILED",
+        message: `Git lookup failed: ${failure.detail} Repair: ${trialRepairs.git}`,
+      };
+    default: {
+      const unhandled: never = failure;
+      throw new Error(`Unhandled repo rules error: ${String(unhandled)}`);
+    }
   }
-  return changed;
+}
+
+function mapVerdictRefusal(failure: TrialReportRefusal): {
+  readonly causeCode:
+    | "DOMAIN_TRIAL_MIXED_PINS"
+    | "DOMAIN_TRIAL_MIXED_COMMITS"
+    | "DOMAIN_TRIAL_EXCESS_TRIALS";
+  readonly message: string;
+} {
+  switch (failure.kind) {
+    case "mixed-pins": {
+      const pinsText = failure.observedPins
+        .map(
+          (pins) =>
+            `${pins.model}/${pins.harness}/turns=${String(pins.turnLimit.value)}`,
+        )
+        .join(", ");
+      return {
+        causeCode: "DOMAIN_TRIAL_MIXED_PINS",
+        message: `Mixed pins in ${failure.caseId}: ${pinsText}. Repair: ${trialRepairs.pins}`,
+      };
+    }
+    case "mixed-commits":
+      return {
+        causeCode: "DOMAIN_TRIAL_MIXED_COMMITS",
+        message: `Mixed ${failure.arm} commits in ${failure.caseId}: ${failure.observedCommits.join(", ")}. Repair: ${trialRepairs.commits}`,
+      };
+    case "excess-trials":
+      return {
+        causeCode: "DOMAIN_TRIAL_EXCESS_TRIALS",
+        message: `Excess trials in ${failure.caseId} (${failure.arm} arm has ${String(failure.count)}, expected at most 5). Repair: ${trialRepairs.excessTrials}`,
+      };
+    default: {
+      const unhandled: never = failure;
+      throw new Error(`Unhandled verdict refusal: ${String(unhandled)}`);
+    }
+  }
 }
 
 function makeTrialReportCommand(
@@ -84,7 +135,11 @@ function makeTrialReportCommand(
       | "DOMAIN_RETRO_STATE_ROOT_INVALID"
       | "DOMAIN_TRIAL_DATE_INVALID"
       | "DOMAIN_TRIAL_REPO_MISSING"
+      | "DOMAIN_TRIAL_REPO_NOT_GIT"
+      | "DOMAIN_TRIAL_GIT_FAILED"
+      | "DOMAIN_TRIAL_COMMIT_MISSING"
       | "DOMAIN_RETRO_PACK_MISSING"
+      | "DOMAIN_TRIAL_RESULTS_REFUSED"
       | "DOMAIN_TRIAL_MIXED_PINS"
       | "DOMAIN_TRIAL_MIXED_COMMITS"
       | "DOMAIN_TRIAL_EXCESS_TRIALS",
@@ -201,9 +256,29 @@ function makeTrialReportCommand(
         trialRepairs.repo,
       ),
       refusal(
+        "DOMAIN_TRIAL_REPO_NOT_GIT",
+        "--repo is not a git repository.",
+        trialRepairs.repo,
+      ),
+      refusal(
+        "DOMAIN_TRIAL_GIT_FAILED",
+        "A git command failed (unavailable, timeout or truncated output).",
+        trialRepairs.git,
+      ),
+      refusal(
+        "DOMAIN_TRIAL_COMMIT_MISSING",
+        "A commit referenced by an eval result is missing from --repo.",
+        trialRepairs.git,
+      ),
+      refusal(
         "DOMAIN_RETRO_PACK_MISSING",
         "--pack (or default <repo>/evals/skill-rules) does not resolve to an existing folder.",
         trialRepairs.pack,
+      ),
+      refusal(
+        "DOMAIN_TRIAL_RESULTS_REFUSED",
+        "One or more files or symlinks under a case results folder were refused.",
+        trialRepairs.results,
       ),
       refusal(
         "DOMAIN_TRIAL_MIXED_PINS",
@@ -239,7 +314,11 @@ function makeTrialReportCommand(
         causeCode:
           | "DOMAIN_TRIAL_DATE_INVALID"
           | "DOMAIN_TRIAL_REPO_MISSING"
+          | "DOMAIN_TRIAL_REPO_NOT_GIT"
+          | "DOMAIN_TRIAL_GIT_FAILED"
+          | "DOMAIN_TRIAL_COMMIT_MISSING"
           | "DOMAIN_RETRO_PACK_MISSING"
+          | "DOMAIN_TRIAL_RESULTS_REFUSED"
           | "DOMAIN_TRIAL_MIXED_PINS"
           | "DOMAIN_TRIAL_MIXED_COMMITS"
           | "DOMAIN_TRIAL_EXCESS_TRIALS",
@@ -286,6 +365,18 @@ function makeTrialReportCommand(
       const skills = resolveSuiteSkills(definition, host);
       const suite = readSuite(resolvedHost.stateRoot, skills, host);
       const pack = readEvalPack(resolvedPack, host.files);
+      if (pack.refusedResults.length > 0) {
+        const refusedSummary = pack.refusedResults
+          .map(
+            (item) =>
+              `${item.caseId}/${item.file} (${item.problem}${item.field === undefined ? "" : `:${item.field}`})`,
+          )
+          .join(", ");
+        return refuse(
+          "DOMAIN_TRIAL_RESULTS_REFUSED",
+          `Refused eval results: ${refusedSummary}. Repair: ${trialRepairs.results}`,
+        );
+      }
       const git =
         host.gitFor?.(resolvedRepo) ??
         gitRunnerFor(
@@ -295,46 +386,24 @@ function makeTrialReportCommand(
           host.gitPath,
           host.envPath,
         );
-      const changedRules = await resolveChangedRules(
+      const changedResult = await resolveChangedRules(
         commitPairsForCases(pack.cases),
         git,
       );
+      if (!changedResult.ok) {
+        const mapped = mapRepoRulesFailure(resolvedRepo, changedResult);
+        return refuse(mapped.causeCode, mapped.message);
+      }
       const built = buildTrialReport({
         from: from.value,
         until: until.value,
         records: suite.records,
         cases: pack.cases,
-        changedRules,
+        changedRules: changedResult.changed,
       });
       if (!built.ok) {
-        switch (built.kind) {
-          case "mixed-pins": {
-            const pinsText = built.observedPins
-              .map(
-                (pins) =>
-                  `${pins.model}/${pins.harness}/turns=${String(pins.turnLimit.value)}`,
-              )
-              .join(", ");
-            return refuse(
-              "DOMAIN_TRIAL_MIXED_PINS",
-              `Mixed pins in ${built.caseId}: ${pinsText}. Repair: ${trialRepairs.pins}`,
-            );
-          }
-          case "mixed-commits":
-            return refuse(
-              "DOMAIN_TRIAL_MIXED_COMMITS",
-              `Mixed ${built.arm} commits in ${built.caseId}: ${built.observedCommits.join(", ")}. Repair: ${trialRepairs.commits}`,
-            );
-          case "excess-trials":
-            return refuse(
-              "DOMAIN_TRIAL_EXCESS_TRIALS",
-              `Excess trials in ${built.caseId} (${built.arm} arm has ${String(built.count)}, expected at most 5). Repair: ${trialRepairs.excessTrials}`,
-            );
-          default: {
-            const unhandled: never = built;
-            throw new Error(`Unhandled verdict refusal: ${String(unhandled)}`);
-          }
-        }
+        const mapped = mapVerdictRefusal(built);
+        return refuse(mapped.causeCode, mapped.message);
       }
 
       return context.result(
@@ -346,7 +415,6 @@ function makeTrialReportCommand(
             repo: resolvedRepo,
             pack: pack.packRoot,
             folders: suite.folders,
-            refusedResults: pack.refusedResults,
             ...built.report,
           },
           effects: noEffects,

@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
-import { pathToFileURL } from "node:url";
 import { stopProcess } from "./test-run.ts";
 
 export type EvalCheckSpec = {
@@ -467,10 +466,6 @@ export async function runEvalCheck(
       stopProcess(child.pid, true, "SIGKILL");
     }
   }
-}
-
-export async function importEvalCaseModule(caseFile: string): Promise<unknown> {
-  return import(pathToFileURL(caseFile).href);
 }
 
 export async function runEvalChecks(
