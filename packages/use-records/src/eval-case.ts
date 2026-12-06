@@ -29,7 +29,7 @@ export type EvalCase = {
   readonly turnLimit: number;
 };
 
-export type LoadedEvalCheck = {
+type LoadedEvalCheck = {
   readonly name: string;
   readonly command: readonly [string, ...string[]];
   readonly timeoutMs: Milliseconds;
