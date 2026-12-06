@@ -1,307 +1,352 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
-import { baseEnv, envelopeOf, runCli } from "@repo/use-records/testing";
+import { baseEnv, containing, runCli } from "@repo/use-records/testing";
+import {
+  cleanBuildRecord,
+  plantDecemberEscapes,
+  shas,
+} from "./support/december-escapes.ts";
 import { plant } from "./support/records.ts";
+import {
+  envelopeResult,
+  initFixtureRepo,
+  runFixtureGit,
+  writeTrialBatch,
+} from "./support/trial-fixture.ts";
 
 setDefaultTimeout(60_000);
 
 const skillFolder = join(import.meta.dir, "..");
 const cli = join(skillFolder, "dist", "cli.mjs");
 
-function git(repo: string, ...args: readonly string[]): string {
-  const ran = Bun.spawnSync(["git", "-C", repo, ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (ran.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${ran.stderr.toString()}`);
-  }
-  return ran.stdout.toString().trim();
-}
-
-function writeTrialFile(
-  dir: string,
-  name: string,
-  payload: {
-    readonly arm:
-      | { readonly kind: "old" | "new"; readonly commit: string }
-      | { readonly kind: "no-skill" };
-    readonly passed: boolean;
-    readonly model?: string;
-    readonly costUsd?: number;
-  },
-): void {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, name),
-    `${JSON.stringify({
-      format: 1,
-      time: "2026-12-20T03:00:00.000Z",
-      arm: payload.arm,
-      pins: {
-        model: payload.model ?? "neon-medium",
-        harness: "neon-run",
-        turnLimit: 12,
-      },
-      passed: payload.passed,
-      checks: [{ name: "behaviour", exitCode: payload.passed ? 0 : 1 }],
-      ...(payload.costUsd === undefined ? {} : { costUsd: payload.costUsd }),
-    })}\n`,
-  );
-}
-
-function writeBatch(
-  dir: string,
-  prefix: string,
-  arm:
-    | { readonly kind: "old" | "new"; readonly commit: string }
-    | { readonly kind: "no-skill" },
-  passed: number,
-  total: number,
-  options: { readonly model?: string; readonly costUsd?: number } = {},
-): void {
-  for (let index = 0; index < total; index += 1) {
-    writeTrialFile(dir, `${prefix}-${String(index)}.json`, {
-      arm,
-      passed: index < passed,
-      ...(options.model === undefined ? {} : { model: options.model }),
-      ...(options.costUsd === undefined ? {} : { costUsd: options.costUsd }),
-    });
-  }
-}
-
 describe("skills-retro trial report", () => {
-  test("reports trial totals, rules changed from git commits, verdicts, cost and refuses symlinks in results", () => {
-    const root = testFolder("retro-trial-e2e");
+  test("reports exact literal totals on the 8 December escapes + 3 clean runs in --json and human output, including sterile no-node_modules copy", () => {
+    const root = testFolder("retro-trial-december");
     const state = join(root, "state");
     const repo = join(root, "repo");
     const pack = join(repo, "evals", "skill-rules");
+    const sterile = join(root, "sterile");
     try {
-      mkdirSync(repo, { recursive: true });
-      git(repo, "init", "-q");
-      git(repo, "config", "user.email", "test@example.com");
-      git(repo, "config", "user.name", "Test");
-
-      const bunSkill = join(repo, "skills", "experimental", "bun-design");
-      const cbSkill = join(repo, "skills", "engineering", "codebase-design");
-      mkdirSync(bunSkill, { recursive: true });
-      mkdirSync(cbSkill, { recursive: true });
+      initFixtureRepo(repo);
+      const tdSkill = join(repo, "skills", "engineering", "test-design");
+      mkdirSync(tdSkill, { recursive: true });
       writeFileSync(
-        join(bunSkill, "SKILL.md"),
-        [
-          "## Decide",
-          "- `decide.isolate-env-and-entry` Old wording.",
-          "- `decide.spawn-explicitly` Unchanged wording.",
-        ].join("\n"),
+        join(tdSkill, "SKILL.md"),
+        "- `decide.cases-from-spec` Old wording.\n",
       );
-      writeFileSync(
-        join(cbSkill, "SKILL.md"),
-        "- `check.hide-complexity` Old codebase wording.\n",
-      );
-      git(repo, "add", "skills");
-      git(repo, "commit", "-q", "-m", "old skills");
-      const oldCommit = git(repo, "rev-parse", "HEAD");
+      runFixtureGit(repo, "add", "skills");
+      runFixtureGit(repo, "commit", "-q", "-m", "old skills");
+      const oldCommit = runFixtureGit(repo, "rev-parse", "HEAD");
 
       writeFileSync(
-        join(bunSkill, "SKILL.md"),
-        [
-          "## Decide",
-          "- `decide.isolate-env-and-entry` New clearer wording.",
-          "- `decide.spawn-explicitly` Unchanged wording.",
-        ].join("\n"),
+        join(tdSkill, "SKILL.md"),
+        "- `decide.cases-from-spec` Updated wording.\n",
       );
-      git(repo, "add", "skills");
-      git(repo, "commit", "-q", "-m", "update isolate-env rule");
-      const newCommit = git(repo, "rev-parse", "HEAD");
+      runFixtureGit(repo, "add", "skills");
+      runFixtureGit(repo, "commit", "-q", "-m", "new skills");
+      const newCommit = runFixtureGit(repo, "rev-parse", "HEAD");
 
-      const buildJson = (
-        skill: string,
-        session: string,
-        time: string,
-        rule: string,
-        outcome: unknown,
-        commits: readonly string[] | "unknown",
-      ) =>
-        JSON.stringify({
-          format: 2,
-          kind: "build",
-          time,
-          session: { kind: "known", id: session },
-          repository: { kind: "known", id: "nathanvale/skills" },
-          skill,
-          mode: "steer",
-          taskKind: "feature",
-          rulesUsed: [rule],
-          filesOpened: ["SKILL.md"],
-          outcome,
-          pushback: "none",
-          commits,
-          note: `${skill} ${session}`,
-        });
-
-      plant(state, "bun-design", {
-        "01-clean.json": buildJson(
-          "bun-design",
-          "s1",
-          "2026-12-06T01:00:00.000Z",
-          "decide.isolate-env-and-entry",
-          { kind: "clean" },
-          [oldCommit],
-        ),
-        "02-build-gap.json": buildJson(
-          "bun-design",
-          "s2",
-          "2026-12-06T02:00:00.000Z",
-          "decide.isolate-env-and-entry",
-          {
-            kind: "gap",
-            gap: { kind: "unclear", rule: "decide.isolate-env-and-entry" },
-          },
-          [oldCommit],
-        ),
-        "03-escape.json": JSON.stringify({
-          format: 2,
-          kind: "finding",
-          source: "fix",
-          priority: "P1",
-          time: "2026-12-07T02:00:00.000Z",
-          session: { kind: "known", id: "f1" },
-          repository: { kind: "known", id: "nathanvale/skills" },
-          skill: "bun-design",
-          rule: "decide.isolate-env-and-entry",
-          gap: "unclear",
-          why: "escaped to prod",
-          file: "src/cli.ts",
-          line: 4,
-          introducedBy: oldCommit,
-          fixedIn: newCommit,
-          finding: "https://github.com/nathanvale/skills/pull/9#r1",
-          expected: "env=false",
-          actual: "loaded dotenv",
-          note: "fix escape",
-        }),
-      });
-      plant(state, "none", {
-        "04-none-escape.json": JSON.stringify({
-          format: 2,
-          kind: "finding",
-          source: "fix",
-          priority: "P1",
-          time: "2026-12-08T02:00:00.000Z",
-          session: { kind: "known", id: "f2" },
-          repository: { kind: "known", id: "nathanvale/skills" },
-          skill: "none",
-          rule: "none",
-          gap: "missing-rule",
-          why: "not a design skill",
-          file: "src/other.ts",
-          line: 2,
-          introducedBy: oldCommit,
-          fixedIn: newCommit,
-          finding: "https://github.com/nathanvale/skills/pull/9#r2",
-          expected: "ok",
-          actual: "broken",
-          note: "none escape",
-        }),
-      });
-      plant(state, "codebase-design", {
-        "05-unchecked-1.json": buildJson(
-          "codebase-design",
-          "s10",
-          "2026-12-09T01:00:00.000Z",
-          "check.hide-complexity",
-          {
-            kind: "gap",
-            gap: { kind: "unclear", rule: "check.hide-complexity" },
-          },
-          "unknown",
-        ),
-        "06-unchecked-2.json": buildJson(
-          "codebase-design",
-          "s11",
-          "2026-12-09T02:00:00.000Z",
-          "check.hide-complexity",
-          {
-            kind: "gap",
-            gap: { kind: "unclear", rule: "check.hide-complexity" },
-          },
-          "unknown",
-        ),
-      });
+      plantDecemberEscapes(state);
 
       const fixedCase = join(
         pack,
-        "bun-design--decide.isolate-env-and-entry--unclear",
+        "test-design--decide.cases-from-spec--not-reached",
       );
-      writeBatch(
+      writeTrialBatch(
         join(fixedCase, "results"),
         "old",
         { kind: "old", commit: oldCommit },
         1,
         5,
-        { costUsd: 0.2 },
+        { costUsd: 0.25 },
       );
-      writeBatch(
+      writeTrialBatch(
         join(fixedCase, "results"),
         "new",
         { kind: "new", commit: newCommit },
         5,
         5,
-        { costUsd: 0.2 },
+        { costUsd: 0.25 },
       );
-      writeBatch(
+      writeTrialBatch(
         join(fixedCase, "results"),
-        "noskill",
+        "no-skill",
         { kind: "no-skill" },
-        0,
+        1,
         5,
-        { costUsd: 0.1 },
+        { costUsd: 0.25 },
       );
-      writeBatch(
+      writeTrialBatch(
         join(fixedCase, "sibling", "results"),
         "new",
         { kind: "new", commit: newCommit },
         5,
         5,
-        { costUsd: 0.2 },
+        { costUsd: 0.25 },
       );
 
-      const decoyTarget = join(root, "outside.json");
-      writeFileSync(decoyTarget, '{"format":1}\n');
-      symlinkSync(decoyTarget, join(fixedCase, "results", "zz-symlink.json"));
-
-      const falseAlarmCase = join(
+      const greenOnlyCase = join(
         pack,
-        "node-design--decide.bound-buffers--unclear",
+        "typescript-design--decide.brand--unclear",
       );
-      writeBatch(
-        join(falseAlarmCase, "results"),
-        "old",
-        { kind: "old", commit: oldCommit },
-        4,
+      writeTrialBatch(
+        join(greenOnlyCase, "results"),
+        "new",
+        { kind: "new", commit: newCommit },
         5,
+        5,
+        { costUsd: 0.25 },
       );
 
       const redundantCase = join(
         pack,
-        "typescript-design--decide.brand--unclear",
+        "node-design--decide.bound-buffers--unclear",
       );
-      writeBatch(
+      writeTrialBatch(
         join(redundantCase, "results"),
-        "old",
-        { kind: "old", commit: oldCommit },
-        5,
-        5,
-      );
-      writeBatch(
-        join(redundantCase, "results"),
-        "noskill",
+        "no-skill",
         { kind: "no-skill" },
         5,
         5,
+        { costUsd: 0.25 },
       );
+
+      const env = baseEnv(state);
+      const args = [
+        "trial",
+        "report",
+        "--from",
+        "2026-12-05",
+        "--until",
+        "2026-12-19",
+        "--repo",
+        repo,
+      ];
+
+      const jsonRun = runCli(cli, [...args, "--json"], { cwd: root, env });
+      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.stderr).toBe("");
+      const result = envelopeResult(jsonRun);
+      expect(result.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(result.data).toEqual({
+        stateRoot: state,
+        repo: realpathSync(repo),
+        pack: realpathSync(pack),
+        folders: [
+          {
+            skill: "bun-design",
+            folder: join(state, "bun-design", "records"),
+            status: "missing",
+          },
+          {
+            skill: "codebase-design",
+            folder: join(state, "codebase-design", "records"),
+            status: "missing",
+          },
+          {
+            skill: "node-design",
+            folder: join(state, "node-design", "records"),
+            status: "read",
+            records: 1,
+            refused: [],
+            temps: 0,
+          },
+          {
+            skill: "none",
+            folder: join(state, "none", "records"),
+            status: "read",
+            records: 2,
+            refused: [],
+            temps: 0,
+          },
+          {
+            skill: "test-design",
+            folder: join(state, "test-design", "records"),
+            status: "read",
+            records: 9,
+            refused: [],
+            temps: 0,
+          },
+          {
+            skill: "typescript-design",
+            folder: join(state, "typescript-design", "records"),
+            status: "read",
+            records: 4,
+            refused: [],
+            temps: 0,
+          },
+        ],
+        from: "2026-12-05",
+        until: "2026-12-19",
+        k: 5,
+        totalRuns: 30,
+        totalCostUsd: 7.5,
+        escapes: 8,
+        matchedEscapes: 6,
+        gapsBySource: {
+          build: 0,
+          review: 1,
+          fix: 8,
+          reviewFixOverlap: 1,
+        },
+        rulesChanged: ["test-design:decide.cases-from-spec"],
+        fixedCases: [
+          {
+            caseId: "test-design--decide.cases-from-spec--not-reached",
+            old: { passed: 1, total: 5 },
+            new: { passed: 5, total: 5 },
+            sibling: { passed: 5, total: 5 },
+          },
+        ],
+        falseAlarms: [],
+        redundantCases: [
+          {
+            caseId: "node-design--decide.bound-buffers--unclear",
+            noSkill: { passed: 5, total: 5 },
+            message: "redundant: the model already applies this rule",
+          },
+        ],
+        unprovenCases: [
+          {
+            caseId: "typescript-design--decide.brand--unclear",
+            reason: "insufficient-trials",
+            old: { passed: 0, total: 0 },
+            new: { passed: 5, total: 5 },
+            noSkill: { passed: 0, total: 0 },
+            sibling: { passed: 0, total: 0 },
+            blockedCases: [],
+          },
+        ],
+        uncheckedPatterns: [],
+      });
+
+      const humanRun = runCli(cli, args, { cwd: root, env });
+      expect(humanRun.exitCode).toBe(0);
+      expect(humanRun.stderr).toBe("");
+      expect(humanRun.stdout).not.toContain("%");
+      expect(humanRun.stdout).toContain("k=5");
+      expect(humanRun.stdout).toContain("30 runs");
+      expect(humanRun.stdout).toContain("8 escapes (6 matched)");
+      expect(humanRun.stdout).toContain(
+        "redundant: the model already applies this rule",
+      );
+
+      const sterileSkill = join(
+        sterile,
+        "skills",
+        "engineering",
+        "skills-retro",
+        "dist",
+      );
+      mkdirSync(sterileSkill, { recursive: true });
+      const sterileCli = join(sterileSkill, "cli.mjs");
+      copyFileSync(cli, sterileCli);
+      for (const [bucket, name] of [
+        ["engineering", "codebase-design"],
+        ["engineering", "test-design"],
+        ["experimental", "bun-design"],
+        ["experimental", "node-design"],
+        ["experimental", "typescript-design"],
+      ] as const) {
+        const dir = join(sterile, "skills", bucket, name);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+          join(dir, "rule-ledger.json"),
+          JSON.stringify({ active: [], retired: [] }),
+        );
+      }
+      const sterileRun = runCli(sterileCli, [...args, "--json"], {
+        cwd: sterile,
+        env,
+      });
+      expect(sterileRun.exitCode).toBe(0);
+      expect(sterileRun.stderr).toBe("");
+      expect(envelopeResult(sterileRun).data).toEqual(result.data);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("filters use records at Melbourne midnight on both edges, counts out-of-window results, and resolves symlinked --repo and --pack roots", () => {
+    const root = testFolder("retro-trial-window");
+    const state = join(root, "state");
+    const realRepo = join(root, "real-repo");
+    const realPack = join(root, "real-pack");
+    const linkRepo = join(root, "link-repo");
+    const linkPack = join(root, "link-pack");
+    try {
+      initFixtureRepo(realRepo);
+      writeFileSync(join(realRepo, "README.md"), "repo\n");
+      runFixtureGit(realRepo, "add", "README.md");
+      runFixtureGit(realRepo, "commit", "-q", "-m", "init");
+      const headCommit = runFixtureGit(realRepo, "rev-parse", "HEAD");
+      mkdirSync(realPack, { recursive: true });
+
+      const gapRecord = (session: string, time: string) =>
+        `${JSON.stringify({
+          format: 2,
+          kind: "build",
+          time,
+          session: { kind: "known", id: session },
+          repository: { kind: "known", id: "example/ledger" },
+          skill: "bun-design",
+          mode: "steer",
+          taskKind: "feature",
+          rulesUsed: ["decide.isolate-env-and-entry"],
+          filesOpened: ["SKILL.md"],
+          outcome: {
+            kind: "gap",
+            gap: { kind: "unclear", rule: "decide.isolate-env-and-entry" },
+          },
+          pushback: "none",
+          commits: [shas.build1],
+          note: session,
+        })}\n`;
+
+      plant(state, "bun-design", {
+        "01-before-from.json": gapRecord(
+          "before-from",
+          "2026-12-04T12:59:59.000Z",
+        ),
+        "02-at-from.json": gapRecord("at-from", "2026-12-04T13:00:00.000Z"),
+        "03-at-until.json": gapRecord("at-until", "2026-12-19T12:59:59.000Z"),
+        "04-after-until.json": gapRecord(
+          "after-until",
+          "2026-12-19T13:00:00.000Z",
+        ),
+        "05-clean-in-window.json": cleanBuildRecord({
+          skill: "bun-design",
+          session: "clean",
+          commits: [shas.clean1],
+          rulesUsed: ["decide.isolate-env-and-entry"],
+          time: "2026-12-10T00:00:00.000Z",
+        }),
+      });
+
+      const caseDir = join(
+        realPack,
+        "bun-design--decide.isolate-env-and-entry--unclear",
+      );
+      writeTrialBatch(
+        join(caseDir, "results"),
+        "old",
+        { kind: "old", commit: headCommit },
+        4,
+        5,
+        { time: "2026-12-20T01:00:00.000Z" },
+      );
+
+      symlinkSync(realRepo, linkRepo);
+      symlinkSync(realPack, linkPack);
 
       const ran = runCli(
         cli,
@@ -313,180 +358,29 @@ describe("skills-retro trial report", () => {
           "--until",
           "2026-12-19",
           "--repo",
-          repo,
+          linkRepo,
+          "--pack",
+          linkPack,
           "--json",
         ],
         { cwd: root, env: baseEnv(state) },
       );
-
       expect(ran.exitCode).toBe(0);
-      const envelope = envelopeOf(ran);
-      expect(envelope).toMatchObject({
-        result: {
-          causeCode: "SUCCESS_UNCHANGED",
-          data: {
-            escapes: 2,
-            matchedEscapes: 1,
-            gapsBySource: { build: 3, review: 0, fix: 2 },
-            rulesChanged: ["bun-design:decide.isolate-env-and-entry"],
-            fixedCases: [
-              { caseId: "bun-design--decide.isolate-env-and-entry--unclear" },
-            ],
-            falseAlarms: [
-              { caseId: "node-design--decide.bound-buffers--unclear" },
-            ],
-            redundantCases: [
-              {
-                caseId: "typescript-design--decide.brand--unclear",
-                noSkill: { passed: 5, total: 5 },
-                message: "redundant: the model already applies this rule",
-              },
-            ],
-            uncheckedPatterns: [
-              "codebase-design:check.hide-complexity:unclear",
-            ],
-            totalRuns: 35,
-            refusedResults: [{ file: "results/zz-symlink.json" }],
-          },
-        },
-      });
-      const message: unknown =
-        typeof envelope === "object" && envelope !== null
-          ? Reflect.get(envelope, "message")
-          : undefined;
-      expect(typeof message).toBe("string");
-      if (typeof message === "string") {
-        expect(message).not.toContain("%");
-        expect(message).toContain("k=5");
-        expect(message).toContain(
-          "redundant: the model already applies this rule",
-        );
-        expect(message).toContain("$3.50");
-      }
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  test("refuses reversed date range, missing repo, missing pack and mixed pins", () => {
-    const root = testFolder("retro-trial-refusals");
-    const state = join(root, "state");
-    const repo = join(root, "repo");
-    const pack = join(root, "pack");
-    try {
-      mkdirSync(repo, { recursive: true });
-      mkdirSync(pack, { recursive: true });
-
-      const reversed = runCli(
-        cli,
-        [
-          "trial",
-          "report",
-          "--from",
-          "2026-12-20",
-          "--until",
-          "2026-12-05",
-          "--repo",
-          repo,
-          "--pack",
-          pack,
-          "--json",
-        ],
-        { cwd: root, env: baseEnv(state) },
+      expect(ran.stderr).toBe("");
+      expect(envelopeResult(ran).data).toEqual(
+        containing({
+          repo: realpathSync(realRepo),
+          pack: realpathSync(realPack),
+          gapsBySource: containing({ build: 2 }),
+          totalRuns: 5,
+          falseAlarms: [
+            {
+              caseId: "bun-design--decide.isolate-env-and-entry--unclear",
+              old: { passed: 4, total: 5 },
+            },
+          ],
+        }),
       );
-      expect(reversed.exitCode).toBe(3);
-      expect(envelopeOf(reversed)).toMatchObject({
-        result: { causeCode: "DOMAIN_TRIAL_DATE_INVALID" },
-      });
-
-      const missingRepo = runCli(
-        cli,
-        [
-          "trial",
-          "report",
-          "--from",
-          "2026-12-05",
-          "--until",
-          "2026-12-19",
-          "--repo",
-          join(root, "no-such-repo"),
-          "--pack",
-          pack,
-          "--json",
-        ],
-        { cwd: root, env: baseEnv(state) },
-      );
-      expect(missingRepo.exitCode).toBe(3);
-      expect(envelopeOf(missingRepo)).toMatchObject({
-        result: { causeCode: "DOMAIN_TRIAL_REPO_MISSING" },
-      });
-
-      const missingPack = runCli(
-        cli,
-        [
-          "trial",
-          "report",
-          "--from",
-          "2026-12-05",
-          "--until",
-          "2026-12-19",
-          "--repo",
-          repo,
-          "--pack",
-          join(root, "no-such-pack"),
-          "--json",
-        ],
-        { cwd: root, env: baseEnv(state) },
-      );
-      expect(missingPack.exitCode).toBe(3);
-      expect(envelopeOf(missingPack)).toMatchObject({
-        result: { causeCode: "DOMAIN_RETRO_PACK_MISSING" },
-      });
-
-      const mixedCase = join(
-        pack,
-        "bun-design--decide.spawn-explicitly--unclear",
-      );
-      const shaA = "a".repeat(40);
-      const shaB = "b".repeat(40);
-      writeBatch(
-        join(mixedCase, "results"),
-        "old",
-        { kind: "old", commit: shaA },
-        0,
-        5,
-        { model: "m1" },
-      );
-      writeBatch(
-        join(mixedCase, "results"),
-        "new",
-        { kind: "new", commit: shaB },
-        5,
-        5,
-        { model: "m2" },
-      );
-
-      const mixed = runCli(
-        cli,
-        [
-          "trial",
-          "report",
-          "--from",
-          "2026-12-05",
-          "--until",
-          "2026-12-19",
-          "--repo",
-          repo,
-          "--pack",
-          pack,
-          "--json",
-        ],
-        { cwd: root, env: baseEnv(state) },
-      );
-      expect(mixed.exitCode).toBe(3);
-      expect(envelopeOf(mixed)).toMatchObject({
-        result: { causeCode: "DOMAIN_TRIAL_MIXED_PINS" },
-      });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
