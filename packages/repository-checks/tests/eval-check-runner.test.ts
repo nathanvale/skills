@@ -13,6 +13,15 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+function killPid(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    const code: unknown = Reflect.get(Object(error), "code");
+    if (code !== "ESRCH") throw error;
+  }
+}
+
 describe("runEvalCheck", () => {
   test("passes explicit env and injects --no-env-file for bun checks", async () => {
     const folder = testFolder("eval-check-env");
@@ -226,6 +235,51 @@ describe("runEvalCheck", () => {
       rmSync(folder, { recursive: true, force: true });
     }
   });
+
+  test("returns a timed-out outcome with terminationConfirmed false when a detached grandchild holds stdout open", async () => {
+    const folder = testFolder("eval-check-detached-holder");
+    let grandchildPid: number | null = null;
+    try {
+      writeFileSync(
+        join(folder, "detached-holder.ts"),
+        [
+          'import { spawn } from "node:child_process";',
+          'const grand = spawn(process.execPath, ["-e", "setTimeout(() => {}, 15_000)"], { detached: true, stdio: ["ignore", 1, 2] });',
+          "process.stdout.write(`grandchild=${String(grand.pid)}\\nready\\n`);",
+          "setTimeout(() => {}, 15_000);",
+        ].join("\n"),
+      );
+
+      const result = await runEvalCheck({
+        check: {
+          name: "detached-holder",
+          command: ["bun", "detached-holder.ts"],
+          timeoutMs: 120,
+        },
+        cwd: folder,
+        env: { ...process.env },
+        graceMs: 80,
+        onStdoutLine: (line) => {
+          if (line.startsWith("grandchild=")) {
+            grandchildPid = Number(line.slice("grandchild=".length));
+          }
+        },
+      });
+      expect(grandchildPid).not.toBeNull();
+      expect(
+        result.kind === "timed-out" ||
+          (result.kind === "signaled" && result.timedOut),
+      ).toBe(true);
+      if (result.kind === "timed-out" || result.kind === "signaled") {
+        expect(result.terminationConfirmed).toBe(false);
+      }
+    } finally {
+      if (grandchildPid !== null) {
+        killPid(grandchildPid);
+      }
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }, 3_000);
 
   test("reports failed exit code and spawn-error ENOENT without throwing through runEvalChecks", async () => {
     const folder = testFolder("eval-check-fail");

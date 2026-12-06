@@ -75,6 +75,8 @@ function describeCheckFailure(
       return `${caseLabel} [${arm}] check=${result.name} exited ${String(result.exitCode)} stdout=${JSON.stringify(tailOf(result.stdout))} stderr=${JSON.stringify(tailOf(result.stderr))}`;
     case "signaled":
       return `${caseLabel} [${arm}] check=${result.name} signal=${result.signal} timedOut=${String(result.timedOut)} stdout=${JSON.stringify(tailOf(result.stdout))} stderr=${JSON.stringify(tailOf(result.stderr))}`;
+    case "timed-out":
+      return `${caseLabel} [${arm}] check=${result.name} timedOut=true stdout=${JSON.stringify(tailOf(result.stdout))} stderr=${JSON.stringify(tailOf(result.stderr))}`;
     case "aborted":
       return `${caseLabel} [${arm}] check=${result.name} aborted`;
     case "spawn-error":
@@ -90,7 +92,9 @@ function describeCheckFailure(
 
 function isRealMutantFailure(result: EvalCheckRunResult): boolean {
   return (
-    result.kind === "failed" || (result.kind === "signaled" && result.timedOut)
+    result.kind === "failed" ||
+    result.kind === "timed-out" ||
+    (result.kind === "signaled" && result.timedOut)
   );
 }
 
