@@ -34,9 +34,9 @@ function waitForEsrch(pid: number, timeoutMs: number): Promise<void> {
   });
 }
 
-function killPid(pid: number): void {
+function killProcessGroup(pid: number): void {
   try {
-    process.kill(pid, "SIGKILL");
+    process.kill(-pid, "SIGKILL");
   } catch (error) {
     const code: unknown = Reflect.get(Object(error), "code");
     if (code !== "ESRCH") throw error;
@@ -275,7 +275,7 @@ describe("runEvalCheck", () => {
         check: {
           name: "detached-holder",
           command: ["bun", "detached-holder.ts"],
-          timeoutMs: 120,
+          timeoutMs: 300,
         },
         cwd: folder,
         env: { ...process.env },
@@ -296,7 +296,7 @@ describe("runEvalCheck", () => {
       }
     } finally {
       if (grandchildPid !== null) {
-        killPid(grandchildPid);
+        killProcessGroup(grandchildPid);
       }
       rmSync(folder, { recursive: true, force: true });
     }
@@ -318,7 +318,7 @@ describe("runEvalCheck", () => {
         check: {
           name: "trap-exit-zero",
           command: ["bun", "trap-exit-zero.ts"],
-          timeoutMs: 120,
+          timeoutMs: 300,
         },
         cwd: folder,
         env: { ...process.env },

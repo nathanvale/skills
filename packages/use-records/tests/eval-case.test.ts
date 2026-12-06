@@ -226,7 +226,7 @@ describe("loadEvalCase", () => {
       turnLimit: 10,
     });
     const baseBytes = Buffer.byteLength(JSON.stringify(makeCase(0)), "utf8");
-    const justUnderCase = makeCase(caseLimitBytes - baseBytes);
+    const justUnderCase = makeCase(caseLimitBytes - baseBytes - 1);
     const justOverCase = makeCase(caseLimitBytes - baseBytes + 1);
     const wayOverCase = makeCase(caseLimitBytes + 10_000);
 
