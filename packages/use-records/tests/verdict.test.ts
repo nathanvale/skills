@@ -250,7 +250,7 @@ describe("verdict", () => {
       old: number,
       newPassed: number,
       siblingPassed: number,
-    ): string => {
+    ): "redundant" | "false-alarm" | "fixed" | "unproven" => {
       if (noSkill === 5) return "redundant";
       if (old >= 4) return "false-alarm";
       if (old <= 1 && newPassed === 5 && siblingPassed === 5) return "fixed";
