@@ -178,6 +178,22 @@ export function commitPairsForCases(
   return pairs;
 }
 
+export function referencedCommitsForCases(
+  cases: readonly TrialPackCase[],
+): readonly Sha[] {
+  const byValue = new Map<string, Sha>();
+  for (const item of cases) {
+    for (const trial of [...item.trials, ...item.siblingTrials]) {
+      if (trial.arm.kind === "old" || trial.arm.kind === "new") {
+        byValue.set(trial.arm.commit.value, trial.arm.commit);
+      }
+    }
+  }
+  return [...byValue.values()].toSorted((a, b) =>
+    compareText(a.value, b.value),
+  );
+}
+
 type SkillTrial = {
   readonly passed: boolean;
   readonly pins: EvalPins;

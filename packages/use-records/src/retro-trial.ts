@@ -29,6 +29,7 @@ import {
   buildTrialReport,
   commitPairsForCases,
   formatTrialReportMessage,
+  referencedCommitsForCases,
 } from "./trial-report.ts";
 
 const trialRepairs = {
@@ -389,6 +390,7 @@ function makeTrialReportCommand(
       const changedResult = await resolveChangedRules(
         commitPairsForCases(pack.cases),
         git,
+        referencedCommitsForCases(pack.cases),
       );
       if (!changedResult.ok) {
         const mapped = mapRepoRulesFailure(resolvedRepo, changedResult);

@@ -77,11 +77,12 @@ async function verifyGitRepo(
   };
 }
 
-async function readSkillRulesSnapshot(
+async function verifyCommitExists(
   git: GitRunner,
   commit: Sha,
-  skill: SkillName,
-): Promise<SnapshotResult> {
+  verifiedCommits: Set<string>,
+): Promise<{ readonly ok: true } | RepoRulesFailure> {
+  if (verifiedCommits.has(commit.value)) return { ok: true };
   const verify = await git(["cat-file", "-e", `${commit.value}^{commit}`]);
   if (!verify.ok) {
     if (verify.kind === "unavailable") {
@@ -98,6 +99,18 @@ async function readSkillRulesSnapshot(
       detail: `Commit ${commit.value} does not exist in --repo.`,
     };
   }
+  verifiedCommits.add(commit.value);
+  return { ok: true };
+}
+
+async function readSkillRulesSnapshot(
+  git: GitRunner,
+  commit: Sha,
+  skill: SkillName,
+  verifiedCommits: Set<string>,
+): Promise<SnapshotResult> {
+  const verified = await verifyCommitExists(git, commit, verifiedCommits);
+  if (!verified.ok) return verified;
 
   const listed = await git([
     "ls-tree",
@@ -142,6 +155,7 @@ async function readSkillRulesSnapshot(
 
 async function getSnapshot(
   cache: Map<string, ReadonlyMap<string, string>>,
+  verifiedCommits: Set<string>,
   git: GitRunner,
   commit: Sha,
   skill: SkillName,
@@ -149,18 +163,44 @@ async function getSnapshot(
   const key = `${commit.value}\0${skill.value}`;
   const existing = cache.get(key);
   if (existing !== undefined) return { ok: true, rules: existing };
-  const loaded = await readSkillRulesSnapshot(git, commit, skill);
+  const loaded = await readSkillRulesSnapshot(
+    git,
+    commit,
+    skill,
+    verifiedCommits,
+  );
   if (!loaded.ok) return loaded;
   cache.set(key, loaded.rules);
   return loaded;
 }
 
+async function verifyReferencedCommits(
+  git: GitRunner,
+  commits: readonly Sha[],
+  verifiedCommits: Set<string>,
+): Promise<{ readonly ok: true } | RepoRulesFailure> {
+  for (const commit of commits) {
+    const verified = await verifyCommitExists(git, commit, verifiedCommits);
+    if (!verified.ok) return verified;
+  }
+  return { ok: true };
+}
+
 export async function resolveChangedRules(
   pairs: readonly CommitPairForCase[],
   git: GitRunner,
+  referencedCommits: readonly Sha[] = [],
 ): Promise<ResolvedChangedRules> {
   const repoCheck = await verifyGitRepo(git);
   if (!repoCheck.ok) return repoCheck;
+
+  const verifiedCommits = new Set<string>();
+  const commitsCheck = await verifyReferencedCommits(
+    git,
+    referencedCommits,
+    verifiedCommits,
+  );
+  if (!commitsCheck.ok) return commitsCheck;
 
   const cache = new Map<string, ReadonlyMap<string, string>>();
   const changed = new Set<string>();
@@ -172,6 +212,7 @@ export async function resolveChangedRules(
 
     const oldSnapshot = await getSnapshot(
       cache,
+      verifiedCommits,
       git,
       pair.oldCommit,
       parsedSkill.value,
@@ -180,6 +221,7 @@ export async function resolveChangedRules(
 
     const newSnapshot = await getSnapshot(
       cache,
+      verifiedCommits,
       git,
       pair.newCommit,
       parsedSkill.value,

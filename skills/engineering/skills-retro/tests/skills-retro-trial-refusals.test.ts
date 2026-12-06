@@ -490,4 +490,103 @@ describe("skills-retro trial report refusals", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("refuses a missing commit even when a case has only an old arm, only a new arm, or only a sibling arm", () => {
+    const root = testFolder("retro-trial-p1-2");
+    const state = join(root, "state");
+    const repo = join(root, "repo");
+    const missingSha = "dead00000000000000000000000000000000beef";
+    const validCaseId = "bun-design--decide.isolate-env-and-entry--unclear";
+    try {
+      mkdirSync(state, { recursive: true });
+      initFixtureRepo(repo);
+      writeFileSync(join(repo, "README.md"), "hello\n");
+      runFixtureGit(repo, "add", "README.md");
+      runFixtureGit(repo, "commit", "-q", "-m", "c1");
+      const existingSha = runFixtureGit(repo, "rev-parse", "HEAD");
+      const env = baseEnv(state);
+      const runPack = (packDir: string) =>
+        runCli(
+          cli,
+          [
+            "trial",
+            "report",
+            "--from",
+            "2026-12-05",
+            "--until",
+            "2026-12-19",
+            "--repo",
+            repo,
+            "--pack",
+            packDir,
+            "--json",
+          ],
+          { cwd: root, env },
+        );
+
+      const oldOnlyPack = join(root, "pack-old-only-missing");
+      writeTrialBatch(
+        join(oldOnlyPack, validCaseId, "results"),
+        "old",
+        { kind: "old", commit: missingSha },
+        4,
+        5,
+      );
+      const oldOnlyRun = runPack(oldOnlyPack);
+      expect(oldOnlyRun.exitCode).toBe(3);
+      expect(envelopeResult(oldOnlyRun).causeCode).toBe(
+        "DOMAIN_TRIAL_COMMIT_MISSING",
+      );
+      expect(envelopeResult(oldOnlyRun).message).toContain(missingSha);
+
+      const newOnlyPack = join(root, "pack-new-only-missing");
+      writeTrialBatch(
+        join(newOnlyPack, validCaseId, "results"),
+        "new",
+        { kind: "new", commit: missingSha },
+        5,
+        5,
+      );
+      const newOnlyRun = runPack(newOnlyPack);
+      expect(newOnlyRun.exitCode).toBe(3);
+      expect(envelopeResult(newOnlyRun).causeCode).toBe(
+        "DOMAIN_TRIAL_COMMIT_MISSING",
+      );
+      expect(envelopeResult(newOnlyRun).message).toContain(missingSha);
+
+      const siblingOnlyPack = join(root, "pack-sibling-missing");
+      writeTrialFile(
+        join(siblingOnlyPack, validCaseId, "results"),
+        "old-0.json",
+        {
+          arm: { kind: "old", commit: existingSha },
+          passed: false,
+        },
+      );
+      writeTrialFile(
+        join(siblingOnlyPack, validCaseId, "results"),
+        "new-0.json",
+        {
+          arm: { kind: "new", commit: existingSha },
+          passed: true,
+        },
+      );
+      writeTrialFile(
+        join(siblingOnlyPack, validCaseId, "sibling", "results"),
+        "new-0.json",
+        {
+          arm: { kind: "new", commit: missingSha },
+          passed: true,
+        },
+      );
+      const siblingRun = runPack(siblingOnlyPack);
+      expect(siblingRun.exitCode).toBe(3);
+      expect(envelopeResult(siblingRun).causeCode).toBe(
+        "DOMAIN_TRIAL_COMMIT_MISSING",
+      );
+      expect(envelopeResult(siblingRun).message).toContain(missingSha);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

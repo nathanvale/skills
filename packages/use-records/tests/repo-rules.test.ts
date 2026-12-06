@@ -253,6 +253,13 @@ describe("ruleChangedBetween and resolveChangedRules", () => {
     expect(missingResult.ok).toBe(false);
     if (!missingResult.ok) expect(missingResult.kind).toBe("commit-missing");
 
+    const singleArmMissing = await resolveChangedRules([], missingCommit, [
+      oldCommit,
+    ]);
+    expect(singleArmMissing.ok).toBe(false);
+    if (!singleArmMissing.ok)
+      expect(singleArmMissing.kind).toBe("commit-missing");
+
     const timedOutGit: GitRunner = (args) => {
       if (args[0] === "rev-parse" || args[0] === "cat-file")
         return Promise.resolve({ ok: true, stdout: "" });
