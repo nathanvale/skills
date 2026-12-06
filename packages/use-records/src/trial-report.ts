@@ -9,7 +9,7 @@ import {
 import type { CalendarDate } from "./recording-switch.ts";
 import { melbourneToday } from "./recording-switch.ts";
 import type { Sha } from "./use-record-types.ts";
-import type { ArmCounts, UnprovenReason } from "./verdict.ts";
+import type { ArmCounts, UnprovenReason, VerdictRefusal } from "./verdict.ts";
 import { verdict } from "./verdict.ts";
 
 export type TrialPackCase = {
@@ -74,12 +74,7 @@ type TrialReport = {
 
 type TrialReportBuildResult =
   | { readonly ok: true; readonly report: TrialReport }
-  | {
-      readonly ok: false;
-      readonly kind: "mixed-pins";
-      readonly caseId: string;
-      readonly observedPins: readonly EvalPins[];
-    };
+  | ({ readonly caseId: string } & VerdictRefusal);
 
 type BuildTrialReportInput = {
   readonly from: CalendarDate;
@@ -175,13 +170,36 @@ export function commitPairsForCases(
   return pairs;
 }
 
+type SkillTrial = {
+  readonly passed: boolean;
+  readonly pins: EvalPins;
+  readonly commit: Sha;
+};
+
+function skillTrialsForArm(
+  trials: readonly EvalResult[],
+  kind: "old" | "new",
+): readonly SkillTrial[] {
+  const result: SkillTrial[] = [];
+  for (const trial of trials) {
+    if (trial.arm.kind === kind) {
+      result.push({
+        passed: trial.passed,
+        pins: trial.pins,
+        commit: trial.arm.commit,
+      });
+    }
+  }
+  return result;
+}
+
 function regressionCasesFor(
   current: TrialPackCase,
   allCases: readonly TrialPackCase[],
   newCommit: Sha | null,
 ): readonly {
   readonly caseId: string;
-  readonly trials: readonly EvalResult[];
+  readonly trials: readonly SkillTrial[];
 }[] {
   return allCases
     .filter(
@@ -193,10 +211,8 @@ function regressionCasesFor(
       trials:
         newCommit === null
           ? []
-          : other.trials.filter(
-              (trial) =>
-                trial.arm.kind === "new" &&
-                trial.arm.commit.value === newCommit.value,
+          : skillTrialsForArm(other.trials, "new").filter(
+              (trial) => trial.commit.value === newCommit.value,
             ),
     }));
 }
@@ -239,14 +255,12 @@ export function buildTrialReport(
   const checkedSignatures = new Set<string>();
 
   for (const item of input.cases) {
-    const oldTrials = item.trials.filter((trial) => trial.arm.kind === "old");
-    const newTrials = item.trials.filter((trial) => trial.arm.kind === "new");
+    const oldTrials = skillTrialsForArm(item.trials, "old");
+    const newTrials = skillTrialsForArm(item.trials, "new");
     const noSkillTrials = item.trials.filter(
       (trial) => trial.arm.kind === "no-skill",
     );
-    const siblingNewTrials = item.siblingTrials.filter(
-      (trial) => trial.arm.kind === "new",
-    );
+    const siblingNewTrials = skillTrialsForArm(item.siblingTrials, "new");
     const newCommit = firstCommitForArm(item.trials, "new");
     const judged = verdict({
       oldTrials,
@@ -257,10 +271,8 @@ export function buildTrialReport(
     });
     if (!judged.ok) {
       return {
-        ok: false,
-        kind: "mixed-pins",
+        ...judged,
         caseId: item.caseId,
-        observedPins: judged.observedPins,
       };
     }
     const caseVerdict = judged.verdict;

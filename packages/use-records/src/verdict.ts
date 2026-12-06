@@ -1,20 +1,27 @@
 import type { EvalPins } from "./eval-result.ts";
+import type { Sha } from "./use-record-types.ts";
 
-type TrialOutcome = {
+type NoSkillTrialOutcome = {
   readonly passed: boolean;
   readonly pins: EvalPins;
 };
 
+type SkillTrialOutcome = {
+  readonly passed: boolean;
+  readonly pins: EvalPins;
+  readonly commit: Sha;
+};
+
 type RegressionCaseTrials = {
   readonly caseId: string;
-  readonly trials: readonly TrialOutcome[];
+  readonly trials: readonly SkillTrialOutcome[];
 };
 
 type VerdictInput = {
-  readonly oldTrials: readonly TrialOutcome[];
-  readonly newTrials: readonly TrialOutcome[];
-  readonly noSkillTrials: readonly TrialOutcome[];
-  readonly siblingNewTrials: readonly TrialOutcome[];
+  readonly oldTrials: readonly SkillTrialOutcome[];
+  readonly newTrials: readonly SkillTrialOutcome[];
+  readonly noSkillTrials: readonly NoSkillTrialOutcome[];
+  readonly siblingNewTrials: readonly SkillTrialOutcome[];
   readonly otherCasesAtNewCommit: readonly RegressionCaseTrials[];
 };
 
@@ -62,12 +69,28 @@ type CaseVerdict =
       readonly blockedCases: readonly string[];
     };
 
-export type VerdictResult =
+export type VerdictRefusal =
   | {
       readonly ok: false;
       readonly kind: "mixed-pins";
       readonly observedPins: readonly EvalPins[];
     }
+  | {
+      readonly ok: false;
+      readonly kind: "mixed-commits";
+      readonly arm: "old" | "new";
+      readonly observedCommits: readonly string[];
+    }
+  | {
+      readonly ok: false;
+      readonly kind: "excess-trials";
+      readonly arm: "old" | "new" | "no-skill" | "sibling" | "regression";
+      readonly count: number;
+      readonly caseId?: string;
+    };
+
+export type VerdictResult =
+  | VerdictRefusal
   | {
       readonly ok: true;
       readonly verdict: CaseVerdict;
@@ -87,7 +110,7 @@ function pinKey(pins: EvalPins): string {
 
 function distinctPins(input: VerdictInput): readonly EvalPins[] {
   const seen = new Map<string, EvalPins>();
-  const allTrials: readonly TrialOutcome[] = [
+  const allTrials: readonly NoSkillTrialOutcome[] = [
     ...input.oldTrials,
     ...input.newTrials,
     ...input.noSkillTrials,
@@ -101,7 +124,90 @@ function distinctPins(input: VerdictInput): readonly EvalPins[] {
   return [...seen.values()];
 }
 
-function countArm(trials: readonly TrialOutcome[]): ArmCounts {
+function distinctCommits(
+  trials: readonly SkillTrialOutcome[],
+): readonly string[] {
+  const seen = new Set<string>();
+  for (const trial of trials) {
+    seen.add(trial.commit.value);
+  }
+  return [...seen];
+}
+
+function checkCommits(input: VerdictInput): VerdictRefusal | null {
+  const oldCommits = distinctCommits(input.oldTrials);
+  if (oldCommits.length > 1) {
+    return {
+      ok: false,
+      kind: "mixed-commits",
+      arm: "old",
+      observedCommits: oldCommits,
+    };
+  }
+  const newCommits = distinctCommits([
+    ...input.newTrials,
+    ...input.siblingNewTrials,
+    ...input.otherCasesAtNewCommit.flatMap((other) => other.trials),
+  ]);
+  if (newCommits.length > 1) {
+    return {
+      ok: false,
+      kind: "mixed-commits",
+      arm: "new",
+      observedCommits: newCommits,
+    };
+  }
+  return null;
+}
+
+function checkExcessTrials(input: VerdictInput): VerdictRefusal | null {
+  if (input.oldTrials.length > requiredTrials) {
+    return {
+      ok: false,
+      kind: "excess-trials",
+      arm: "old",
+      count: input.oldTrials.length,
+    };
+  }
+  if (input.newTrials.length > requiredTrials) {
+    return {
+      ok: false,
+      kind: "excess-trials",
+      arm: "new",
+      count: input.newTrials.length,
+    };
+  }
+  if (input.noSkillTrials.length > requiredTrials) {
+    return {
+      ok: false,
+      kind: "excess-trials",
+      arm: "no-skill",
+      count: input.noSkillTrials.length,
+    };
+  }
+  if (input.siblingNewTrials.length > requiredTrials) {
+    return {
+      ok: false,
+      kind: "excess-trials",
+      arm: "sibling",
+      count: input.siblingNewTrials.length,
+    };
+  }
+  for (const other of input.otherCasesAtNewCommit) {
+    if (other.trials.length > requiredTrials) {
+      return {
+        ok: false,
+        kind: "excess-trials",
+        arm: "regression",
+        count: other.trials.length,
+        caseId: other.caseId,
+      };
+    }
+  }
+  return null;
+}
+
+function countArm(trials: readonly NoSkillTrialOutcome[]): ArmCounts {
   let passed = 0;
   for (const trial of trials) {
     if (trial.passed) passed += 1;
@@ -167,6 +273,7 @@ function judgeFix(
   if (
     arms.old.total !== requiredTrials ||
     arms.new.total !== requiredTrials ||
+    arms.noSkill.total !== requiredTrials ||
     arms.sibling.total !== requiredTrials
   )
     return unproven("insufficient-trials", arms);
@@ -196,6 +303,11 @@ export function verdict(input: VerdictInput): VerdictResult {
   if (observedPins.length > 1) {
     return { ok: false, kind: "mixed-pins", observedPins };
   }
+  const commitRefusal = checkCommits(input);
+  if (commitRefusal !== null) return commitRefusal;
+  const excessRefusal = checkExcessTrials(input);
+  if (excessRefusal !== null) return excessRefusal;
+
   const arms = {
     old: countArm(input.oldTrials),
     new: countArm(input.newTrials),

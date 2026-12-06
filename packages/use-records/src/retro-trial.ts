@@ -37,6 +37,10 @@ const trialRepairs = {
   repo: "Pass --repo as the absolute path of an existing git repository checkout, then run trial report again.",
   pack: "Create the eval pack folder or pass an existing one with --pack, then run trial report again.",
   pins: "Rerun the affected eval case trials with one matching model, harness and turnLimit, remove stale mixed results, and run trial report again.",
+  commits:
+    "Remove stale trials from earlier commits so each arm shares one commit SHA, then run trial report again.",
+  excessTrials:
+    "Keep at most 5 trials per arm in each case's results folder, then run trial report again.",
 } as const;
 
 function resolveDirectory(path: string): string | null {
@@ -81,7 +85,9 @@ function makeTrialReportCommand(
       | "DOMAIN_TRIAL_DATE_INVALID"
       | "DOMAIN_TRIAL_REPO_MISSING"
       | "DOMAIN_RETRO_PACK_MISSING"
-      | "DOMAIN_TRIAL_MIXED_PINS",
+      | "DOMAIN_TRIAL_MIXED_PINS"
+      | "DOMAIN_TRIAL_MIXED_COMMITS"
+      | "DOMAIN_TRIAL_EXCESS_TRIALS",
     trigger: string,
     repair: string,
   ) =>
@@ -204,6 +210,16 @@ function makeTrialReportCommand(
         "Eval trial results for a case mix model, harness or turnLimit pins.",
         trialRepairs.pins,
       ),
+      refusal(
+        "DOMAIN_TRIAL_MIXED_COMMITS",
+        "Eval trial results for an arm or sibling mix commit SHAs.",
+        trialRepairs.commits,
+      ),
+      refusal(
+        "DOMAIN_TRIAL_EXCESS_TRIALS",
+        "An eval arm holds more than 5 trials.",
+        trialRepairs.excessTrials,
+      ),
       station(causes, { ...runtimeStationWords, commandIdentity: identity }),
     ],
     run: async (input, context) => {
@@ -224,7 +240,9 @@ function makeTrialReportCommand(
           | "DOMAIN_TRIAL_DATE_INVALID"
           | "DOMAIN_TRIAL_REPO_MISSING"
           | "DOMAIN_RETRO_PACK_MISSING"
-          | "DOMAIN_TRIAL_MIXED_PINS",
+          | "DOMAIN_TRIAL_MIXED_PINS"
+          | "DOMAIN_TRIAL_MIXED_COMMITS"
+          | "DOMAIN_TRIAL_EXCESS_TRIALS",
         message: string,
       ) =>
         context.result(
@@ -289,16 +307,34 @@ function makeTrialReportCommand(
         changedRules,
       });
       if (!built.ok) {
-        const pinsText = built.observedPins
-          .map(
-            (pins) =>
-              `${pins.model}/${pins.harness}/turns=${String(pins.turnLimit.value)}`,
-          )
-          .join(", ");
-        return refuse(
-          "DOMAIN_TRIAL_MIXED_PINS",
-          `Mixed pins in ${built.caseId}: ${pinsText}. Repair: ${trialRepairs.pins}`,
-        );
+        switch (built.kind) {
+          case "mixed-pins": {
+            const pinsText = built.observedPins
+              .map(
+                (pins) =>
+                  `${pins.model}/${pins.harness}/turns=${String(pins.turnLimit.value)}`,
+              )
+              .join(", ");
+            return refuse(
+              "DOMAIN_TRIAL_MIXED_PINS",
+              `Mixed pins in ${built.caseId}: ${pinsText}. Repair: ${trialRepairs.pins}`,
+            );
+          }
+          case "mixed-commits":
+            return refuse(
+              "DOMAIN_TRIAL_MIXED_COMMITS",
+              `Mixed ${built.arm} commits in ${built.caseId}: ${built.observedCommits.join(", ")}. Repair: ${trialRepairs.commits}`,
+            );
+          case "excess-trials":
+            return refuse(
+              "DOMAIN_TRIAL_EXCESS_TRIALS",
+              `Excess trials in ${built.caseId} (${built.arm} arm has ${String(built.count)}, expected at most 5). Repair: ${trialRepairs.excessTrials}`,
+            );
+          default: {
+            const unhandled: never = built;
+            throw new Error(`Unhandled verdict refusal: ${String(unhandled)}`);
+          }
+        }
       }
 
       return context.result(
