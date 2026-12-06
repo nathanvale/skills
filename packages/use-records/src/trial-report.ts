@@ -314,7 +314,10 @@ export function buildTrialReport(
     if (!judged.ok) {
       return {
         ...judged,
-        caseId: item.caseId,
+        caseId:
+          judged.kind === "excess-trials" && judged.caseId !== undefined
+            ? judged.caseId
+            : item.caseId,
       };
     }
     const caseVerdict = judged.verdict;

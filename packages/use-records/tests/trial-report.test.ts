@@ -478,4 +478,50 @@ describe("buildTrialReport", () => {
       }
     }
   });
+
+  test("preserves the offending regression caseId when another case of the same skill has excess new-arm trials", () => {
+    const built = buildTrialReport({
+      from: mustDate("2026-12-05"),
+      until: mustDate("2026-12-19"),
+      records: [],
+      cases: [
+        {
+          caseId: "bun-design--decide.spawn-explicitly--not-reached",
+          signature: "bun-design:decide.spawn-explicitly:not-reached",
+          skill: "bun-design",
+          rule: "decide.spawn-explicitly",
+          trials: [
+            ...makeTrialBatch({ kind: "old", commit: commitA }, 0, 5),
+            ...makeTrialBatch({ kind: "new", commit: commitB }, 5, 5),
+            ...makeTrialBatch({ kind: "no-skill" }, 0, 5),
+          ],
+          siblingTrials: makeTrialBatch({ kind: "new", commit: commitB }, 5, 5),
+        },
+        {
+          caseId: "bun-design--decide.isolate-env-and-entry--not-reached",
+          signature: "bun-design:decide.isolate-env-and-entry:not-reached",
+          skill: "bun-design",
+          rule: "decide.isolate-env-and-entry",
+          trials: [
+            ...makeTrialBatch({ kind: "old", commit: commitA }, 0, 5),
+            ...makeTrialBatch({ kind: "new", commit: commitB }, 6, 6),
+            ...makeTrialBatch({ kind: "no-skill" }, 0, 5),
+          ],
+          siblingTrials: makeTrialBatch({ kind: "new", commit: commitB }, 5, 5),
+        },
+      ],
+      changedRules: new Set(),
+    });
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.kind).toBe("excess-trials");
+      if (built.kind === "excess-trials") {
+        expect(built.arm).toBe("regression");
+        expect(built.count).toBe(6);
+        expect(built.caseId).toBe(
+          "bun-design--decide.isolate-env-and-entry--not-reached",
+        );
+      }
+    }
+  });
 });
