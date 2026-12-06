@@ -19,7 +19,10 @@ import {
   oneSkillPath,
   twoGreetingPath,
 } from "./support/blocks-fixture.ts";
-import { sharedBlockSkillFolders } from "./support/promoted-catalog.ts";
+import {
+  lessonSkillFolders,
+  sharedBlockSkillFolders,
+} from "./support/promoted-catalog.ts";
 import { envelopeOf, runSkills } from "./support/skills-process.ts";
 
 setDefaultTimeout(120_000);
@@ -209,16 +212,27 @@ test("each skill that carries shared text, copied alone out of the repository, h
       "gate-order",
       "owned-copies",
       "report",
+      "report-step",
       "report-step@review",
       "report-step@steer",
       "report-step@teach",
       "review-mode",
       "steer-mode-done",
     ]);
+    const lessonSkillSet: ReadonlySet<string> = new Set(lessonSkillFolders);
+    const multiModeRecordingSkillFolders = recordingSkillFolders.filter(
+      (folder) => lessonSkillSet.has(folder),
+    );
+    const singleModeRecordingSkillFolders = recordingSkillFolders.filter(
+      (folder) => !lessonSkillSet.has(folder),
+    );
     const reportStepModes = ["review", "steer", "teach"] as const;
+    expect(copies["report-step"]).toEqual(
+      singleModeRecordingSkillFolders.map((folder) => `${folder}/SKILL.md`),
+    );
     for (const mode of reportStepModes) {
       expect(copies[`report-step@${mode}`]).toEqual(
-        recordingSkillFolders.map((folder) => `${folder}/SKILL.md`),
+        multiModeRecordingSkillFolders.map((folder) => `${folder}/SKILL.md`),
       );
     }
     expect(copies.report).toEqual(
@@ -226,9 +240,15 @@ test("each skill that carries shared text, copied alone out of the repository, h
     );
     expect(
       Object.entries(copies)
-        .filter(([block]) => block.startsWith("report-step@"))
+        .filter(
+          ([block]) =>
+            block === "report-step" || block.startsWith("report-step@"),
+        )
         .flatMap(([, paths]) => paths),
-    ).toHaveLength(recordingSkillFolders.length * reportStepModes.length);
+    ).toHaveLength(
+      singleModeRecordingSkillFolders.length +
+        multiModeRecordingSkillFolders.length * reportStepModes.length,
+    );
     expect(
       [...new Set(Object.values(copies).flat().map(skillFolderOf))].toSorted(),
     ).toEqual([...sharedBlockSkillFolders]);

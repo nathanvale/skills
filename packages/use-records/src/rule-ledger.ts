@@ -11,7 +11,7 @@ export type RuleIdProblem = {
   readonly id: string;
 };
 
-const ruleLinePattern = /^(?:- |\| )`([^`\s]*\.[^`\s]*)`/;
+const ruleLinePattern = /^(?:- |\d+\. |\| )`([^`\s]*\.[^`\s]*)`/;
 
 const ruleIdShape =
   "A rule id is decide., check. or row. and lowercase words joined by hyphens, at most 64 characters.";

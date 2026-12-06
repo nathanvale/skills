@@ -10,3 +10,5 @@ normalize-dashes = true
 [per-file-ignores]
 "AGENTS.md" = ["MD025"]
 "skills/marked-blocks/*.md" = ["MD057"]
+"skills/engineering/codebase-design/SKILL.md" = ["MD040", "MD049"]
+"skills/engineering/codebase-design/DESIGN-IT-TWICE.md" = ["MD088"]

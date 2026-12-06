@@ -20,6 +20,8 @@ export const repositoryChecksTest = "@repo/repository-checks#test";
 export const skillsCliTest = "@repo/skills-cli#test";
 
 const reportingSkillTasks: readonly string[] = [
+  "@repo/codebase-design#build",
+  "@repo/codebase-design#test",
   "@repo/test-design#build",
   "@repo/test-design#test",
   "@repo/typescript-design#build",

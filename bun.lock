@@ -98,6 +98,18 @@
         "@repo/test-support": "workspace:*",
       },
     },
+    "skills/engineering/codebase-design": {
+      "name": "@repo/codebase-design",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
     "skills/engineering/hello-world": {
       "name": "@repo/hello-world",
       "version": "0.0.0",
@@ -332,6 +344,8 @@
     "@repo/bun-design": ["@repo/bun-design@workspace:skills/experimental/bun-design"],
 
     "@repo/bundler": ["@repo/bundler@workspace:packages/bundler"],
+
+    "@repo/codebase-design": ["@repo/codebase-design@workspace:skills/engineering/codebase-design"],
 
     "@repo/coordinator-reground": ["@repo/coordinator-reground@workspace:hooks/coordinator/reground"],
 

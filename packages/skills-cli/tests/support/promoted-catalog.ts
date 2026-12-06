@@ -7,6 +7,13 @@ export const expectedPromotedSkills = [
     portableCli: null,
   },
   {
+    name: "codebase-design",
+    bucket: "engineering",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/engineering/codebase-design/dist/cli.mjs",
+  },
+  {
     name: "frontmatter-design",
     bucket: "engineering",
     invocation: "model-invoked",
@@ -117,10 +124,15 @@ export const expectedPromotedSkills = [
   },
 ] as const;
 
-export const sharedBlockSkillFolders = [
+export const lessonSkillFolders = [
   "skills/engineering/test-design",
   "skills/experimental/bun-design",
   "skills/experimental/node-design",
   "skills/experimental/swift-design",
   "skills/experimental/typescript-design",
+] as const;
+
+export const sharedBlockSkillFolders = [
+  "skills/engineering/codebase-design",
+  ...lessonSkillFolders,
 ] as const;
