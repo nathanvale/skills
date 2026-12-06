@@ -19,6 +19,7 @@ type RuleLine = {
 type BlockState =
   | { readonly kind: "paragraph" }
   | { readonly kind: "non-paragraph" }
+  | { readonly kind: "indented-code" }
   | {
       readonly kind: "fence";
       readonly marker: "`" | "~";
@@ -26,10 +27,14 @@ type BlockState =
     };
 
 const orderedMarkerDigitsSource = "\\d{1,9}";
+const listItemPrefixPattern = new RegExp(
+  `^(?:- |${orderedMarkerDigitsSource}\\. )`,
+);
 const ruleLinePattern = new RegExp(
   `^(?:- |${orderedMarkerDigitsSource}\\. |\\| )\`([^\`\\s]*\\.[^\`\\s]*)\``,
 );
 const indentedLinePattern = /^(?: +|\t)/;
+const indentedCodeColumnOffset = 4;
 const fenceOpenPattern = /^(`{3,}|~{3,})/;
 const containerOrFenceStartPattern = new RegExp(
   `^(?:[-*+](?:[ \\t]|$)|${orderedMarkerDigitsSource}[.)](?:[ \\t]|$)|\`{3,}|~{3,}|>)`,
@@ -139,10 +144,47 @@ function isFenceClose(
   return count >= state.length && trimmed.slice(count).trim() === "";
 }
 
-function nextBlockState(state: BlockState, line: string): BlockState {
+function leadingColumns(line: string): number {
+  let columns = 0;
+  for (const char of line) {
+    if (char === " ") {
+      columns += 1;
+    } else if (char === "\t") {
+      columns += 4 - (columns % 4);
+    } else {
+      break;
+    }
+  }
+  return columns;
+}
+
+function listItemContentIndent(line: string): number {
+  return listItemPrefixPattern.exec(line)?.[0].length ?? 0;
+}
+
+function nextBlockState(options: {
+  readonly state: BlockState;
+  readonly line: string;
+  readonly contentIndent: number;
+}): BlockState {
+  const { state, line, contentIndent } = options;
   const trimmed = line.trimStart();
-  if (state.kind === "fence") {
-    return isFenceClose(trimmed, state) ? { kind: "non-paragraph" } : state;
+  const isIndentedCode =
+    leadingColumns(line) >= contentIndent + indentedCodeColumnOffset;
+  switch (state.kind) {
+    case "fence":
+      return isFenceClose(trimmed, state) ? { kind: "non-paragraph" } : state;
+    case "indented-code":
+    case "non-paragraph":
+      if (isIndentedCode) return { kind: "indented-code" };
+      break;
+    case "paragraph":
+      if (isIndentedCode) return { kind: "paragraph" };
+      break;
+    default: {
+      const unhandled: never = state;
+      return unhandled;
+    }
   }
   const fence = fenceOpenPattern.exec(trimmed)?.[1];
   if (fence !== undefined) {
@@ -168,11 +210,15 @@ function continuationTarget(options: {
   readonly lines: readonly string[];
   readonly cursor: number;
   readonly state: BlockState;
+  readonly contentIndent: number;
 }): { readonly end: number; readonly state: BlockState } | null {
-  const { lines, cursor, state } = options;
+  const { lines, cursor, state, contentIndent } = options;
   const line = lines[cursor] ?? "";
   if (indentedLinePattern.test(line)) {
-    return { end: cursor, state: nextBlockState(state, line) };
+    return {
+      end: cursor,
+      state: nextBlockState({ state, line, contentIndent }),
+    };
   }
   if (line.trim() !== "") {
     if (state.kind !== "paragraph" || startsNewBlock(line)) return null;
@@ -185,7 +231,14 @@ function continuationTarget(options: {
   }
   const priorState: BlockState =
     state.kind === "fence" ? state : { kind: "non-paragraph" };
-  return { end: nextContent, state: nextBlockState(priorState, nextLine) };
+  return {
+    end: nextContent,
+    state: nextBlockState({
+      state: priorState,
+      line: nextLine,
+      contentIndent,
+    }),
+  };
 }
 
 function readBulletBlock(
@@ -194,10 +247,16 @@ function readBulletBlock(
 ): { readonly text: string; readonly end: number } {
   const first = lines[start] ?? "";
   if (first.startsWith("| ")) return { text: first, end: start };
+  const contentIndent = listItemContentIndent(first);
   let end = start;
   let state: BlockState = { kind: "paragraph" };
   while (end + 1 < lines.length) {
-    const next = continuationTarget({ lines, cursor: end + 1, state });
+    const next = continuationTarget({
+      lines,
+      cursor: end + 1,
+      state,
+      contentIndent,
+    });
     if (next === null) break;
     end = next.end;
     state = next.state;

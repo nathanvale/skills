@@ -185,4 +185,115 @@ describe("ruleLinesIn block boundaries", () => {
       },
     ]);
   });
+
+  test("keeps column-0 prose after an indented code block outside a bullet rule item", () => {
+    const markdown = ["- `check.x` rule", "", "      code", "prose"].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "check.x",
+        text: ["- `check.x` rule", "", "      code"].join("\n"),
+      },
+    ]);
+  });
+
+  test("keeps column-0 prose after an indented code block outside an ordered rule item", () => {
+    const markdown = ["1. `check.x` rule", "", "       code", "prose"].join(
+      "\n",
+    );
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "check.x",
+        text: ["1. `check.x` rule", "", "       code"].join("\n"),
+      },
+    ]);
+  });
+
+  test("keeps column-0 prose outside after a multi-line indented code block even when it contains fence markers", () => {
+    const markdown = [
+      "- `check.x` rule",
+      "",
+      "      ```ts",
+      "      const value = 1;",
+      "prose",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "check.x",
+        text: [
+          "- `check.x` rule",
+          "",
+          "      ```ts",
+          "      const value = 1;",
+        ].join("\n"),
+      },
+    ]);
+  });
+
+  test("expands tabs to 4-column stops when deciding indented code versus indented paragraph", () => {
+    const codeMarkdown = ["- `check.x` rule", "", "\t  code", "prose"].join(
+      "\n",
+    );
+    expect(ruleLinesIn(codeMarkdown)).toEqual([
+      {
+        id: "check.x",
+        text: ["- `check.x` rule", "", "\t  code"].join("\n"),
+      },
+    ]);
+
+    const paragraphMarkdown = ["- `check.x` rule", "", "\t text", "prose"].join(
+      "\n",
+    );
+    expect(ruleLinesIn(paragraphMarkdown)).toEqual([
+      {
+        id: "check.x",
+        text: ["- `check.x` rule", "", "\t text", "prose"].join("\n"),
+      },
+    ]);
+  });
+
+  test("allows lazy continuation after an indented paragraph three columns past item content following a blank line", () => {
+    const bulletMarkdown = [
+      "- `check.x` rule",
+      "",
+      "     paragraph",
+      "prose",
+    ].join("\n");
+    expect(ruleLinesIn(bulletMarkdown)).toEqual([
+      {
+        id: "check.x",
+        text: ["- `check.x` rule", "", "     paragraph", "prose"].join("\n"),
+      },
+    ]);
+
+    const orderedMarkdown = [
+      "1. `check.x` rule",
+      "",
+      "      paragraph",
+      "prose",
+    ].join("\n");
+    expect(ruleLinesIn(orderedMarkdown)).toEqual([
+      {
+        id: "check.x",
+        text: ["1. `check.x` rule", "", "      paragraph", "prose"].join("\n"),
+      },
+    ]);
+  });
+
+  test("keeps four-column-indented continuation without a blank line as paragraph so lazy continuation still attaches", () => {
+    const markdown = [
+      "- `check.x` rule",
+      "      still paragraph",
+      "prose",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "check.x",
+        text: ["- `check.x` rule", "      still paragraph", "prose"].join("\n"),
+      },
+    ]);
+  });
 });
