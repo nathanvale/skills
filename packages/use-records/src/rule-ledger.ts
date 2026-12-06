@@ -35,7 +35,76 @@ const containerOrFenceStartPattern = new RegExp(
   `^(?:[-*+](?:[ \\t]|$)|${orderedMarkerDigitsSource}[.)](?:[ \\t]|$)|\`{3,}|~{3,}|>)`,
 );
 const nonParagraphLeafStartPattern =
-  /^(?:#{1,6}(?:[ \t]|$)|\||<!--|(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:\*[ \t]*){3,}$|=+[ \t]*$)/;
+  /^(?:#{1,6}(?:[ \t]|$)|\||(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:\*[ \t]*){3,}$|=+[ \t]*$)/;
+const htmlBlockCondition6Tags = [
+  "address",
+  "article",
+  "aside",
+  "base",
+  "basefont",
+  "blockquote",
+  "body",
+  "caption",
+  "center",
+  "col",
+  "colgroup",
+  "dd",
+  "details",
+  "dialog",
+  "dir",
+  "div",
+  "dl",
+  "dt",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "footer",
+  "form",
+  "frame",
+  "frameset",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "head",
+  "header",
+  "hr",
+  "html",
+  "iframe",
+  "legend",
+  "li",
+  "link",
+  "main",
+  "menu",
+  "menuitem",
+  "nav",
+  "noframes",
+  "ol",
+  "optgroup",
+  "option",
+  "p",
+  "param",
+  "search",
+  "section",
+  "summary",
+  "table",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "title",
+  "tr",
+  "track",
+  "ul",
+] as const;
+const htmlBlockMarkupStartPattern = /^(?:<!--|<\?|<![A-Za-z]|<!\[CDATA\[)/;
+const htmlBlockTagStartPattern = new RegExp(
+  `^(?:<(?:pre|script|style|textarea)(?:[ \\t>]|$)|</?(?:${htmlBlockCondition6Tags.join("|")})(?:[ \\t]|$|/?>))`,
+  "i",
+);
 
 const ruleIdShape =
   "A rule id is decide., check. or row. and lowercase words joined by hyphens, at most 64 characters.";
@@ -47,10 +116,17 @@ function wellFormedRuleId(text: string): boolean {
   return ruleId(text).ok;
 }
 
+function isNonParagraphLeafStart(line: string): boolean {
+  return (
+    nonParagraphLeafStartPattern.test(line) ||
+    htmlBlockMarkupStartPattern.test(line) ||
+    htmlBlockTagStartPattern.test(line)
+  );
+}
+
 function startsNewBlock(line: string): boolean {
   return (
-    containerOrFenceStartPattern.test(line) ||
-    nonParagraphLeafStartPattern.test(line)
+    containerOrFenceStartPattern.test(line) || isNonParagraphLeafStart(line)
   );
 }
 
@@ -76,7 +152,7 @@ function nextBlockState(state: BlockState, line: string): BlockState {
       length: fence.length,
     };
   }
-  return nonParagraphLeafStartPattern.test(trimmed)
+  return isNonParagraphLeafStart(trimmed)
     ? { kind: "non-paragraph" }
     : { kind: "paragraph" };
 }

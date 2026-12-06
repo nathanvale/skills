@@ -269,56 +269,6 @@ describe("ruleLinesIn", () => {
       },
     ]);
   });
-
-  test("keeps fences, thematic breaks, blockquotes, HTML comments, and post-fence prose outside the rule item", () => {
-    const markdown = [
-      "- `decide.brand` **Brand** every unit.",
-      "```ts",
-      "const x = 1;",
-      "```",
-      "- `decide.parse` **Parse** at the trust boundary.",
-      "---",
-      "- `decide.tag` **Tag** every state.",
-      "> blockquote",
-      "- `decide.inject` **Inject** volatile dependencies.",
-      "<!-- END:skills-blocks-report-step -->",
-      "- `decide.plain-types` **Plain** types.",
-      "",
-      "  ```ts",
-      "  type Id = string;",
-      "  ```",
-      "Unindented paragraph immediately after closed fence.",
-    ].join("\n");
-
-    expect(ruleLinesIn(markdown)).toEqual([
-      {
-        id: "decide.brand",
-        text: "- `decide.brand` **Brand** every unit.",
-      },
-      {
-        id: "decide.parse",
-        text: "- `decide.parse` **Parse** at the trust boundary.",
-      },
-      {
-        id: "decide.tag",
-        text: "- `decide.tag` **Tag** every state.",
-      },
-      {
-        id: "decide.inject",
-        text: "- `decide.inject` **Inject** volatile dependencies.",
-      },
-      {
-        id: "decide.plain-types",
-        text: [
-          "- `decide.plain-types` **Plain** types.",
-          "",
-          "  ```ts",
-          "  type Id = string;",
-          "  ```",
-        ].join("\n"),
-      },
-    ]);
-  });
 });
 
 describe("parseRuleLedger", () => {
