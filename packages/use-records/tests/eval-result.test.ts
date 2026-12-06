@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import { parseEvalResult } from "../src/index.ts";
@@ -157,6 +157,29 @@ describe("parseEvalResult", () => {
       "checks",
     ],
     [
+      "empty checks array",
+      JSON.stringify({ ...validResultObject, checks: [] }),
+      "checks",
+    ],
+    [
+      "passed true when a check exited non-zero",
+      JSON.stringify({
+        ...validResultObject,
+        passed: true,
+        checks: [{ name: "a", exitCode: 1 }],
+      }),
+      "passed",
+    ],
+    [
+      "passed false when every check exited 0",
+      JSON.stringify({
+        ...validResultObject,
+        passed: false,
+        checks: [{ name: "a", exitCode: 0 }],
+      }),
+      "passed",
+    ],
+    [
       "check with non-integer exitCode",
       JSON.stringify({
         ...validResultObject,
@@ -215,6 +238,53 @@ describe("parseEvalResult", () => {
         { name: "02-oversized.json", problem: "oversized" },
         { name: "03-dir.json", problem: "unparseable" },
       ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  test("enforces exact 16_384 vs 16_385 byte cap and refuses symlinks and FIFOs atomically via recordLog", () => {
+    const folder = testFolder("eval-result-boundaries");
+    try {
+      const base = JSON.stringify(validResultObject);
+      const exactPad = recordMaxBytes - Buffer.byteLength(base, "utf8");
+      const exactContent = `${base}${" ".repeat(exactPad)}`;
+      expect(Buffer.byteLength(exactContent, "utf8")).toBe(recordMaxBytes);
+      writeFileSync(join(folder, "01-exact.json"), exactContent);
+      writeFileSync(join(folder, "02-over-by-one.json"), `${exactContent} `);
+
+      const outside = testFolder("eval-result-outside");
+      try {
+        const target = join(outside, "target.json");
+        writeFileSync(target, `${base}\n`);
+        symlinkSync(target, join(folder, "03-link.json"));
+
+        const mkfifo = Bun.spawnSync(["mkfifo", join(folder, "04-fifo.json")], {
+          env: { PATH: process.env.PATH ?? "" },
+        });
+        expect(mkfifo.exitCode).toBe(0);
+
+        const listing = recordLog({
+          root: folder,
+          format: () => "",
+          parse: parseEvalResult,
+          maxBytes: recordMaxBytes,
+          files: nodeRecordFiles,
+        }).list();
+
+        expect(listing.kind).toBe("listed");
+        if (listing.kind !== "listed") return;
+        expect(listing.records.map((entry) => entry.name)).toEqual([
+          "01-exact.json",
+        ]);
+        expect(listing.refused).toEqual([
+          { name: "02-over-by-one.json", problem: "oversized" },
+          { name: "03-link.json", problem: "unparseable" },
+          { name: "04-fifo.json", problem: "unparseable" },
+        ]);
+      } finally {
+        rmSync(outside, { recursive: true, force: true });
+      }
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

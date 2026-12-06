@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { importEvalCaseModule, testFolder } from "@repo/test-support";
 import type { EvalCase } from "../src/index.ts";
-import { parseEvalCase } from "../src/index.ts";
+import { loadEvalCase, parseEvalCase } from "../src/index.ts";
 
 const validRawCase = {
   skill: "bun-design",
@@ -128,6 +131,80 @@ describe("parseEvalCase", () => {
       const parsed = parseEvalCase({ ...validRawCase, turnLimit: good });
       expect(parsed.ok).toBe(true);
       if (parsed.ok) expect(parsed.value.turnLimit.value).toBe(good);
+    }
+  });
+});
+
+describe("loadEvalCase", () => {
+  const validCaseSource = [
+    "export const evalCase = {",
+    '  skill: "bun-design",',
+    '  rule: "decide.isolate-env-and-entry",',
+    '  prompt: "Disable dotenv autoload.",',
+    '  starter: "starter",',
+    '  checks: [{ name: "smoke", command: ["bun", "-e", "process.exit(0)"] }],',
+    "  turnLimit: 10,",
+    "} as const;",
+  ].join("\n");
+
+  test("loads a valid case.ts inside the resolved pack", async () => {
+    const pack = testFolder("load-eval-case-ok");
+    const caseDir = join(pack, "example-case");
+    try {
+      mkdirSync(caseDir, { recursive: true });
+      writeFileSync(join(caseDir, "case.ts"), validCaseSource);
+      const loaded = await loadEvalCase({
+        packRoot: pack,
+        caseDir,
+        loadModule: importEvalCaseModule,
+      });
+      expect(loaded.ok).toBe(true);
+      if (!loaded.ok) return;
+      expect(loaded.value.skill.value).toBe("bun-design");
+      expect(loaded.value.rule.value).toBe("decide.isolate-env-and-entry");
+      expect(loaded.value.turnLimit.value).toBe(10);
+    } finally {
+      rmSync(pack, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses symlinked case.ts, symlinked case folder, and path outside packRoot", async () => {
+    const pack = testFolder("load-eval-case-pack");
+    const outside = testFolder("load-eval-case-outside");
+    try {
+      const outsideCaseDir = join(outside, "real-case");
+      mkdirSync(outsideCaseDir, { recursive: true });
+      const outsideFile = join(outsideCaseDir, "case.ts");
+      writeFileSync(outsideFile, validCaseSource);
+
+      const escaped = await loadEvalCase({
+        packRoot: pack,
+        caseDir: outsideCaseDir,
+        loadModule: importEvalCaseModule,
+      });
+      expect(escaped.ok).toBe(false);
+
+      const symlinkCaseDir = join(pack, "linked-dir");
+      symlinkSync(outsideCaseDir, symlinkCaseDir);
+      const fromLinkedDir = await loadEvalCase({
+        packRoot: pack,
+        caseDir: symlinkCaseDir,
+        loadModule: importEvalCaseModule,
+      });
+      expect(fromLinkedDir.ok).toBe(false);
+
+      const fileLinkCaseDir = join(pack, "linked-file-case");
+      mkdirSync(fileLinkCaseDir, { recursive: true });
+      symlinkSync(outsideFile, join(fileLinkCaseDir, "case.ts"));
+      const fromLinkedFile = await loadEvalCase({
+        packRoot: pack,
+        caseDir: fileLinkCaseDir,
+        loadModule: importEvalCaseModule,
+      });
+      expect(fromLinkedFile.ok).toBe(false);
+    } finally {
+      rmSync(pack, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
     }
   });
 });

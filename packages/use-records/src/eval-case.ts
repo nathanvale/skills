@@ -1,3 +1,12 @@
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  realpathSync,
+} from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { Parsed, RuleId, SkillName } from "./use-record-types.ts";
 import { ruleId, skillName } from "./use-record-types.ts";
 
@@ -202,4 +211,82 @@ export function parseEvalCase(raw: unknown): Parsed<LoadedEvalCase> {
       turnLimit: parsedTurnLimit.value,
     },
   };
+}
+
+function insideRoot(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+function hasNoSymlinkSegments(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return false;
+  let cursor = root;
+  for (const segment of rel.split(sep)) {
+    cursor = join(cursor, segment);
+    try {
+      if (lstatSync(cursor).isSymbolicLink()) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isRegularUnlinkedFile(filePath: string): boolean {
+  try {
+    const fd = openSync(
+      filePath,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      return fstatSync(fd).isFile();
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
+export async function loadEvalCase(options: {
+  readonly packRoot: string;
+  readonly caseDir: string;
+  readonly loadModule: (caseFile: string) => Promise<unknown>;
+}): Promise<Parsed<LoadedEvalCase>> {
+  let resolvedPack: string;
+  try {
+    resolvedPack = realpathSync(options.packRoot);
+  } catch {
+    return refused(`Eval pack root does not exist: ${options.packRoot}`);
+  }
+  const caseFile = join(options.caseDir, "case.ts");
+  let resolvedCaseFile: string;
+  try {
+    resolvedCaseFile = realpathSync(caseFile);
+  } catch {
+    return refused(`Missing case.ts in ${options.caseDir}`);
+  }
+  if (
+    !insideRoot(resolvedPack, resolvedCaseFile) ||
+    !hasNoSymlinkSegments(resolvedPack, caseFile)
+  ) {
+    return refused(
+      `case.ts must sit inside the resolved pack without symlinks: ${caseFile}`,
+    );
+  }
+  if (!isRegularUnlinkedFile(resolvedCaseFile)) {
+    return refused(`case.ts must be a regular unlinked file: ${caseFile}`);
+  }
+  try {
+    const loaded: unknown = await options.loadModule(resolvedCaseFile);
+    const rawCase: unknown =
+      typeof loaded === "object" && loaded !== null
+        ? Reflect.get(loaded, "evalCase")
+        : undefined;
+    return parseEvalCase(rawCase);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return refused(`Failed to import ${caseFile}: ${message}`);
+  }
 }

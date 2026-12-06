@@ -197,7 +197,7 @@ export function createRecordFiles(
     readCapped: (path, maxBytes) => {
       const descriptor = openSync(
         path,
-        constants.O_RDONLY | constants.O_NONBLOCK,
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
       );
       try {
         const stats = fstatSync(descriptor);

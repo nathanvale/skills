@@ -105,7 +105,7 @@ function parseCheckOutcome(raw: unknown): EvalCheckOutcome | null {
 }
 
 function parseChecks(raw: unknown): ParsedRecord<readonly EvalCheckOutcome[]> {
-  if (!Array.isArray(raw)) return failField("checks");
+  if (!Array.isArray(raw) || raw.length === 0) return failField("checks");
   const outcomes: EvalCheckOutcome[] = [];
   for (const entry of raw) {
     const parsed = parseCheckOutcome(entry);
@@ -150,6 +150,8 @@ export function parseEvalResult(raw: string): ParsedRecord<EvalResult> {
   if (typeof passed !== "boolean") return failField("passed");
   const checks = parseChecks(Reflect.get(source, "checks"));
   if (!checks.ok) return checks;
+  const allChecksPassed = checks.value.every((entry) => entry.exitCode === 0);
+  if (passed !== allChecksPassed) return failField("passed");
   const costUsd = parseCostUsd(Reflect.get(source, "costUsd"));
   if (!costUsd.ok) return costUsd;
   return {

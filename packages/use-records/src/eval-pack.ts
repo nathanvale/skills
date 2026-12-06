@@ -94,21 +94,15 @@ function identityFromAnswerKey(
   }
 }
 
-function isRegularNonSymlink(path: string): boolean {
-  try {
-    const stats = lstatSync(path);
-    return !stats.isSymbolicLink() && stats.isFile();
-  } catch {
-    return false;
-  }
-}
+type FolderState = "directory" | "symlink" | "missing" | "other";
 
-function isRealDirectory(path: string): boolean {
+function inspectFolder(path: string): FolderState {
   try {
     const stats = lstatSync(path);
-    return !stats.isSymbolicLink() && stats.isDirectory();
-  } catch {
-    return false;
+    if (stats.isSymbolicLink()) return "symlink";
+    return stats.isDirectory() ? "directory" : "other";
+  } catch (error) {
+    return errorCode(error) === "ENOENT" ? "missing" : "other";
   }
 }
 
@@ -121,22 +115,27 @@ function readResultsFolder(
   readonly results: readonly EvalResult[];
   readonly refused: readonly RefusedEvalResult[];
 } {
-  if (!isRealDirectory(resultsDir)) return { results: [], refused: [] };
-  const safeFiles: RecordFiles = {
-    ...files,
-    readCapped: (path, maxBytes) => {
-      if (!isRegularNonSymlink(path)) {
-        throw new Error("Path is not a regular unlinked file.");
-      }
-      return files.readCapped(path, maxBytes);
-    },
-  };
+  const state = inspectFolder(resultsDir);
+  if (state === "symlink") {
+    return {
+      results: [],
+      refused: [
+        {
+          caseId,
+          file: prefix.replace(/\/$/, ""),
+          problem: "unparseable",
+          field: "symlink",
+        },
+      ],
+    };
+  }
+  if (state !== "directory") return { results: [], refused: [] };
   const listing = recordLog({
     root: resultsDir,
     format: () => "",
     parse: parseEvalResult,
     maxBytes: recordMaxBytes,
-    files: safeFiles,
+    files,
   }).list();
   if (listing.kind === "missing") return { results: [], refused: [] };
   return {
@@ -150,12 +149,10 @@ function readResultsFolder(
   };
 }
 
-function listSubfolders(root: string): readonly string[] {
+function listEntries(root: string): readonly string[] {
   try {
     return readdirSync(root)
-      .filter(
-        (name) => !name.startsWith(".") && isRealDirectory(join(root, name)),
-      )
+      .filter((name) => !name.startsWith("."))
       .toSorted(compareText);
   } catch (error) {
     if (errorCode(error) === "ENOENT") return [];
@@ -170,8 +167,19 @@ export function readEvalPack(
   const resolvedRoot = realpathSync(packRoot);
   const cases: TrialPackCase[] = [];
   const refusedResults: RefusedEvalResult[] = [];
-  for (const name of listSubfolders(resolvedRoot)) {
+  for (const name of listEntries(resolvedRoot)) {
     const folder = join(resolvedRoot, name);
+    const folderState = inspectFolder(folder);
+    if (folderState === "symlink") {
+      refusedResults.push({
+        caseId: name,
+        file: name,
+        problem: "unparseable",
+        field: "symlink",
+      });
+      continue;
+    }
+    if (folderState !== "directory") continue;
     const identity =
       identityFromAnswerKey(folder, files) ?? identityFromFolderName(name);
     if (identity === null) continue;
@@ -181,12 +189,26 @@ export function readEvalPack(
       "results/",
       files,
     );
-    const sibling = readResultsFolder(
-      join(folder, "sibling", "results"),
-      name,
-      "sibling/results/",
-      files,
-    );
+    const siblingDir = join(folder, "sibling");
+    const siblingState = inspectFolder(siblingDir);
+    if (siblingState === "symlink") {
+      refusedResults.push(...primary.refused, {
+        caseId: name,
+        file: "sibling",
+        problem: "unparseable",
+        field: "symlink",
+      });
+      continue;
+    }
+    const sibling =
+      siblingState === "directory"
+        ? readResultsFolder(
+            join(siblingDir, "results"),
+            name,
+            "sibling/results/",
+            files,
+          )
+        : { results: [], refused: [] };
     refusedResults.push(...primary.refused, ...sibling.refused);
     cases.push({
       caseId: name,
