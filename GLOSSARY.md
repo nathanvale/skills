@@ -186,3 +186,19 @@ _Avoid_: feedback step, self-report, closing survey
 **Eval case draft**:
 The folder `<skill>--<rule id>--<gap kind>` that `skills-retro draft-eval <signature> --pack <folder>` makes in an eval pack, holding `brief.md` (what the records say and the task still to write) and `answer-key.json` (the rule and gap kind a run must report). It never overwrites a case that exists. The case must go red on the current skill and green after the fix.
 _Avoid_: eval stub, test case
+
+**Eval case**:
+A complete case folder under `evals/skill-rules/` that holds `case.ts` (typed as `EvalCase` with a prompt, starter folder, non-empty argv checks and turn limit), `starter/`, `reference/` (passes every check), `mutant/` (fails at least one check), `sibling/` (a second case for the same rule with the same layout and no nested `sibling/`), and `results/`.
+_Avoid_: benchmark task, eval prompt
+
+**Trial**:
+One execution of an **Eval case** under one arm (`old` at a skill commit, `new` at a skill commit, or `no-skill`) with pinned `model`, `harness` and `turnLimit`, saved as one format 1 JSON file under `results/`. Comparisons run `k = 5` trials per arm.
+_Avoid_: attempt, sample run
+
+**Verdict**:
+The pure classification (`fixed`, `false-alarm`, `redundant`, `unproven`, or `unchecked`) returned inside `VerdictResult` by `verdict()` in `@repo/use-records`, the single owner of trial thresholds, `k = 5` completeness, pin equality, regression gating and precedence. Mixed pins are refused as `{ ok: false, kind: "mixed-pins" }`.
+_Avoid_: score, grade, pass rate
+
+**Redundant case**:
+An **Eval case** whose `no-skill` trials pass 5 of 5: `verdict()` labels it `"redundant: the model already applies this rule"`, marking it as a candidate for deletion. It takes precedence over `false-alarm` so it never counts as one.
+_Avoid_: trivial case, baseline pass

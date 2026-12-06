@@ -24,6 +24,7 @@ import type { FolderReading, RetroDefinition } from "./retro-suite.ts";
 import {
   plural,
   readSuite,
+  resolveRetroHost,
   resolveSuiteSkills,
   stateRepair,
 } from "./retro-suite.ts";
@@ -262,19 +263,16 @@ function makeDraftEvalCommand(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: noEffects },
         );
-      if (!runtimeSupported(host.runtimeVersion))
-        return refuse(
-          "DOMAIN_RUNTIME_UNSUPPORTED",
-          `Bun ${host.runtimeVersion} is not supported. Repair: ${runtimeRepair}`,
-        );
-      if (!host.stateRoot.ok)
-        return refuse(
-          "DOMAIN_RETRO_STATE_ROOT_INVALID",
-          `${host.stateRoot.variable}: ${host.stateRoot.detail} Repair: ${stateRepair}`,
-        );
+      const resolvedHost = resolveRetroHost(
+        host,
+        runtimeSupported,
+        runtimeRepair,
+      );
+      if (!resolvedHost.ok)
+        return refuse(resolvedHost.causeCode, resolvedHost.message);
       const signature = input.signature;
       const skills = resolveSuiteSkills(definition, host);
-      const suite = readSuite(host.stateRoot.root, skills, host);
+      const suite = readSuite(resolvedHost.stateRoot, skills, host);
       const report = findPatterns(suite.records, 1);
       const group = [...report.patterns, ...report.unattributed].find(
         (one) => one.signature === signature,

@@ -1,0 +1,13 @@
+{
+  "name": "@repo/eval-pack",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./skill-rules/*/case": "./skill-rules/*/case.ts",
+    "./skill-rules/*/sibling/case": "./skill-rules/*/sibling/case.ts"
+  },
+  "devDependencies": {
+    "@repo/use-records": "workspace:*"
+  }
+}

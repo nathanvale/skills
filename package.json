@@ -10,7 +10,8 @@
       ".",
       "skills/*/*",
       "hooks/*/*",
-      "packages/*"
+      "packages/*",
+      "evals"
     ],
     "catalog": {
       "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#64e0faa68197d701c36444dc10335408684e6514",

@@ -48,7 +48,18 @@ export const bundledPackageTasks: readonly string[] = [
 
 export const useRecordsDependents: readonly string[] = [
   useRecordsTest,
+  repositoryChecksTest,
   ...reportingSkillTasks,
+];
+
+export const passThroughVariables: readonly string[] = [
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "STATE_TEST_DIR",
+  "TEST_RUN_FOLDER",
+  "TEST_RUN_PID",
+  "HOME",
 ];
 
 export const everyCommandTask: readonly string[] = [

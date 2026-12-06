@@ -168,6 +168,7 @@ export type Host = {
   readonly gitPath: string | null;
   readonly envPath: string | null;
   readonly git?: GitRunner;
+  readonly gitFor?: (repo: string) => GitRunner;
   readonly now: () => Date;
   readonly newId: () => string;
   readonly runtimeVersion: string;

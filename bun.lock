@@ -24,6 +24,13 @@
         "typescript-eslint": "8.73.0",
       },
     },
+    "evals": {
+      "name": "@repo/eval-pack",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@repo/use-records": "workspace:*",
+      },
+    },
     "hooks/coordinator/reground": {
       "name": "@repo/coordinator-reground",
       "version": "0.0.0",
@@ -60,6 +67,7 @@
         "@changesets/read": "1.0.1",
         "@repo/known-flaky": "workspace:*",
         "@repo/test-support": "workspace:*",
+        "@repo/use-records": "workspace:*",
         "eslint": "10.15.0",
       },
     },
@@ -350,6 +358,8 @@
     "@repo/coordinator-reground": ["@repo/coordinator-reground@workspace:hooks/coordinator/reground"],
 
     "@repo/cv-tailor": ["@repo/cv-tailor@workspace:skills/productivity/cv-tailor"],
+
+    "@repo/eval-pack": ["@repo/eval-pack@workspace:evals"],
 
     "@repo/google-contacts": ["@repo/google-contacts@workspace:skills/in-progress/google-contacts"],
 
