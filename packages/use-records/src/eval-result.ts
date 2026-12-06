@@ -2,7 +2,7 @@ import type { TurnLimit } from "./eval-case.ts";
 import { turnLimit } from "./eval-case.ts";
 import type { ParsedRecord } from "./use-record.ts";
 import type { Instant, Sha } from "./use-record-types.ts";
-import { instant, sha } from "./use-record-types.ts";
+import { hasControlChar, instant, sha } from "./use-record-types.ts";
 
 type EvalArm =
   | { readonly kind: "old"; readonly commit: Sha }
@@ -20,7 +20,7 @@ type EvalCheckOutcome = {
   readonly exitCode: number;
 };
 
-type EvalResult = {
+export type EvalResult = {
   readonly format: 1;
   readonly time: Instant;
   readonly arm: EvalArm;
@@ -40,14 +40,6 @@ function plainObject(value: unknown): object | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? value
     : null;
-}
-
-function hasControlChar(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    if (code < 0x20 || code === 0x7f) return true;
-  }
-  return false;
 }
 
 function parsePinText(raw: unknown): string | null {

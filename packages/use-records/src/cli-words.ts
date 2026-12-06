@@ -75,6 +75,9 @@ export const causes = {
   DOMAIN_RETRO_DRAFT_HELD: handoffRow,
   DOMAIN_RETRO_DRAFT_UNRESOLVED: handoffRow,
   DOMAIN_RETRO_STATE_UNAVAILABLE: handoffRow,
+  DOMAIN_TRIAL_DATE_INVALID: refusedRow,
+  DOMAIN_TRIAL_REPO_MISSING: refusedRow,
+  DOMAIN_TRIAL_MIXED_PINS: refusedRow,
   DOMAIN_RUNTIME_UNSUPPORTED: refusedRow,
 } as const satisfies CauseTable;
 

@@ -1,5 +1,7 @@
 import { join } from "node:path";
+import type { ParsedPath } from "agent-cli-kernel";
 import { command, contractFor, station } from "agent-cli-kernel";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import {
   causes,
@@ -23,6 +25,7 @@ import {
   resolveSuiteSkills,
   stateRepair,
 } from "./retro-suite.ts";
+import { trialReportCommand } from "./retro-trial.ts";
 import { skillName } from "./use-record.ts";
 
 function readingWords(folders: readonly FolderReading[]): string {
@@ -150,7 +153,12 @@ function patternListCommand(definition: RetroDefinition, host: Host) {
 
 type RetroRuntime = {
   readonly contract: ReturnType<typeof contractFor>;
-  readonly setup: { readonly emergencyRecord: RetroState["emergencyRecord"] };
+  readonly setup: {
+    readonly addons: {
+      readonly programs: ReturnType<typeof programsAddon>;
+    };
+    readonly emergencyRecord: RetroState["emergencyRecord"];
+  };
 };
 
 export function retroCli(
@@ -169,18 +177,30 @@ export function retroCli(
       : "/invalid-state-root",
     report: pendingIdentity,
   });
+  const pathBoundary: { parse?: (value: string) => ParsedPath } = {};
+  const parsePath = (value: string): ParsedPath => {
+    if (pathBoundary.parse === undefined)
+      throw new Error("Path boundary read before retroCli contract was built.");
+    return pathBoundary.parse(value);
+  };
+  const contract = contractFor({
+    cli: "skills-retro",
+    causes,
+    commands: [
+      patternListCommand(definition, host),
+      draftEvalCommand(definition, host, state),
+      pendingCommand(state, host),
+      trialReportCommand(definition, host, parsePath),
+    ],
+    state: state.descriptor,
+    installedAddons: ["programs", "state"],
+  });
+  pathBoundary.parse = contract.boundary.path;
   return {
-    contract: contractFor({
-      cli: "skills-retro",
-      causes,
-      commands: [
-        patternListCommand(definition, host),
-        draftEvalCommand(definition, host, state),
-        pendingCommand(state, host),
-      ],
-      state: state.descriptor,
-      installedAddons: ["state"],
-    }),
-    setup: { emergencyRecord: state.emergencyRecord },
+    contract,
+    setup: {
+      addons: { programs: programsAddon() },
+      emergencyRecord: state.emergencyRecord,
+    },
   };
 }

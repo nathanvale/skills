@@ -18,12 +18,12 @@ type VerdictInput = {
   readonly otherCasesAtNewCommit: readonly RegressionCaseTrials[];
 };
 
-type ArmCounts = {
+export type ArmCounts = {
   readonly passed: number;
   readonly total: number;
 };
 
-type UnprovenReason =
+export type UnprovenReason =
   | "insufficient-trials"
   | "old-skill-too-strong"
   | "new-skill-failed"
@@ -109,9 +109,7 @@ function countArm(trials: readonly TrialOutcome[]): ArmCounts {
   return { passed, total: trials.length };
 }
 
-function regressionCheck(
-  others: readonly RegressionCaseTrials[],
-): {
+function regressionCheck(others: readonly RegressionCaseTrials[]): {
   readonly reason: UnprovenReason;
   readonly blockedCases: readonly string[];
 } | null {
