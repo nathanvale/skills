@@ -14,12 +14,12 @@ import {
 import type { HistoryEntry, RecentRequest } from "./rules.ts";
 
 const OUTPUT_LIMIT_BYTES = 1_048_576;
+const SHUTDOWN_MILLISECONDS = 1_000;
 
 export type PathBoundary = ReturnType<typeof contractFor>["boundary"];
 
 export type ReadHistoryDeadlines = {
-  readonly atuinMilliseconds: number;
-  readonly shutdownMilliseconds: number;
+  readonly atuin: number;
 };
 
 type ReadHistoryDeps = {
@@ -28,7 +28,6 @@ type ReadHistoryDeps = {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly execArgv: readonly string[];
   readonly deadlines: ReadHistoryDeadlines;
-  readonly generateUuid: () => string;
 };
 
 export type ReadHistoryOutcome =
@@ -70,52 +69,59 @@ function resolveBoundaryExecutable(
   }
 }
 
+type TerminationCheck =
+  | { readonly failed: true; readonly outcome: ReadHistoryOutcome }
+  | { readonly failed: false; readonly exitCode: number };
+
 function classifyTerminationFailure(
   result: ProgramResult,
   details: ProgramDetails | undefined,
-): ReadHistoryOutcome | null {
+): TerminationCheck {
   if (details?.timedOut === true) {
-    return { ok: false, kind: "timeout" };
+    return { failed: true, outcome: { ok: false, kind: "timeout" } };
   }
   if (result.exitCode === null) {
     const signalName =
       details?.signal !== undefined && details.signal !== null
         ? String(details.signal)
         : null;
-    return { ok: false, kind: "signal", signal: signalName };
+    return {
+      failed: true,
+      outcome: { ok: false, kind: "signal", signal: signalName },
+    };
   }
   if (!result.terminationConfirmed) {
-    return { ok: false, kind: "unconfirmed" };
+    return { failed: true, outcome: { ok: false, kind: "unconfirmed" } };
   }
   if (
     details !== undefined &&
     (details.stdoutTruncated || details.stderrTruncated)
   ) {
-    return { ok: false, kind: "output-truncated" };
+    return { failed: true, outcome: { ok: false, kind: "output-truncated" } };
   }
-  return null;
+  return { failed: false, exitCode: result.exitCode };
 }
 
 function classifyAtuinResult(
   result: ProgramResult,
   details: ProgramDetails | undefined,
 ): ReadHistoryOutcome {
-  const terminationFailure = classifyTerminationFailure(result, details);
-  if (terminationFailure !== null) {
-    return terminationFailure;
+  const termination = classifyTerminationFailure(result, details);
+  if (termination.failed) {
+    return termination.outcome;
   }
   if (
-    result.exitCode === 1 &&
+    termination.exitCode === 1 &&
     result.stdout.length === 0 &&
     result.stderr.length === 0
   ) {
     return { ok: true, entries: [] };
   }
-  if (result.exitCode !== 0) {
+  if (termination.exitCode !== 0) {
     return {
       ok: false,
       kind: "search-failed",
-      exitCode: result.exitCode ?? 1,
+      exitCode: termination.exitCode,
     };
   }
   const parsed = parseNdjsonEntries(result.stdout, {
@@ -136,7 +142,7 @@ export async function readHistory(
   }
 
   const atuinPath = Bun.which("atuin", { PATH: deps.env.PATH ?? "" });
-  if (atuinPath === null) {
+  if (atuinPath === null || atuinPath.includes("=")) {
     return { ok: false, kind: "atuin-not-found" };
   }
 
@@ -150,7 +156,7 @@ export async function readHistory(
     return { ok: false, kind: "env-not-found" };
   }
 
-  const sessionId = resolveSessionId(deps.env.ATUIN_SESSION, deps.generateUuid);
+  const sessionId = resolveSessionId(deps.env.ATUIN_SESSION);
   const searchArgv = buildRecentArgv(request);
 
   const result = await deps.programs.inspect({
@@ -162,8 +168,8 @@ export async function readHistory(
       atuinPath,
       ...searchArgv,
     ],
-    timeoutMilliseconds: deps.deadlines.atuinMilliseconds,
-    shutdownMilliseconds: deps.deadlines.shutdownMilliseconds,
+    timeoutMilliseconds: deps.deadlines.atuin,
+    shutdownMilliseconds: SHUTDOWN_MILLISECONDS,
     outputLimitBytes: OUTPUT_LIMIT_BYTES,
   });
 

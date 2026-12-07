@@ -3,9 +3,8 @@ import { runProcess } from "agent-cli-kernel";
 import { createAtuinHistoryCli } from "./cli.ts";
 
 const DEFAULT_DEADLINES = {
-  atuinMilliseconds: 10_000,
-  shutdownMilliseconds: 1_000,
-  lookupMilliseconds: 5_000,
+  atuin: 10_000,
+  lookup: 5_000,
 } as const;
 
 const LATEST_RELEASE_URL =

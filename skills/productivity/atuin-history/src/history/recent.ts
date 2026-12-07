@@ -99,7 +99,6 @@ type RecentCommandDeps = {
   readonly execArgv: readonly string[];
   readonly deadlines: ReadHistoryDeadlines;
   readonly getBoundary: () => PathBoundary;
-  readonly generateUuid: () => string;
 };
 
 function makeRecentCommand(deps: RecentCommandDeps) {
@@ -303,7 +302,6 @@ function makeRecentCommand(deps: RecentCommandDeps) {
           env: deps.env,
           execArgv: deps.execArgv,
           deadlines: deps.deadlines,
-          generateUuid: deps.generateUuid,
         },
       );
 

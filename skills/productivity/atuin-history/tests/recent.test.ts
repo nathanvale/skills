@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { createAtuinHistoryCli } from "../src/cli.ts";
 import {
   createFakeAtuinHarness,
   makeFixtureEntry,
@@ -456,5 +457,57 @@ describe("A3: session route and env isolation", () => {
     } finally {
       harness.cleanup();
     }
+  });
+
+  test("refuses with atuin-not-found when the resolved atuin path contains =", () => {
+    const harness = createFakeAtuinHarness({
+      requireSession: true,
+      entries: [makeFixtureEntry()],
+    });
+    try {
+      const equalsBin = join(harness.root, "bin=equals");
+      const equalsMarker = join(harness.root, "equals.marker");
+      const equalsAtuin = join(equalsBin, "atuin");
+      mkdirSync(equalsBin, { recursive: true });
+      writeFileSync(
+        equalsAtuin,
+        [
+          "#!/bin/sh",
+          `printf 'equals\\n' > "${equalsMarker}"`,
+          "exit 0",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      chmodSync(equalsAtuin, 0o755);
+
+      const envExecutable = Bun.which("env");
+      const envDir = envExecutable !== null ? dirname(envExecutable) : "";
+      const pathWithEquals =
+        envDir !== "" ? `${equalsBin}:${envDir}` : equalsBin;
+
+      const run = harness.runBundle(["recent", "--json"], {
+        envOverrides: { PATH: pathWithEquals },
+      });
+      expect(existsSync(equalsMarker)).toBe(false);
+      expect(run.exitCode).toBe(3);
+      const envelope = parseEnvelope(run.stdout);
+      expect(envelope.causeCode).toBe("DOMAIN_ATUIN_HISTORY_ATUIN_NOT_FOUND");
+    } finally {
+      harness.cleanup();
+    }
+  });
+
+  test("createAtuinHistoryCli accepts spec deadlines { atuin, lookup } without generateUuid", () => {
+    const runtime = createAtuinHistoryCli({
+      env: {},
+      cwd: "/workspace/sample",
+      execArgv: ["--no-env-file"],
+      now: () => new Date("2026-12-07T00:00:00.000Z"),
+      pinFile: "/workspace/mise.toml",
+      latestReleaseUrl: "https://example.invalid/latest",
+      deadlines: { atuin: 10_000, lookup: 5_000 },
+    });
+    expect(runtime.contract.cli).toBe("atuin-history");
   });
 });

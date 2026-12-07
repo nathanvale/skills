@@ -5,7 +5,7 @@ import type { PathBoundary, ReadHistoryDeadlines } from "./history/read.ts";
 import { createRecentCommand } from "./history/recent.ts";
 
 export type AtuinHistoryDeadlines = ReadHistoryDeadlines & {
-  readonly lookupMilliseconds: number;
+  readonly lookup: number;
 };
 
 export type AtuinHistoryCliOptions = {
@@ -16,7 +16,6 @@ export type AtuinHistoryCliOptions = {
   readonly pinFile: string;
   readonly latestReleaseUrl: string;
   readonly deadlines: AtuinHistoryDeadlines;
-  readonly generateUuid?: () => string;
 };
 
 export type AtuinHistoryRuntime = {
@@ -44,7 +43,6 @@ export function createAtuinHistoryCli(
     execArgv: options.execArgv,
     deadlines: options.deadlines,
     getBoundary,
-    generateUuid: options.generateUuid ?? (() => crypto.randomUUID()),
   });
 
   const contract = contractFor({

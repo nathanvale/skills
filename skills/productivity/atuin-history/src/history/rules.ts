@@ -203,14 +203,11 @@ function normalizeShell(rawShell: unknown): HistoryShell {
   return KNOWN_SHELLS[rawShell] ?? "<other>";
 }
 
-export function resolveSessionId(
-  envSession: string | undefined,
-  generateUuid: () => string,
-): string {
+export function resolveSessionId(envSession: string | undefined): string {
   if (envSession !== undefined && envSession.length > 0) {
     return envSession;
   }
-  return generateUuid();
+  return crypto.randomUUID();
 }
 
 export function buildRecentArgv(request: RecentRequest): readonly string[] {
