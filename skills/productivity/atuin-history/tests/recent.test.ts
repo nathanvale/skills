@@ -109,7 +109,49 @@ describe("A1: recent rows and argv", () => {
             durationMs: 16,
             author: "user",
             shell: "zsh",
-            location: "elsewhere",
+            location: "unknown",
+            program: "git",
+            optionNames: ["--short", "-b"],
+            argumentCount: 3,
+          },
+        ],
+      });
+    } finally {
+      harness.cleanup();
+    }
+  });
+
+  test("entry run in the caller's own folder reports location unknown", () => {
+    const harness = createFakeAtuinHarness({
+      requireSession: true,
+      entries: [],
+    });
+    try {
+      harness.setScenario({
+        requireSession: true,
+        entries: [
+          makeFixtureEntry({
+            cwd: harness.cwdDir,
+          }),
+        ],
+      });
+      const run = harness.runBundle(["recent", "--json"]);
+      expect({ exitCode: run.exitCode, stderr: run.stderr }).toEqual({
+        exitCode: 0,
+        stderr: "",
+      });
+      const envelope = parseEnvelope(run.stdout);
+      expect(envelope.data).toEqual({
+        schemaVersion: 3,
+        entries: [
+          {
+            time: "2026-12-07T01:02:03.000000000Z",
+            exit: 0,
+            outcome: "success",
+            durationMs: 42,
+            author: "user",
+            shell: "zsh",
+            location: "unknown",
             program: "git",
             optionNames: ["--short", "-b"],
             argumentCount: 3,

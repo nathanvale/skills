@@ -26,7 +26,6 @@ type ReadHistoryDeps = {
   readonly programs: ProgramsCapability;
   readonly boundary: PathBoundary;
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly cwd: string;
   readonly execArgv: readonly string[];
   readonly deadlines: ReadHistoryDeadlines;
   readonly generateUuid: () => string;
@@ -100,7 +99,6 @@ function classifyTerminationFailure(
 function classifyAtuinResult(
   result: ProgramResult,
   details: ProgramDetails | undefined,
-  currentCwd: string,
 ): ReadHistoryOutcome {
   const terminationFailure = classifyTerminationFailure(result, details);
   if (terminationFailure !== null) {
@@ -121,8 +119,6 @@ function classifyAtuinResult(
     };
   }
   const parsed = parseNdjsonEntries(result.stdout, {
-    currentCwd,
-    workspaceRoot: null,
     requestedAuthor: "user",
   });
   if (!parsed.ok) {
@@ -171,5 +167,5 @@ export async function readHistory(
     outputLimitBytes: OUTPUT_LIMIT_BYTES,
   });
 
-  return classifyAtuinResult(result, programDetails(result), deps.cwd);
+  return classifyAtuinResult(result, programDetails(result));
 }

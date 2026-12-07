@@ -203,54 +203,6 @@ function normalizeShell(rawShell: unknown): HistoryShell {
   return KNOWN_SHELLS[rawShell] ?? "<other>";
 }
 
-function splitPathSegments(pathText: string): readonly string[] {
-  return pathText.split("/").filter((segment) => segment.length > 0);
-}
-
-function isSameSegments(
-  left: readonly string[],
-  right: readonly string[],
-): boolean {
-  if (left.length !== right.length) return false;
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) return false;
-  }
-  return true;
-}
-
-function isWithinSegments(
-  candidate: readonly string[],
-  root: readonly string[],
-): boolean {
-  if (root.length === 0 || candidate.length < root.length) return false;
-  for (let index = 0; index < root.length; index += 1) {
-    if (candidate[index] !== root[index]) return false;
-  }
-  return true;
-}
-
-function classifyLocation(
-  entryCwd: unknown,
-  currentCwd: string,
-  workspaceRoot: string | null,
-): LocationMarker {
-  if (typeof entryCwd !== "string" || entryCwd.length === 0) {
-    return "unknown";
-  }
-  const entrySegments = splitPathSegments(entryCwd);
-  const currentSegments = splitPathSegments(currentCwd);
-  if (isSameSegments(entrySegments, currentSegments)) {
-    return "directory";
-  }
-  if (
-    workspaceRoot !== null &&
-    isWithinSegments(entrySegments, splitPathSegments(workspaceRoot))
-  ) {
-    return "workspace";
-  }
-  return "elsewhere";
-}
-
 export function resolveSessionId(
   envSession: string | undefined,
   generateUuid: () => string,
@@ -295,8 +247,6 @@ type ParseNdjsonOutcome =
 export function parseNdjsonEntries(
   stdout: string,
   options: {
-    readonly currentCwd: string;
-    readonly workspaceRoot: string | null;
     readonly requestedAuthor: string;
   },
 ): ParseNdjsonOutcome {
@@ -332,7 +282,6 @@ export function parseNdjsonEntries(
     const rawDurationNs: unknown = Reflect.get(parsed, "duration_ns");
     const rawAuthorKind: unknown = Reflect.get(parsed, "author_kind");
     const rawShell: unknown = Reflect.get(parsed, "shell");
-    const rawCwd: unknown = Reflect.get(parsed, "cwd");
 
     const { exit, outcome } = normalizeExitAndOutcome(rawExit);
     const shape = commandShape(rawCommand);
@@ -343,11 +292,7 @@ export function parseNdjsonEntries(
       durationMs: normalizeDurationMs(rawDurationNs, exit),
       author: normalizeAuthor(rawAuthorKind, options.requestedAuthor),
       shell: normalizeShell(rawShell),
-      location: classifyLocation(
-        rawCwd,
-        options.currentCwd,
-        options.workspaceRoot,
-      ),
+      location: "unknown",
       program: shape.program,
       optionNames: shape.optionNames,
       argumentCount: shape.argumentCount,

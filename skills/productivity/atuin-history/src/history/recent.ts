@@ -96,7 +96,6 @@ function refusalForFailure(failure: FailureOutcome): {
 
 type RecentCommandDeps = {
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly cwd: string;
   readonly execArgv: readonly string[];
   readonly deadlines: ReadHistoryDeadlines;
   readonly getBoundary: () => PathBoundary;
@@ -302,7 +301,6 @@ function makeRecentCommand(deps: RecentCommandDeps) {
           programs: context.programs,
           boundary: deps.getBoundary(),
           env: deps.env,
-          cwd: deps.cwd,
           execArgv: deps.execArgv,
           deadlines: deps.deadlines,
           generateUuid: deps.generateUuid,

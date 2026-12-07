@@ -41,7 +41,6 @@ export function createAtuinHistoryCli(
 
   const recent = createRecentCommand({
     env: options.env,
-    cwd: options.cwd,
     execArgv: options.execArgv,
     deadlines: options.deadlines,
     getBoundary,
