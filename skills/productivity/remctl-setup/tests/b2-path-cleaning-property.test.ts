@@ -91,6 +91,36 @@ describe("B2: path cleaning class table and property checks", () => {
         `Open "${fileUriPath}"`,
         'Open "My Config.json"',
       ],
+      [
+        "unquoted path with spaces before semicolon",
+        `Update the remctl entry in ${["", "Users", "example", "Client Acme", ".mcp.json"].join("/")}; run remctl`,
+        "Update the remctl entry in .mcp.json; run remctl",
+      ],
+      [
+        "unquoted macOS Application Support path with spaces",
+        `Update the remctl entry in ${claudeDesktopPath}; run remctl`,
+        "Update the remctl entry in claude_desktop_config.json; run remctl",
+      ],
+      [
+        "unquoted tilde path with spaces and second spaced path",
+        "Edit ~/Client Acme/.mcp.json and /opt/My Project/.mcp.json.",
+        "Edit .mcp.json and .mcp.json.",
+      ],
+      [
+        "unquoted path with spaces before comma-space",
+        `Check ${spacedProjectPath}, then run remctl`,
+        "Check .mcp.json, then run remctl",
+      ],
+      [
+        "unquoted path with spaces inside parentheses",
+        `Check (${spacedProjectPath}) now`,
+        "Check (.mcp.json) now",
+      ],
+      [
+        "unquoted file:// URI with spaces",
+        `Open file://${spacedProjectPath}; run remctl`,
+        "Open .mcp.json; run remctl",
+      ],
     ];
     for (const [label, input, expected] of pathCleaningCases) {
       expect({ label, cleaned: cleanPathsInText(input) }).toEqual({

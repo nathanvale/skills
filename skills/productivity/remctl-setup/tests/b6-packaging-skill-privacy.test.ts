@@ -86,7 +86,7 @@ function scanTextForLeaks(
         "`" +
         `.,:;!?)\\]}]|$)|~${escapedUser}(?:\\/|[\\s"'` +
         "`" +
-        `.,:;!?)\\]}]|$)|\\b(?:USER|LOGNAME|HOME)=${escapedUser}\\b|${escapedUser}@[a-zA-Z0-9.-]+)`,
+        `.,:;!?)\\]}]|$)|\\b(?:USER|LOGNAME|HOME)=${escapedUser}\\b|(?<![a-zA-Z0-9._+-])${escapedUser}@[a-zA-Z0-9.-]+)`,
       "m",
     );
     if (identityPattern.test(content)) {
@@ -134,6 +134,11 @@ describe("B6: manifests, READMEs, SKILL.md walkthrough, and privacy scan", () =>
     expect(skillMd).toContain("dist/cli.mjs doctor");
 
     expect(skillMd).toMatch(/^### 1\..*`worst` is `ok`/m);
+    const step1Match = /^### 1\.[\s\S]*?(?=^### 2\.)/m.exec(skillMd);
+    expect(step1Match).not.toBeNull();
+    const step1Body = step1Match?.[0] ?? "";
+    expect(step1Body).toContain("Step 4");
+    expect(step1Body).toContain("Raycast");
     expect(skillMd).toMatch(/^### 2\..*`installed` or `identity` fails/m);
     expect(skillMd).toMatch(/^### 3\..*`ready` or a permission finding fails/m);
     expect(skillMd).toMatch(/^### 4\..*Connect AI apps/m);
@@ -192,6 +197,14 @@ describe("B6: manifests, READMEs, SKILL.md walkthrough, and privacy scan", () =>
     ).toContain("runner-user-identity");
     expect(
       scanTextForLeaks(`Open ~${primaryUser}/notes`, runnerHome, runnerUsers),
+    ).toContain("runner-user-identity");
+    expect(
+      scanTextForLeaks("claude plugin install remctl@remctl", runnerHome, [
+        "ctl",
+      ]),
+    ).toEqual([]);
+    expect(
+      scanTextForLeaks("Contact ctl@host.example", runnerHome, ["ctl"]),
     ).toContain("runner-user-identity");
 
     const files = walkPackageFiles(packageRoot);

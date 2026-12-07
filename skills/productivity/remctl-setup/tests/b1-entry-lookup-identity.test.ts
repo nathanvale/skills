@@ -233,14 +233,23 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
       });
 
       const truncLog = join(home, "trunc.log");
+      const truncBin = join(home, "trunc-bin", "remctl");
       writeExecutable(
-        join(home, "trunc-bin", "remctl"),
+        truncBin,
         fakeRemctlScript({
           logFile: truncLog,
-          versionStdout: `2.8.0${" ".repeat(1_100_000)}`,
+          versionStdout: "2.8.0",
+          versionPadBytes: 1_100_000,
           versionExitCode: 0,
         }),
       );
+      const directTrunc = Bun.spawnSync([truncBin, "--version"], {
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 15_000,
+      });
+      expect(directTrunc.exitCode).toBe(0);
+      expect(directTrunc.stdout.byteLength).toBeGreaterThan(1_048_576);
       const truncRes = await runDoctorInProcess({
         env: {
           HOME: home,
@@ -257,6 +266,10 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
           { check: "ready", status: "skipped", cause: null, repair: null },
         ],
       });
+      expect(readSpawnLog(truncLog).map((entry) => entry.args)).toEqual([
+        ["--version"],
+        ["--version"],
+      ]);
 
       const envPath = ["", "usr", "bin", "env"].join("/");
       const stubCli = createRemctlSetupCli({

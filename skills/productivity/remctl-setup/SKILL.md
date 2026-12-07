@@ -23,7 +23,7 @@ Pass `--no-env-file` so Bun never loads a project `.env`. Follow only the steps 
 
 ### 1. All checks ok (`worst` is `ok`)
 
-Stop. RemCTL is installed, verified, and ready for agents.
+If no specific app connection (such as Raycast in Step 4) was requested, stop. RemCTL is installed, verified, and ready for agents. Otherwise continue to Step 4 for the requested app.
 
 ### 2. Install RemCTL (`installed` or `identity` fails)
 

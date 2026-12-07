@@ -158,32 +158,74 @@ function reducePathToken(
   return `${last}${suffix}`;
 }
 
+const SPACED_PATH_BOUNDARY_PATTERN =
+  /[\n;)\]}>"'`]|,\s|\s+(?:\/|~|\.\.?\/|[a-zA-Z][a-zA-Z0-9+.-]*:\/\/)/;
+
+const PATH_TAIL_STOP_PATTERN = /[\s"'`)\]>};]/;
+
+const FILE_URI_PREFIX_PATTERN = /^[fF][iI][lL][eE]:\/\//;
+
+function findSpacedPathEnd(text: string, start: number): number {
+  const rest = text.slice(start);
+  const boundaryMatch = SPACED_PATH_BOUNDARY_PATTERN.exec(rest);
+  const tail =
+    boundaryMatch !== null ? rest.slice(0, boundaryMatch.index) : rest;
+  const lastSlash = tail.lastIndexOf("/");
+  if (lastSlash === -1) return start;
+  let end = start + lastSlash + 1;
+  const limit = start + tail.length;
+  while (end < limit) {
+    const ch = text.charAt(end);
+    if (PATH_TAIL_STOP_PATTERN.test(ch)) break;
+    end += 1;
+  }
+  return end;
+}
+
 const CLEAN_PATHS_PATTERN =
-  /((?![fF][iI][lL][eE]:\/\/)[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'`)\]>};]+)|"(?:[fF][iI][lL][eE]:\/\/)?(\/[^"\n]+|~[^"/\n]*\/[^"\n]*)"|'(?:[fF][iI][lL][eE]:\/\/)?(\/[^'\n]+|~[^'/\n]*\/[^'\n]*)'|`(?:[fF][iI][lL][eE]:\/\/)?(\/[^`\n]+|~[^`/\n]*\/[^`\n]*)`|(?<=^|[\s"'`([={<:,;])(?:~[^\s"'`)\]>};/]*\/[^\s"'`)\]>};]*|\/[^\s"'`)\]>};]+)/g;
+  /((?![fF][iI][lL][eE]:\/\/)[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'`)\]>};]+)|"(?:[fF][iI][lL][eE]:\/\/)?(\/[^"\n]+|~[^"/\n]*\/[^"\n]*)"|'(?:[fF][iI][lL][eE]:\/\/)?(\/[^'\n]+|~[^'/\n]*\/[^'\n]*)'|`(?:[fF][iI][lL][eE]:\/\/)?(\/[^`\n]+|~[^`/\n]*\/[^`\n]*)`|(?<=^|[\s"'`([={<:,;])(?:[fF][iI][lL][eE]:\/\/)?(?:~[^\s"'`)\]>};/\n]*\/[^\s"'`)\]>};]*|\/[^\s"'`)\]>};]+)/g;
 
 export function cleanPathsInText(text: string): string {
-  return text.replace(
-    CLEAN_PATHS_PATTERN,
-    (
-      match,
-      url: string | undefined,
-      doubleQuoted: string | undefined,
-      singleQuoted: string | undefined,
-      backtickQuoted: string | undefined,
-    ) => {
-      if (url !== undefined) return url;
-      if (doubleQuoted !== undefined) {
-        return `"${reducePathToken(doubleQuoted, false)}"`;
-      }
-      if (singleQuoted !== undefined) {
-        return `'${reducePathToken(singleQuoted, false)}'`;
-      }
-      if (backtickQuoted !== undefined) {
-        return `\`${reducePathToken(backtickQuoted, false)}\``;
-      }
-      return reducePathToken(match, true);
-    },
-  );
+  const matcher = new RegExp(CLEAN_PATHS_PATTERN.source, "g");
+  let result = "";
+  let cursor = 0;
+  let match = matcher.exec(text);
+  while (match !== null) {
+    const matchStart = match.index;
+    const matchText = match[0] ?? "";
+    const url = match[1];
+    const doubleQuoted = match[2];
+    const singleQuoted = match[3];
+    const backtickQuoted = match[4];
+    result += text.slice(cursor, matchStart);
+    if (url !== undefined) {
+      result += url;
+      cursor = matchStart + matchText.length;
+    } else if (doubleQuoted !== undefined) {
+      result += `"${reducePathToken(doubleQuoted, false)}"`;
+      cursor = matchStart + matchText.length;
+    } else if (singleQuoted !== undefined) {
+      result += `'${reducePathToken(singleQuoted, false)}'`;
+      cursor = matchStart + matchText.length;
+    } else if (backtickQuoted !== undefined) {
+      result += `\`${reducePathToken(backtickQuoted, false)}\``;
+      cursor = matchStart + matchText.length;
+    } else {
+      const extendedEnd = findSpacedPathEnd(
+        text,
+        matchStart + matchText.length,
+      );
+      const rawToken = text
+        .slice(matchStart, extendedEnd)
+        .replace(FILE_URI_PREFIX_PATTERN, "");
+      result += reducePathToken(rawToken, true);
+      cursor = extendedEnd;
+      matcher.lastIndex = extendedEnd;
+    }
+    match = matcher.exec(text);
+  }
+  result += text.slice(cursor);
+  return result;
 }
 
 function okFinding(check: string): DoctorFinding {

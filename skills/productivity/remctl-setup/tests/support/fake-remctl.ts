@@ -31,9 +31,22 @@ export function writeNonExecutable(filePath: string, content: string): void {
   chmodSync(filePath, 0o644);
 }
 
+function posixSingleQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\"'\"'")}'`;
+}
+
+function isEnoentError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    Reflect.get(error, "code") === "ENOENT"
+  );
+}
+
 export function fakeRemctlScript(options: {
   readonly logFile: string;
   readonly versionStdout?: string;
+  readonly versionPadBytes?: number;
   readonly versionExitCode?: number;
   readonly doctorStdout?: string;
   readonly doctorStderrBytes?: number;
@@ -41,6 +54,7 @@ export function fakeRemctlScript(options: {
   readonly doctorDelayMs?: number;
 }): string {
   const versionStdout = options.versionStdout ?? readFixture("version.stdout");
+  const versionPadBytes = options.versionPadBytes ?? 0;
   const versionExitCode = options.versionExitCode ?? 0;
   const doctorStdout =
     options.doctorStdout ?? readFixture("agent-report-ok.json");
@@ -52,9 +66,16 @@ export function fakeRemctlScript(options: {
     `const logFile = ${JSON.stringify(options.logFile)};`,
     "const argv0 = process.argv[1] ?? '';",
     "const args = process.argv.slice(2);",
-    "appendFileSync(logFile, JSON.stringify({ argv0, args, env: process.env }) + '\\n');",
+    "const allowedEnv = {};",
+    "for (const [key, value] of Object.entries(process.env)) {",
+    '  if (key.startsWith("REMCTL_") || key.startsWith("PYTHON") || key === "XDG_CONFIG_HOME" || key === "HOME" || key === "PATH" || key === "HTTPS_PROXY") {',
+    "    allowedEnv[key] = value;",
+    "  }",
+    "}",
+    "appendFileSync(logFile, JSON.stringify({ argv0, args, env: allowedEnv }) + '\\n');",
     'if (args[0] === "--version") {',
-    `  await Bun.write(Bun.stdout, ${JSON.stringify(versionStdout)});`,
+    `  const pad = ${String(versionPadBytes)} > 0 ? " ".repeat(${String(versionPadBytes)}) : "";`,
+    `  await Bun.write(Bun.stdout, ${JSON.stringify(versionStdout)} + pad);`,
     `  process.exitCode = ${String(versionExitCode)};`,
     "} else {",
     `  if (${String(doctorDelayMs)} > 0) {`,
@@ -67,8 +88,7 @@ export function fakeRemctlScript(options: {
     `  process.exitCode = ${String(doctorExitCode)};`,
     "}",
   ].join("\n");
-  const singleQuoted = scriptBody.replaceAll("'", "'\"'\"'");
-  return `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} -e '${singleQuoted}' "$0" "$@"\n`;
+  return `#!/bin/sh\nexec ${posixSingleQuote(process.execPath)} -e ${posixSingleQuote(scriptBody)} "$0" "$@"\n`;
 }
 
 type SpawnLogEntry = {
@@ -81,8 +101,11 @@ export function readSpawnLog(logFile: string): readonly SpawnLogEntry[] {
   let raw: string;
   try {
     raw = readFileSync(logFile, "utf8");
-  } catch {
-    return [];
+  } catch (error: unknown) {
+    if (isEnoentError(error)) {
+      return [];
+    }
+    throw error;
   }
   return raw
     .split("\n")

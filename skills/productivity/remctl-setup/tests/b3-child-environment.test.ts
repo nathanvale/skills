@@ -37,6 +37,7 @@ describe("B3: child environment scrubbing through the bundled CLI", () => {
             HOME: home,
             PATH: process.env.PATH ?? "",
             HTTPS_PROXY: "http://127.0.0.1:1",
+            UNRELATED_SECRET_TOKEN: "do-not-log-secret",
             ...poisonedVars,
           },
           stdout: "pipe",
@@ -62,10 +63,28 @@ describe("B3: child environment scrubbing through the bundled CLI", () => {
       for (const spawn of spawns) {
         expect(spawn.env.REMCTL_SKIP_ONBOARD).toBe("1");
         expect(spawn.env.PYTHONDONTWRITEBYTECODE).toBe("1");
+        expect(spawn.env.HOME).toBe(home);
+        expect(spawn.env.HTTPS_PROXY).toBe("http://127.0.0.1:1");
+        expect(spawn.env.UNRELATED_SECRET_TOKEN).toBeUndefined();
         for (const forbidden of Object.keys(poisonedVars)) {
           expect(spawn.env[forbidden]).toBeUndefined();
         }
       }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("fakeRemctlScript POSIX single-quotes process.execPath and readSpawnLog returns empty only on ENOENT", () => {
+    const home = testFolder("skills-remctl-t1-fake-");
+    try {
+      const logFile = join(home, "spawn.log");
+      const generated = fakeRemctlScript({ logFile });
+      const quotedExec = `'${process.execPath.replaceAll("'", "'\"'\"'")}'`;
+      expect(generated).toContain(`exec ${quotedExec} -e `);
+
+      expect(readSpawnLog(join(home, "does-not-exist.log"))).toEqual([]);
+      expect(() => readSpawnLog(home)).toThrow(/EISDIR|directory/i);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
