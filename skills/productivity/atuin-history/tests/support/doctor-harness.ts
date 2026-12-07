@@ -102,7 +102,7 @@ export function startReleaseServer(
   handler: (request: Request) => Response | Promise<Response>,
 ): {
   readonly url: string;
-  readonly stop: () => void;
+  readonly stop: () => Promise<void>;
 } {
   const server = Bun.serve({
     port: 0,
@@ -111,8 +111,8 @@ export function startReleaseServer(
   });
   return {
     url: `http://127.0.0.1:${String(server.port)}/latest`,
-    stop: () => {
-      void server.stop(true);
+    stop: async () => {
+      await server.stop(true);
     },
   };
 }

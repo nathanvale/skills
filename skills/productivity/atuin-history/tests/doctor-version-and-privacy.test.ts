@@ -54,120 +54,118 @@ function chunkedJsonResponse(
   });
 }
 
+type VersionScenario = {
+  readonly name: string;
+  readonly pinVersion?: string;
+  readonly handler: () => Response | Promise<Response>;
+  readonly expectedStatus: string;
+  readonly expectedCause: string;
+  readonly lookupDeadline?: number;
+};
+
+const VERSION_SCENARIOS: readonly VersionScenario[] = [
+  {
+    name: "equal-v-tag",
+    handler: () => Response.json({ tag_name: "v18.26.0" }),
+    expectedStatus: "ok",
+    expectedCause: "up-to-date",
+  },
+  {
+    name: "numeric-18.25.1-newer-than-18.9.0",
+    pinVersion: "18.25.1",
+    handler: () => Response.json({ tag_name: "v18.9.0" }),
+    expectedStatus: "ok",
+    expectedCause: "up-to-date",
+  },
+  {
+    name: "numeric-18.9.0-older-than-18.25.1",
+    pinVersion: "18.9.0",
+    handler: () => Response.json({ tag_name: "v18.25.1" }),
+    expectedStatus: "warn",
+    expectedCause: "update-available",
+  },
+  {
+    name: "server-500",
+    handler: () => new Response("internal error", { status: 500 }),
+    expectedStatus: "warn",
+    expectedCause: "latest-unknown",
+  },
+  {
+    name: "malformed-json",
+    handler: () => new Response("{not-json", { status: 200 }),
+    expectedStatus: "warn",
+    expectedCause: "latest-unknown",
+  },
+  {
+    name: "oversized-body",
+    handler: () =>
+      new Response(
+        JSON.stringify({
+          tag_name: "v18.26.0",
+          padding: "x".repeat(300_000),
+        }),
+        { status: 200 },
+      ),
+    expectedStatus: "warn",
+    expectedCause: "latest-unknown",
+  },
+  {
+    name: "stalled-server",
+    handler: () =>
+      new Promise<Response>(() => {
+        return;
+      }),
+    expectedStatus: "warn",
+    expectedCause: "latest-unknown",
+    lookupDeadline: 150,
+  },
+];
+
 describe("A7: doctor version lookup, refusal, and crash isolation", () => {
-  test("version check compares numeric semver and warns latest-unknown on 500, malformed, oversized, and stalled servers", async () => {
-    const scratch = testFolder("skills-atuin-t4-version-");
-    try {
-      const home = join(scratch, "home");
-      const binDir = join(scratch, "bin");
-      writeFakeVersionAtuin(join(binDir, "atuin"), {
-        stdout: "atuin 18.26.0\n",
-      });
-      const pinFile = join(scratch, "mise.toml");
-      writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
-
-      const scenarios: readonly {
-        readonly name: string;
-        readonly pinVersion?: string;
-        readonly handler: () => Response | Promise<Response>;
-        readonly expectedStatus: string;
-        readonly expectedCause: string;
-        readonly lookupDeadline?: number;
-      }[] = [
-        {
-          name: "equal-v-tag",
-          handler: () => Response.json({ tag_name: "v18.26.0" }),
-          expectedStatus: "ok",
-          expectedCause: "up-to-date",
-        },
-        {
-          name: "numeric-18.25.1-newer-than-18.9.0",
-          pinVersion: "18.25.1",
-          handler: () => Response.json({ tag_name: "v18.9.0" }),
-          expectedStatus: "ok",
-          expectedCause: "up-to-date",
-        },
-        {
-          name: "numeric-18.9.0-older-than-18.25.1",
-          pinVersion: "18.9.0",
-          handler: () => Response.json({ tag_name: "v18.25.1" }),
-          expectedStatus: "warn",
-          expectedCause: "update-available",
-        },
-        {
-          name: "server-500",
-          handler: () => new Response("internal error", { status: 500 }),
-          expectedStatus: "warn",
-          expectedCause: "latest-unknown",
-        },
-        {
-          name: "malformed-json",
-          handler: () => new Response("{not-json", { status: 200 }),
-          expectedStatus: "warn",
-          expectedCause: "latest-unknown",
-        },
-        {
-          name: "oversized-body",
-          handler: () =>
-            new Response(
-              JSON.stringify({
-                tag_name: "v18.26.0",
-                padding: "x".repeat(300_000),
-              }),
-              { status: 200 },
-            ),
-          expectedStatus: "warn",
-          expectedCause: "latest-unknown",
-        },
-        {
-          name: "stalled-server",
-          handler: () =>
-            new Promise<Response>(() => {
-              return;
-            }),
-          expectedStatus: "warn",
-          expectedCause: "latest-unknown",
-          lookupDeadline: 150,
-        },
-      ];
-
-      for (const scenario of scenarios) {
-        const scenarioPin = join(scratch, `pin-${scenario.name}.toml`);
+  test.each(VERSION_SCENARIOS)(
+    "version check handles $name -> $expectedStatus ($expectedCause)",
+    async (scenario) => {
+      const scratch = testFolder(`skills-atuin-t4-ver-${scenario.name}-`);
+      const server = startReleaseServer(scenario.handler);
+      try {
+        const home = join(scratch, "user-home");
+        const binDir = join(scratch, "bin");
+        writeFakeVersionAtuin(join(binDir, "atuin"), {
+          stdout: "atuin 18.26.0\n",
+        });
+        const pinFile = join(scratch, "mise.toml");
         writeFileSync(
-          scenarioPin,
+          pinFile,
           `[tools]\natuin = "${scenario.pinVersion ?? "18.26.0"}"\n`,
           "utf8",
         );
-        const server = startReleaseServer(scenario.handler);
-        try {
-          const startedAt = performance.now();
-          const run = await runDoctorInProcess({
-            env: { HOME: home, PATH: binDir },
-            cwd: scratch,
-            pinFile: scenarioPin,
-            latestReleaseUrl: server.url,
-            deadlines: {
-              atuin: 1_000,
-              lookup: scenario.lookupDeadline ?? 1_000,
-            },
-          });
-          const elapsedMs = performance.now() - startedAt;
-          if (scenario.lookupDeadline !== undefined) {
-            expect(elapsedMs).toBeLessThan(2_000);
-          }
-          expect(run.exitCode).toBe(0);
-          const versionCheck = extractDoctorData(run.data).checks[2];
-          expect(versionCheck?.check).toBe("version");
-          expect(versionCheck?.status).toBe(scenario.expectedStatus);
-          expect(versionCheck?.cause).toBe(scenario.expectedCause);
-        } finally {
-          server.stop();
+
+        const startedAt = performance.now();
+        const run = await runDoctorInProcess({
+          env: { HOME: home, PATH: binDir },
+          cwd: scratch,
+          pinFile,
+          latestReleaseUrl: server.url,
+          deadlines: {
+            atuin: 1_000,
+            lookup: scenario.lookupDeadline ?? 1_000,
+          },
+        });
+        const elapsedMs = performance.now() - startedAt;
+        if (scenario.lookupDeadline !== undefined) {
+          expect(elapsedMs).toBeLessThan(2_000);
         }
+        expect(run.exitCode).toBe(0);
+        const versionCheck = extractDoctorData(run.data).checks[2];
+        expect(versionCheck?.check).toBe("version");
+        expect(versionCheck?.status).toBe(scenario.expectedStatus);
+        expect(versionCheck?.cause).toBe(scenario.expectedCause);
+      } finally {
+        await server.stop();
+        rmSync(scratch, { recursive: true, force: true });
       }
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
   test("streaming reader warns latest-unknown when chunked response without Content-Length exceeds 256 KiB", async () => {
     const server = startReleaseServer(() =>
@@ -195,7 +193,7 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
       expect(versionCheck?.status).toBe("warn");
       expect(versionCheck?.cause).toBe("latest-unknown");
     } finally {
-      server.stop();
+      await server.stop();
       rmSync(scratch, { recursive: true, force: true });
     }
   });
@@ -238,8 +236,8 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
       expect(overCheck?.status).toBe("warn");
       expect(overCheck?.cause).toBe("latest-unknown");
     } finally {
-      exactServer.stop();
-      overByOneServer.stop();
+      await exactServer.stop();
+      await overByOneServer.stop();
       rmSync(scratch, { recursive: true, force: true });
     }
   });
@@ -284,7 +282,7 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
       expect(versionCheck?.status).toBe("warn");
       expect(versionCheck?.cause).toBe("latest-unknown");
     } finally {
-      server.stop();
+      await server.stop();
       rmSync(scratch, { recursive: true, force: true });
     }
   });
@@ -308,7 +306,7 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
       expect(run.causeCode).toBe("DOMAIN_ATUIN_HISTORY_NO_ENV_FILE_REQUIRED");
       expect(hitCount).toBe(0);
     } finally {
-      server.stop();
+      await server.stop();
       rmSync(scratch, { recursive: true, force: true });
     }
   });
@@ -420,6 +418,18 @@ describe("A5: doctor output privacy boundary", () => {
         "pin",
         "version",
       ]);
+      expect(data.checks[0]).toEqual({
+        check: "installed",
+        status: "ok",
+        cause: "installed-ok",
+      });
+      expect(data.checks[1]?.status).toBe("warn");
+      expect(data.checks[1]?.cause).toBe("pin-mismatch");
+      expect(data.checks[1]?.route).toBe("mise-managed");
+      expect(data.checks[1]?.repair).toContain("~/.config/mise/config.toml");
+      expect(data.checks[2]?.status).toBe("warn");
+      expect(data.checks[2]?.cause).toBe("update-available");
+      expect(data.checks[2]?.repair).toContain("~/skill/mise.toml");
 
       const realHomeCanonical = realpathSync(realHome);
       const forbidden = [
@@ -437,7 +447,7 @@ describe("A5: doctor output privacy boundary", () => {
       expect(findLeaks(realHomeCanonical)).toContain(realHomeCanonical);
       expect(findLeaks(plantedSecret)).toContain(plantedSecret);
     } finally {
-      server.stop();
+      await server.stop();
       rmSync(scratch, { recursive: true, force: true });
     }
   });
