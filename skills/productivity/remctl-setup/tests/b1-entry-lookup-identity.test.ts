@@ -6,7 +6,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
   parseRemctlVersion,
@@ -242,6 +242,9 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
       const pathBin = join(home, "path-bin");
       const eqBin = join(home, "dir=bad");
       const nonExecBin = join(home, "non-exec");
+      const relBin = join(home, "rel-bin");
+      const relBinPath = relative(process.cwd(), relBin);
+      expect(isAbsolute(relBinPath)).toBe(false);
       const realTargetDir = join(home, "store", "client");
       const logFile = join(home, "symlink-spawn.log");
 
@@ -258,6 +261,7 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
       writeExecutable(join(localBin, "remctl"), "#!/bin/sh\necho 2.8.0\n");
       writeExecutable(join(pathBin, "remctl"), "#!/bin/sh\necho 2.8.0\n");
       writeExecutable(join(eqBin, "remctl"), "#!/bin/sh\necho 2.8.0\n");
+      writeExecutable(join(relBin, "remctl"), "#!/bin/sh\necho 2.8.0\n");
       writeNonExecutable(join(nonExecBin, "remctl"), "#!/bin/sh\necho 2.8.0\n");
 
       expect(
@@ -271,7 +275,15 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
       expect(
         resolveRemctlExecutable({
           HOME: home,
-          REMCTL_BIN_DIR: "relative/dir",
+          REMCTL_BIN_DIR: "",
+          PATH: pathBin,
+        }),
+      ).toBe(join(homeBin, "remctl"));
+
+      expect(
+        resolveRemctlExecutable({
+          HOME: home,
+          REMCTL_BIN_DIR: relBinPath,
           PATH: pathBin,
         }),
       ).toBe(join(homeBin, "remctl"));
@@ -310,7 +322,7 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
       expect(
         resolveRemctlExecutable({
           HOME: homeEmpty,
-          PATH: `./rel:${eqBin}:${nonExecBin}:${pathBin}`,
+          PATH: `${relBinPath}:${eqBin}:${nonExecBin}:${pathBin}`,
         }),
       ).toBe(join(pathBin, "remctl"));
 
