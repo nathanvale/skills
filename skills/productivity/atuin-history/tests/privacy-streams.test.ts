@@ -205,74 +205,80 @@ describe("A5: privacy invariant on read and refusal streams", () => {
     }
   });
 
-  test("refusal streams never leak query, stderr, stdout, session, or home spellings", () => {
-    const harness = createFakeAtuinHarness({ requireSession: true });
+  const refusalCases = [
+    {
+      label: "search-failed with secret stderr and stdout",
+      scenario: {
+        requireSession: true,
+        exitCode: 1,
+        stdout: `leak ${PLANTED_SECRETS.rawCommand}\n`,
+        stderr: `${PLANTED_SECRETS.stderrSecret} ${PLANTED_SECRETS.varPath} ${PLANTED_SECRETS.privateVarPath} ${PLANTED_SECRETS.querySecret}\n`,
+      },
+      expectedCause: "DOMAIN_ATUIN_HISTORY_SEARCH_FAILED",
+    },
+    {
+      label: "malformed output with secret payload",
+      scenario: {
+        requireSession: true,
+        exitCode: 0,
+        stdout: `BROKEN ${PLANTED_SECRETS.rawCommand} ${PLANTED_SECRETS.cwdSecret}\n`,
+        stderr: PLANTED_SECRETS.stderrSecret,
+      },
+      expectedCause: "DOMAIN_ATUIN_HISTORY_MALFORMED_OUTPUT",
+    },
+    {
+      label: "signal termination with secret stderr",
+      scenario: {
+        requireSession: true,
+        killSignal: "SIGTERM" as const,
+        stderr: PLANTED_SECRETS.stderrSecret,
+      },
+      expectedCause: "DOMAIN_ATUIN_HISTORY_SIGNAL",
+    },
+  ] as const;
+
+  test.each(refusalCases)("refusal stream privacy: $label", (item) => {
+    const harness = createFakeAtuinHarness(item.scenario);
     try {
       const homeReal = realpathSync(harness.homeDir);
       const extraForbidden = [harness.homeDir, homeReal];
 
-      const refusalCases = [
-        {
-          label: "search-failed with secret stderr and stdout",
-          scenario: {
-            requireSession: true,
-            exitCode: 1,
-            stdout: `leak ${PLANTED_SECRETS.rawCommand}\n`,
-            stderr: `${PLANTED_SECRETS.stderrSecret} ${PLANTED_SECRETS.varPath} ${PLANTED_SECRETS.privateVarPath} ${PLANTED_SECRETS.querySecret}\n`,
-          },
-          expectedCause: "DOMAIN_ATUIN_HISTORY_SEARCH_FAILED",
-        },
-        {
-          label: "malformed output with secret payload",
-          scenario: {
-            requireSession: true,
-            exitCode: 0,
-            stdout: `BROKEN ${PLANTED_SECRETS.rawCommand} ${PLANTED_SECRETS.cwdSecret}\n`,
-            stderr: PLANTED_SECRETS.stderrSecret,
-          },
-          expectedCause: "DOMAIN_ATUIN_HISTORY_MALFORMED_OUTPUT",
-        },
-        {
-          label: "signal termination with secret stderr",
-          scenario: {
-            requireSession: true,
-            killSignal: "SIGTERM" as const,
-            stderr: PLANTED_SECRETS.stderrSecret,
-          },
-          expectedCause: "DOMAIN_ATUIN_HISTORY_SIGNAL",
-        },
-      ] as const;
+      const jsonRun = harness.runBundle(
+        ["search", "--json", "--", PLANTED_SECRETS.querySecret],
+        { envOverrides: { ATUIN_SESSION: PLANTED_SECRETS.sessionSecret } },
+      );
+      expect({ exitCode: jsonRun.exitCode, stderr: jsonRun.stderr }).toEqual({
+        exitCode: 3,
+        stderr: "",
+      });
+      const envelope = parseEnvelope(jsonRun.stdout);
+      expect(envelope.causeCode).toBe(item.expectedCause);
+      expect(envelope.data).toBeNull();
+      assertNoSecretsInStreams(jsonRun, extraForbidden);
 
-      for (const item of refusalCases) {
-        harness.setScenario(item.scenario);
+      const plainRun = harness.runBundle(
+        ["search", "--", PLANTED_SECRETS.querySecret],
+        { envOverrides: { ATUIN_SESSION: PLANTED_SECRETS.sessionSecret } },
+      );
+      expect({
+        exitCode: plainRun.exitCode,
+        stdout: plainRun.stdout,
+      }).toEqual({
+        exitCode: 3,
+        stdout: "",
+      });
+      expect(plainRun.stderr).toContain(`[${item.expectedCause}]`);
+      assertNoSecretsInStreams(plainRun, extraForbidden);
+    } finally {
+      harness.cleanup();
+    }
+  });
 
-        const jsonRun = harness.runBundle(
-          ["search", "--json", "--", PLANTED_SECRETS.querySecret],
-          { envOverrides: { ATUIN_SESSION: PLANTED_SECRETS.sessionSecret } },
-        );
-        expect({ exitCode: jsonRun.exitCode, stderr: jsonRun.stderr }).toEqual({
-          exitCode: 3,
-          stderr: "",
-        });
-        const envelope = parseEnvelope(jsonRun.stdout);
-        expect(envelope.causeCode).toBe(item.expectedCause);
-        expect(envelope.data).toBeNull();
-        assertNoSecretsInStreams(jsonRun, extraForbidden);
-
-        const plainRun = harness.runBundle(
-          ["search", "--", PLANTED_SECRETS.querySecret],
-          { envOverrides: { ATUIN_SESSION: PLANTED_SECRETS.sessionSecret } },
-        );
-        expect({
-          exitCode: plainRun.exitCode,
-          stdout: plainRun.stdout,
-        }).toEqual({
-          exitCode: 3,
-          stdout: "",
-        });
-        expect(plainRun.stderr).toContain(`[${item.expectedCause}]`);
-        assertNoSecretsInStreams(plainRun, extraForbidden);
-      }
+  test("usage refusal stream never leaks query or home spellings", () => {
+    const harness = createFakeAtuinHarness({ requireSession: true });
+    try {
+      const homeReal = realpathSync(harness.homeDir);
+      const extraForbidden = [harness.homeDir, homeReal];
 
       const usageRefusal = harness.runBundle([
         "search",

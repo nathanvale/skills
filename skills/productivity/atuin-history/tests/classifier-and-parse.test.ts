@@ -211,87 +211,84 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
     }
   });
 
-  test("exit 1 with stderr only, exit 1 with stdout only, and exit 2 refuse with search-failed and code", () => {
-    const cases = [
-      {
-        label: "exit 1 with stderr only",
-        stdout: "",
-        stderr: "some atuin error\n",
-        exitCode: 1,
-      },
-      {
-        label: "exit 1 with stdout only",
-        stdout: "unexpected stdout\n",
-        stderr: "",
-        exitCode: 1,
-      },
-      {
-        label: "exit 2",
-        stdout: "",
-        stderr: "",
-        exitCode: 2,
-      },
-    ] as const;
+  const searchFailedCases = [
+    {
+      label: "exit 1 with stderr only",
+      stdout: "",
+      stderr: "some atuin error\n",
+      exitCode: 1,
+    },
+    {
+      label: "exit 1 with stdout only",
+      stdout: "unexpected stdout\n",
+      stderr: "",
+      exitCode: 1,
+    },
+    {
+      label: "exit 2",
+      stdout: "",
+      stderr: "",
+      exitCode: 2,
+    },
+  ] as const;
 
-    const harness = createFakeAtuinHarness({ requireSession: true });
+  test.each(searchFailedCases)("search-failed refusal: $label", (item) => {
+    const harness = createFakeAtuinHarness({
+      requireSession: true,
+      stdout: item.stdout,
+      stderr: item.stderr,
+      exitCode: item.exitCode,
+    });
     try {
-      for (const item of cases) {
-        harness.setScenario({
-          requireSession: true,
-          stdout: item.stdout,
-          stderr: item.stderr,
-          exitCode: item.exitCode,
-        });
-        const run = harness.runBundle(["recent", "--json"]);
-        expect({ exitCode: run.exitCode, stderr: run.stderr }).toEqual({
-          exitCode: 3,
-          stderr: "",
-        });
-        const envelope = parseEnvelope(run.stdout);
-        expect(envelope.causeCode).toBe("DOMAIN_ATUIN_HISTORY_SEARCH_FAILED");
-        expect(envelope.message).toContain(String(item.exitCode));
-        expect(envelope.data).toBeNull();
-      }
+      const run = harness.runBundle(["recent", "--json"]);
+      expect({ exitCode: run.exitCode, stderr: run.stderr }).toEqual({
+        exitCode: 3,
+        stderr: "",
+      });
+      const envelope = parseEnvelope(run.stdout);
+      expect(envelope.causeCode).toBe("DOMAIN_ATUIN_HISTORY_SEARCH_FAILED");
+      expect(envelope.message).toContain(String(item.exitCode));
+      expect(envelope.data).toBeNull();
     } finally {
       harness.cleanup();
     }
   });
 
-  test("malformed ndjson replies refuse with DOMAIN_ATUIN_HISTORY_MALFORMED_OUTPUT", () => {
-    const validRow = JSON.stringify(makeFixtureEntry());
-    const cases = [
-      { label: "unterminated line", stdout: validRow },
-      { label: "non-JSON", stdout: "not valid json\n" },
-      { label: "JSON array", stdout: "[1, 2, 3]\n" },
-      { label: "JSON null", stdout: "null\n" },
-      { label: "JSON string", stdout: '"hello"\n' },
-      {
-        label: "missing command",
-        stdout: `${JSON.stringify({ timestamp: "2026-12-07T00:00:00Z", exit: 0 })}\n`,
-      },
-      {
-        label: "missing timestamp",
-        stdout: `${JSON.stringify({ command: "git status", exit: 0 })}\n`,
-      },
-      {
-        label: "non-string command",
-        stdout: `${JSON.stringify({ timestamp: "2026-12-07T00:00:00Z", command: 123 })}\n`,
-      },
-      {
-        label: "blank line between rows",
-        stdout: `${validRow}\n\n`,
-      },
-    ] as const;
+  const validNdjsonRow = JSON.stringify(makeFixtureEntry());
+  const malformedNdjsonCases = [
+    { label: "unterminated line", stdout: validNdjsonRow },
+    { label: "non-JSON", stdout: "not valid json\n" },
+    { label: "JSON array", stdout: "[1, 2, 3]\n" },
+    { label: "JSON null", stdout: "null\n" },
+    { label: "JSON string", stdout: '"hello"\n' },
+    {
+      label: "missing command",
+      stdout: `${JSON.stringify({ timestamp: "2026-12-07T00:00:00Z", exit: 0 })}\n`,
+    },
+    {
+      label: "missing timestamp",
+      stdout: `${JSON.stringify({ command: "git status", exit: 0 })}\n`,
+    },
+    {
+      label: "non-string command",
+      stdout: `${JSON.stringify({ timestamp: "2026-12-07T00:00:00Z", command: 123 })}\n`,
+    },
+    {
+      label: "blank line between rows",
+      stdout: `${validNdjsonRow}\n\n`,
+    },
+  ] as const;
 
-    const harness = createFakeAtuinHarness({ requireSession: true });
-    try {
-      for (const item of cases) {
-        harness.setScenario({
-          requireSession: true,
-          stdout: item.stdout,
-          stderr: "",
-          exitCode: 0,
-        });
+  test.each(malformedNdjsonCases)(
+    "malformed ndjson refusal: $label",
+    (item) => {
+      const harness = createFakeAtuinHarness({
+        requireSession: true,
+        stdout: item.stdout,
+        stderr: "",
+        exitCode: 0,
+      });
+      try {
         const run = harness.runBundle(["recent", "--json"]);
         expect({ exitCode: run.exitCode, stderr: run.stderr }).toEqual({
           exitCode: 3,
@@ -302,11 +299,11 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
           "DOMAIN_ATUIN_HISTORY_MALFORMED_OUTPUT",
         );
         expect(envelope.data).toBeNull();
+      } finally {
+        harness.cleanup();
       }
-    } finally {
-      harness.cleanup();
-    }
-  });
+    },
+  );
 
   test("classifier enforces strict precedence order across simultaneous failure signals", () => {
     expect(

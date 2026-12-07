@@ -128,141 +128,137 @@ describe("normalizeShell prototype-safe lookup", () => {
 });
 
 describe("A6: tokeniser parity with atuin-agent-history.sh and entry fields", () => {
-  test("tokeniser and allow-list table matches oracle across quotes, escapes, env assignments, options, de-duplication, and <other>", () => {
-    const oracleRows = [
-      {
-        label: "plain command with short and long options",
-        command: "git status --short -b",
-        expected: {
-          program: "git",
-          optionNames: ["--short", "-b"],
-          argumentCount: 3,
-        },
+  const oracleRows = [
+    {
+      label: "plain command with short and long options",
+      command: "git status --short -b",
+      expected: {
+        program: "git",
+        optionNames: ["--short", "-b"],
+        argumentCount: 3,
       },
-      {
-        label: "single quotes preserve spaces and literal backslashes",
-        command: "grep -E 'hello \\world' file.txt",
-        expected: {
-          program: "grep",
-          optionNames: ["-E"],
-          argumentCount: 3,
-        },
+    },
+    {
+      label: "single quotes preserve spaces and literal backslashes",
+      command: "grep -E 'hello \\world' file.txt",
+      expected: {
+        program: "grep",
+        optionNames: ["-E"],
+        argumentCount: 3,
       },
-      {
-        label: "double quotes preserve spaces and process backslash escapes",
-        command: 'echo "hello \\"world\\"" -n',
-        expected: {
-          program: "echo",
-          optionNames: ["-n"],
-          argumentCount: 2,
-        },
+    },
+    {
+      label: "double quotes preserve spaces and process backslash escapes",
+      command: 'echo "hello \\"world\\"" -n',
+      expected: {
+        program: "echo",
+        optionNames: ["-n"],
+        argumentCount: 2,
       },
-      {
-        label:
-          "unquoted backslash escapes whitespace and trailing backslash stays literal",
-        command: "cp my\\ file.txt dst\\",
-        expected: {
-          program: "cp",
-          optionNames: [],
-          argumentCount: 2,
-        },
+    },
+    {
+      label:
+        "unquoted backslash escapes whitespace and trailing backslash stays literal",
+      command: "cp my\\ file.txt dst\\",
+      expected: {
+        program: "cp",
+        optionNames: [],
+        argumentCount: 2,
       },
-      {
-        label: "leading environment assignments are skipped before program",
-        command: "FOO=1 BAR_2=secret_val bun test --bail=3",
-        expected: {
-          program: "bun",
-          optionNames: ["--bail"],
-          argumentCount: 2,
-        },
+    },
+    {
+      label: "leading environment assignments are skipped before program",
+      command: "FOO=1 BAR_2=secret_val bun test --bail=3",
+      expected: {
+        program: "bun",
+        optionNames: ["--bail"],
+        argumentCount: 2,
       },
-      {
-        label:
-          "only environment assignments yields <other> with zero arguments",
-        command: "API_KEY=secret TOKEN=123",
-        expected: {
-          program: "<other>",
-          optionNames: [],
-          argumentCount: 0,
-        },
+    },
+    {
+      label: "only environment assignments yields <other> with zero arguments",
+      command: "API_KEY=secret TOKEN=123",
+      expected: {
+        program: "<other>",
+        optionNames: [],
+        argumentCount: 0,
       },
-      {
-        label: "long option with =value strips value and de-duplicates",
-        command:
-          "curl --header=Auth:secret --header=Accept:json -s -s --url=https://example.invalid",
-        expected: {
-          program: "curl",
-          optionNames: ["--header", "-s", "--url"],
-          argumentCount: 5,
-        },
+    },
+    {
+      label: "long option with =value strips value and de-duplicates",
+      command:
+        "curl --header=Auth:secret --header=Accept:json -s -s --url=https://example.invalid",
+      expected: {
+        program: "curl",
+        optionNames: ["--header", "-s", "--url"],
+        argumentCount: 5,
       },
-      {
-        label: "long option with multiline =value preserves option name",
-        command: 'git commit --message="a\nb"',
-        expected: {
-          program: "git",
-          optionNames: ["--message"],
-          argumentCount: 2,
-        },
+    },
+    {
+      label: "long option with multiline =value preserves option name",
+      command: 'git commit --message="a\nb"',
+      expected: {
+        program: "git",
+        optionNames: ["--message"],
+        argumentCount: 2,
       },
-      {
-        label:
-          "combined short flags like -la are not extracted as single-letter options",
-        command: "ls -la -h --all",
-        expected: {
-          program: "ls",
-          optionNames: ["-h", "--all"],
-          argumentCount: 3,
-        },
+    },
+    {
+      label:
+        "combined short flags like -la are not extracted as single-letter options",
+      command: "ls -la -h --all",
+      expected: {
+        program: "ls",
+        optionNames: ["-h", "--all"],
+        argumentCount: 3,
       },
-      {
-        label: "path-qualified program is rejected to <other>",
-        command: "/tools/bin/custom-tool --flag arg",
-        expected: {
-          program: "<other>",
-          optionNames: ["--flag"],
-          argumentCount: 2,
-        },
+    },
+    {
+      label: "path-qualified program is rejected to <other>",
+      command: "/tools/bin/custom-tool --flag arg",
+      expected: {
+        program: "<other>",
+        optionNames: ["--flag"],
+        argumentCount: 2,
       },
-      {
-        label:
-          "program with allowed punctuation (. _ + -) up to 64 chars is kept",
-        command: "g++_14.2-beta -O --std=c++23 main.cc",
-        expected: {
-          program: "g++_14.2-beta",
-          optionNames: ["-O", "--std"],
-          argumentCount: 3,
-        },
+    },
+    {
+      label:
+        "program with allowed punctuation (. _ + -) up to 64 chars is kept",
+      command: "g++_14.2-beta -O --std=c++23 main.cc",
+      expected: {
+        program: "g++_14.2-beta",
+        optionNames: ["-O", "--std"],
+        argumentCount: 3,
       },
-      {
-        label: "program longer than 64 characters becomes <other>",
-        command: `${"a".repeat(65)} --flag`,
-        expected: {
-          program: "<other>",
-          optionNames: ["--flag"],
-          argumentCount: 1,
-        },
+    },
+    {
+      label: "program longer than 64 characters becomes <other>",
+      command: `${"a".repeat(65)} --flag`,
+      expected: {
+        program: "<other>",
+        optionNames: ["--flag"],
+        argumentCount: 1,
       },
-      {
-        label:
-          "empty or whitespace command becomes <other> with zero arguments",
-        command: "   \t  ",
-        expected: {
-          program: "<other>",
-          optionNames: [],
-          argumentCount: 0,
-        },
+    },
+    {
+      label: "empty or whitespace command becomes <other> with zero arguments",
+      command: "   \t  ",
+      expected: {
+        program: "<other>",
+        optionNames: [],
+        argumentCount: 0,
       },
-    ] as const;
+    },
+  ] as const;
 
-    for (const row of oracleRows) {
-      const entry = parseSingleCommand(row.command);
-      expect({
-        program: entry.program,
-        optionNames: entry.optionNames,
-        argumentCount: entry.argumentCount,
-      }).toEqual(row.expected);
-    }
+  test.each(oracleRows)("tokeniser parity: $label", (row) => {
+    const entry = parseSingleCommand(row.command);
+    expect({
+      program: entry.program,
+      optionNames: entry.optionNames,
+      argumentCount: entry.argumentCount,
+    }).toEqual(row.expected);
   });
 
   test("entry rows map exit, outcome, durationMs, author, and shell across all edge cases", () => {
