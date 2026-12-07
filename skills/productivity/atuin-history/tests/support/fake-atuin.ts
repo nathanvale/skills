@@ -137,6 +137,12 @@ if (typeof scenario.sleepMs === "number" && scenario.sleepMs > 0) {
 }
 
 if (typeof scenario.killSignal === "string") {
+  if (typeof scenario.stdout === "string" && scenario.stdout.length > 0) {
+    await Bun.write(Bun.stdout, scenario.stdout);
+  }
+  if (typeof scenario.stderr === "string" && scenario.stderr.length > 0) {
+    await Bun.write(Bun.stderr, scenario.stderr);
+  }
   process.kill(process.pid, scenario.killSignal);
   await delay(5_000);
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { realpathSync } from "node:fs";
+import { join } from "node:path";
 import {
   createFakeAtuinHarness,
   makeFixtureEntry,
@@ -57,6 +58,30 @@ function assertNoSecretsInStreams(
 }
 
 describe("A5: privacy invariant on read and refusal streams", () => {
+  test("positive control: fake atuin emits stdout and stderr before terminating on killSignal", () => {
+    const harness = createFakeAtuinHarness({
+      requireSession: true,
+      killSignal: "SIGTERM",
+      stdout: `${PLANTED_SECRETS.rawCommand}\n`,
+      stderr: PLANTED_SECRETS.stderrSecret,
+    });
+    try {
+      const proc = Bun.spawnSync([join(harness.binDir, "atuin")], {
+        cwd: harness.cwdDir,
+        env: harness.closedEnv({
+          ATUIN_SESSION: PLANTED_SECRETS.sessionSecret,
+        }),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(proc.signalCode).toBe("SIGTERM");
+      expect(proc.stdout.toString()).toContain(PLANTED_SECRETS.argToken);
+      expect(proc.stderr.toString()).toContain(PLANTED_SECRETS.stderrSecret);
+    } finally {
+      harness.cleanup();
+    }
+  });
+
   test("recent and search success outputs match schema and never leak planted secrets or home spellings", () => {
     const harness = createFakeAtuinHarness({
       requireSession: true,
