@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import type { ProgramsCapability } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
 import type { PathBoundary } from "../history/read.ts";
@@ -28,6 +28,7 @@ import {
 const OUTPUT_LIMIT_BYTES = 1_048_576;
 const SHUTDOWN_MILLISECONDS = 1_000;
 const LATEST_RELEASE_MAX_BYTES = 262_144;
+const PIN_FILE_MAX_BYTES = 16_384;
 
 export type DoctorDeadlines = {
   readonly atuin: number;
@@ -86,6 +87,20 @@ function readErrorCode(error: unknown): string | undefined {
 }
 
 async function loadPinFile(pinFile: string): Promise<LoadedPin> {
+  let info;
+  try {
+    info = await stat(pinFile);
+  } catch (error) {
+    return readErrorCode(error) === "ENOENT"
+      ? { ok: false, kind: "missing" }
+      : { ok: false, kind: "unreadable" };
+  }
+  if (!info.isFile()) {
+    return { ok: false, kind: "unreadable" };
+  }
+  if (info.size > PIN_FILE_MAX_BYTES) {
+    return { ok: false, kind: "malformed" };
+  }
   let content: string;
   try {
     content = await readFile(pinFile, "utf8");
@@ -215,9 +230,11 @@ async function checkInstalled(
   );
   if (compareSemver(parsedVersion, MINIMUM_ATUIN_VERSION) < 0) {
     const route = classifyInstallRoute(realBinaryPath, resolvedPaths);
-    const targetPin = loadedPin.ok
-      ? loadedPin.raw
-      : MINIMUM_ATUIN_VERSION_STRING;
+    const targetPin =
+      loadedPin.ok &&
+      compareSemver(loadedPin.version, MINIMUM_ATUIN_VERSION) >= 0
+        ? loadedPin.raw
+        : MINIMUM_ATUIN_VERSION_STRING;
     return {
       ok: false,
       finding: {

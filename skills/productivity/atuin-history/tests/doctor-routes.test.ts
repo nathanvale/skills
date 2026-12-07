@@ -182,7 +182,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
       );
       writeFakeVersionAtuin(miseBin, { stdout: "atuin 18.25.9 (NO_GIT)\n" });
       const pinFile = join(scratch, "mise.toml");
-      writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
+      writeFileSync(pinFile, '[tools]\natuin = "18.27.0"\n', "utf8");
 
       const run = await runDoctorInProcess({
         env: { HOME: home, PATH: dirname(miseBin) },
@@ -196,7 +196,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
       expect(data.checks[0]?.check).toBe("installed");
       expect(data.checks[0]?.status).toBe("fail");
       expect(data.checks[0]?.cause).toBe("version-too-old");
-      expect(data.checks[0]?.repair).toContain("mise use -g atuin@18.26.0");
+      expect(data.checks[0]?.repair).toContain("mise use -g atuin@18.27.0");
       expect(data.checks[1]).toEqual({
         check: "pin",
         status: "skipped",
@@ -207,6 +207,45 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
         status: "ok",
         cause: "up-to-date",
       });
+    } finally {
+      server.stop();
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("installed version-too-old clamps repair target pin to minimum 18.26.0 when pinFile is older", async () => {
+    const server = startReleaseServer(() =>
+      Response.json({ tag_name: "v18.26.0" }),
+    );
+    const scratch = testFolder("skills-atuin-t4-old-clamp-");
+    try {
+      const home = join(scratch, "home");
+      const miseBin = join(
+        home,
+        ".local",
+        "share",
+        "mise",
+        "installs",
+        "atuin",
+        "18.25.9",
+        "atuin",
+      );
+      writeFakeVersionAtuin(miseBin, { stdout: "atuin 18.25.9 (NO_GIT)\n" });
+      const pinFile = join(scratch, "mise.toml");
+      writeFileSync(pinFile, '[tools]\natuin = "18.25.0"\n', "utf8");
+
+      const run = await runDoctorInProcess({
+        env: { HOME: home, PATH: dirname(miseBin) },
+        cwd: scratch,
+        pinFile,
+        latestReleaseUrl: server.url,
+      });
+      expect(run.exitCode).toBe(0);
+      const data = extractDoctorData(run.data);
+      expect(data.checks[0]?.status).toBe("fail");
+      expect(data.checks[0]?.cause).toBe("version-too-old");
+      expect(data.checks[0]?.repair).toContain("mise use -g atuin@18.26.0");
+      expect(data.checks[0]?.repair).not.toContain("18.25.0");
     } finally {
       server.stop();
       rmSync(scratch, { recursive: true, force: true });
@@ -299,6 +338,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
         ["syntax", "[tools\natuin = 18"],
         ["table-form", '[tools.atuin]\nversion = "18.26.0"\n'],
         ["non-version", '[tools]\natuin = "latest"\n'],
+        ["oversized", `[tools]\natuin = "18.26.0"\n# ${"x".repeat(16_400)}\n`],
       ] as const) {
         const badPin = join(scratch, `${label}.toml`);
         writeFileSync(badPin, body, "utf8");
