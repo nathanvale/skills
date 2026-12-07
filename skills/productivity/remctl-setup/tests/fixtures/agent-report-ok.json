@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "warnings": 0,
+  "failures": 0,
+  "access": {
+    "requestedMode": "capability-host",
+    "direct": {
+      "ready": false
+    },
+    "effective": {
+      "route": "capability-host",
+      "ready": true
+    }
+  },
+  "capabilityHost": {
+    "fullReady": true,
+    "app": {
+      "installed": true,
+      "signature": {
+        "valid": true,
+        "identifier": "net.macstories.remctl.capability-host",
+        "teamID": "4W35M4UN6R"
+      }
+    }
+  },
+  "checks": [
+    {
+      "name": "capability_host",
+      "status": "ok",
+      "detail": "Capability Host is ready",
+      "fix": null
+    },
+    {
+      "name": "effective_access",
+      "status": "ok",
+      "detail": "route=capability-host; ready=yes",
+      "fix": null
+    },
+    {
+      "name": "mcp_clients",
+      "status": "ok",
+      "detail": "MCP server connected to Claude Code (plugin)",
+      "fix": null
+    }
+  ]
+}
