@@ -5,6 +5,7 @@ import { createAtuinHistoryCli } from "../src/cli.ts";
 import {
   createFakeAtuinHarness,
   makeFixtureEntry,
+  parseEnvelope,
   writeMarkerAtuinStub,
 } from "./support/fake-atuin.ts";
 
@@ -23,36 +24,6 @@ const ENTRY_KEYS = [
   "optionNames",
   "argumentCount",
 ] as const;
-
-type ParsedEnvelope = {
-  readonly commandIdentity: string;
-  readonly causeCode: string;
-  readonly exitCode: number;
-  readonly data: unknown;
-};
-
-function parseEnvelope(stdout: string): ParsedEnvelope {
-  const parsed: unknown = JSON.parse(stdout);
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`Expected JSON envelope object, got: ${stdout}`);
-  }
-  const result: unknown = Reflect.get(parsed, "result");
-  if (typeof result !== "object" || result === null || Array.isArray(result)) {
-    throw new Error(`Expected result object in envelope, got: ${stdout}`);
-  }
-  const commandIdentity: unknown = Reflect.get(result, "commandIdentity");
-  const causeCode: unknown = Reflect.get(result, "causeCode");
-  const exitCode: unknown = Reflect.get(result, "exitCode");
-  const data: unknown = Reflect.get(result, "data");
-  if (
-    typeof commandIdentity !== "string" ||
-    typeof causeCode !== "string" ||
-    typeof exitCode !== "number"
-  ) {
-    throw new Error(`Malformed envelope result: ${stdout}`);
-  }
-  return { commandIdentity, causeCode, exitCode, data };
-}
 
 describe("A1: recent rows and argv", () => {
   test("default recent passes exact Atuin argv with --include-duplicates and emits schemaVersion 3 entry fields only", () => {
@@ -109,7 +80,7 @@ describe("A1: recent rows and argv", () => {
             exit: 0,
             outcome: "success",
             durationMs: 16,
-            author: "user",
+            author: "unknown",
             shell: "zsh",
             location: "unknown",
             program: "git",
@@ -151,7 +122,7 @@ describe("A1: recent rows and argv", () => {
             exit: 0,
             outcome: "success",
             durationMs: 42,
-            author: "user",
+            author: "unknown",
             shell: "zsh",
             location: "unknown",
             program: "git",

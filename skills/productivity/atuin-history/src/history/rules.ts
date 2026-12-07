@@ -25,12 +25,46 @@ export type HistoryEntry = {
   readonly argumentCount: number;
 };
 
-export type RecentRequest = {
+type HistoryScope = "global" | "host" | "workspace" | "directory" | "session";
+
+type HistoryReadBase = {
   readonly limit: number;
+  readonly scope?: HistoryScope | undefined;
   readonly after?: string | undefined;
   readonly before?: string | undefined;
   readonly shell?: string | undefined;
 };
+
+export type HistoryReadRequest =
+  | (HistoryReadBase & { readonly kind: "recent" })
+  | (HistoryReadBase & { readonly kind: "search"; readonly query: string });
+
+type AtuinProgramObservation = {
+  readonly exitCode: number | null;
+  readonly terminationConfirmed: boolean;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly timedOut: boolean;
+  readonly signal: string | null;
+  readonly outputTruncated: boolean;
+};
+
+export type AtuinClassificationOutcome =
+  | { readonly ok: true; readonly entries: readonly HistoryEntry[] }
+  | { readonly ok: false; readonly kind: "timeout" }
+  | {
+      readonly ok: false;
+      readonly kind: "signal";
+      readonly signal: string | null;
+    }
+  | { readonly ok: false; readonly kind: "unconfirmed" }
+  | { readonly ok: false; readonly kind: "output-truncated" }
+  | {
+      readonly ok: false;
+      readonly kind: "search-failed";
+      readonly exitCode: number;
+    }
+  | { readonly ok: false; readonly kind: "malformed-output" };
 
 const KNOWN_SHELLS: ReadonlyMap<string, HistoryShell> = new Map([
   ["zsh", "zsh"],
@@ -42,7 +76,7 @@ const KNOWN_SHELLS: ReadonlyMap<string, HistoryShell> = new Map([
 
 const ENV_ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=.*/;
 const PROGRAM_ALLOW_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
-const LONG_OPTION_PATTERN = /^(--[A-Za-z0-9][A-Za-z0-9-]*)(?:=.*)?$/;
+const LONG_OPTION_PATTERN = /^(--[A-Za-z0-9][A-Za-z0-9-]*)(?:=|$)/;
 const SHORT_OPTION_PATTERN = /^-[A-Za-z]$/;
 
 type TokenizeState = {
@@ -195,21 +229,16 @@ function normalizeDurationMs(
   ) {
     return null;
   }
-  return Math.round(rawDurationNs / 1_000_000);
+  const rounded = Math.round(rawDurationNs / 1_000_000);
+  return rounded === 0 ? 0 : rounded;
 }
 
-function normalizeAuthor(
-  rawAuthorKind: unknown,
-  requestedAuthor: string,
-): HistoryAuthor {
+function normalizeAuthor(rawAuthorKind: unknown): HistoryAuthor {
   if (rawAuthorKind === "user") {
     return "user";
   }
   if (rawAuthorKind === "agent") {
     return "agent";
-  }
-  if (rawAuthorKind === null && requestedAuthor === "user") {
-    return "user";
   }
   return "unknown";
 }
@@ -221,14 +250,26 @@ function normalizeShell(rawShell: unknown): HistoryShell {
   return KNOWN_SHELLS.get(rawShell) ?? "<other>";
 }
 
-export function resolveSessionId(envSession: string | undefined): string {
+type SessionResolution =
+  | { readonly ok: true; readonly sessionId: string }
+  | { readonly ok: false; readonly kind: "session-required" };
+
+export function resolveSession(
+  envSession: string | undefined,
+  scope: HistoryScope,
+): SessionResolution {
   if (envSession !== undefined && envSession.length > 0) {
-    return envSession;
+    return { ok: true, sessionId: envSession };
   }
-  return crypto.randomUUID();
+  if (scope === "session") {
+    return { ok: false, kind: "session-required" };
+  }
+  return { ok: true, sessionId: crypto.randomUUID() };
 }
 
-export function buildRecentArgv(request: RecentRequest): readonly string[] {
+export function buildHistoryArgv(
+  request: HistoryReadRequest,
+): readonly string[] {
   const argv: string[] = [
     "search",
     "--style",
@@ -236,13 +277,15 @@ export function buildRecentArgv(request: RecentRequest): readonly string[] {
     "--search-mode",
     "fulltext",
     "--filter-mode",
-    "global",
+    request.scope ?? "global",
     "--author",
     "$all-user",
     "--limit",
     String(request.limit),
-    "--include-duplicates",
   ];
+  if (request.kind === "recent") {
+    argv.push("--include-duplicates");
+  }
   if (request.after !== undefined) {
     argv.push("--after", request.after);
   }
@@ -252,19 +295,21 @@ export function buildRecentArgv(request: RecentRequest): readonly string[] {
   if (request.shell !== undefined) {
     argv.push("--shell", request.shell);
   }
+  if (request.kind === "search") {
+    argv.push("--", request.query);
+  }
   return argv;
+}
+
+function readOwnField(record: object, key: string): unknown {
+  return Object.hasOwn(record, key) ? Reflect.get(record, key) : undefined;
 }
 
 type ParseNdjsonOutcome =
   | { readonly ok: true; readonly entries: readonly HistoryEntry[] }
   | { readonly ok: false };
 
-export function parseNdjsonEntries(
-  stdout: string,
-  options: {
-    readonly requestedAuthor: string;
-  },
-): ParseNdjsonOutcome {
+export function parseNdjsonEntries(stdout: string): ParseNdjsonOutcome {
   if (stdout.length === 0) {
     return { ok: true, entries: [] };
   }
@@ -288,15 +333,15 @@ export function parseNdjsonEntries(
     ) {
       return { ok: false };
     }
-    const rawCommand: unknown = Reflect.get(parsed, "command");
-    const rawTimestamp: unknown = Reflect.get(parsed, "timestamp");
+    const rawCommand = readOwnField(parsed, "command");
+    const rawTimestamp = readOwnField(parsed, "timestamp");
     if (typeof rawCommand !== "string" || typeof rawTimestamp !== "string") {
       return { ok: false };
     }
-    const rawExit: unknown = Reflect.get(parsed, "exit");
-    const rawDurationNs: unknown = Reflect.get(parsed, "duration_ns");
-    const rawAuthorKind: unknown = Reflect.get(parsed, "author_kind");
-    const rawShell: unknown = Reflect.get(parsed, "shell");
+    const rawExit = readOwnField(parsed, "exit");
+    const rawDurationNs = readOwnField(parsed, "duration_ns");
+    const rawAuthorKind = readOwnField(parsed, "author_kind");
+    const rawShell = readOwnField(parsed, "shell");
 
     const { exit, outcome } = normalizeExitAndOutcome(rawExit);
     const shape = commandShape(rawCommand);
@@ -305,7 +350,7 @@ export function parseNdjsonEntries(
       exit,
       outcome,
       durationMs: normalizeDurationMs(rawDurationNs, exit),
-      author: normalizeAuthor(rawAuthorKind, options.requestedAuthor),
+      author: normalizeAuthor(rawAuthorKind),
       shell: normalizeShell(rawShell),
       location: "unknown",
       program: shape.program,
@@ -315,4 +360,40 @@ export function parseNdjsonEntries(
   }
 
   return { ok: true, entries };
+}
+
+export function classifyAtuinOutput(
+  observation: AtuinProgramObservation,
+): AtuinClassificationOutcome {
+  if (observation.timedOut) {
+    return { ok: false, kind: "timeout" };
+  }
+  if (observation.exitCode === null) {
+    return { ok: false, kind: "signal", signal: observation.signal };
+  }
+  if (!observation.terminationConfirmed) {
+    return { ok: false, kind: "unconfirmed" };
+  }
+  if (observation.outputTruncated) {
+    return { ok: false, kind: "output-truncated" };
+  }
+  if (observation.exitCode === 0) {
+    const parsed = parseNdjsonEntries(observation.stdout);
+    if (!parsed.ok) {
+      return { ok: false, kind: "malformed-output" };
+    }
+    return { ok: true, entries: parsed.entries };
+  }
+  if (
+    observation.exitCode === 1 &&
+    observation.stdout.length === 0 &&
+    observation.stderr.length === 0
+  ) {
+    return { ok: true, entries: [] };
+  }
+  return {
+    ok: false,
+    kind: "search-failed",
+    exitCode: observation.exitCode,
+  };
 }

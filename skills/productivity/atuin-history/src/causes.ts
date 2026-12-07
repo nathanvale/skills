@@ -13,6 +13,7 @@ const domainRefusalRow = {
 export const atuinHistoryCauses = {
   ...commonCauses,
   DOMAIN_ATUIN_HISTORY_NO_ENV_FILE_REQUIRED: domainRefusalRow,
+  DOMAIN_ATUIN_HISTORY_SESSION_REQUIRED: domainRefusalRow,
   DOMAIN_ATUIN_HISTORY_ATUIN_NOT_FOUND: domainRefusalRow,
   DOMAIN_ATUIN_HISTORY_ENV_NOT_FOUND: domainRefusalRow,
   DOMAIN_ATUIN_HISTORY_TIMEOUT: domainRefusalRow,
