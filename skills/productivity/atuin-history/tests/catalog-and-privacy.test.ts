@@ -36,30 +36,79 @@ function collectPackageFiles(rootDir: string): string[] {
   return files.sort();
 }
 
-function forbiddenPrivacyTokens(): readonly string[] {
-  const tokens: string[] = [
-    ["", "Users", ""].join("/"),
-    ["", "home", ""].join("/"),
-    ["", "private", "var", ""].join("/"),
-    ["", "var", "folders", ""].join("/"),
+type PrivacyRule =
+  | { readonly kind: "literal"; readonly token: string }
+  | {
+      readonly kind: "pattern";
+      readonly label: string;
+      readonly pattern: RegExp;
+    };
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function usernameIdentityRules(username: string): readonly PrivacyRule[] {
+  const escaped = escapeRegExp(username);
+  const pathBoundary = `(?=$|[\\s"'\`),;:])`;
+  const leadingBoundary = `(?:^|[\\s"'\`=(,:<])`;
+  return [
+    {
+      kind: "pattern",
+      label: `/${username}`,
+      pattern: new RegExp(`/${escaped}(?:/|${pathBoundary})`),
+    },
+    {
+      kind: "pattern",
+      label: `~${username}`,
+      pattern: new RegExp(`${leadingBoundary}~${escaped}(?:/|${pathBoundary})`),
+    },
+    {
+      kind: "pattern",
+      label: `${username}@`,
+      pattern: new RegExp(`${leadingBoundary}${escaped}@`),
+    },
   ];
-  const home = homedir();
+}
+
+function forbiddenPrivacyTokens(
+  options: { readonly home?: string; readonly username?: string } = {},
+): readonly PrivacyRule[] {
+  const rules: PrivacyRule[] = [
+    { kind: "literal", token: ["", "Users", ""].join("/") },
+    { kind: "literal", token: ["", "home", ""].join("/") },
+    { kind: "literal", token: ["", "private", "var", ""].join("/") },
+    { kind: "literal", token: ["", "var", "folders", ""].join("/") },
+  ];
+  const home = options.home ?? homedir();
   if (home.length > 1) {
-    tokens.push(home);
+    rules.push({ kind: "literal", token: home });
   }
-  const username = userInfo().username;
-  const genericWords = new Set(["agent", "user", "root", "runner", "unknown"]);
-  if (username.length > 0 && !genericWords.has(username)) {
-    tokens.push(username);
-  } else if (username.length > 0) {
-    tokens.push(["", username, ""].join("/"));
+  const username = options.username ?? userInfo().username;
+  if (username.length > 0) {
+    rules.push(...usernameIdentityRules(username));
   }
-  return tokens;
+  return rules;
+}
+
+function matchPrivacyRule(text: string, rule: PrivacyRule): string | undefined {
+  switch (rule.kind) {
+    case "literal": {
+      return text.includes(rule.token) ? rule.token : undefined;
+    }
+    case "pattern": {
+      return rule.pattern.test(text) ? rule.label : undefined;
+    }
+    default: {
+      const unhandled: never = rule;
+      return unhandled;
+    }
+  }
 }
 
 function scanFolderForPrivacyHits(
   rootDir: string,
-  tokens: readonly string[],
+  rules: readonly PrivacyRule[],
 ): {
   readonly fileCount: number;
   readonly files: readonly string[];
@@ -72,9 +121,10 @@ function scanFolderForPrivacyHits(
     const text = readFileSync(filePath, "utf8");
     const rel = relative(rootDir, filePath);
     relativeFiles.push(rel);
-    for (const token of tokens) {
-      if (text.includes(token)) {
-        hits.push(`${rel} contains ${token}`);
+    for (const rule of rules) {
+      const matched = matchPrivacyRule(text, rule);
+      if (matched !== undefined) {
+        hits.push(`${rel} contains ${matched}`);
       }
     }
   }
@@ -193,6 +243,69 @@ describe("A10: manifests, READMEs, SKILL.md, and privacy scan", () => {
       expect(scan.hits).toEqual([]);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("username matching ignores prose or package tokens like devDependencies and test", () => {
+    const scratch = testFolder("skills-atuin-fix2-username-clean-");
+    try {
+      writeFileSync(
+        join(scratch, "package.json"),
+        '{"devDependencies": {}, "scripts": {"test": "test-run tests"}}\n',
+        "utf8",
+      );
+      for (const username of ["dev", "test"]) {
+        const scan = scanFolderForPrivacyHits(
+          scratch,
+          forbiddenPrivacyTokens({ home: "", username }),
+        );
+        expect(scan.hits).toEqual([]);
+      }
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("username matching catches identity-bearing paths, tilde refs, and user@host", () => {
+    const cases = [
+      {
+        username: "dev",
+        content: `const p = "${["", "Users", "dev", "project"].join("/")}";\n`,
+      },
+      {
+        username: "test",
+        content: `const p = "${["", "home", "test", "file"].join("/")}";\n`,
+      },
+      {
+        username: "dev",
+        content: `const p = "${["", "srv", "dev", "work"].join("/")}";\n`,
+      },
+      {
+        username: "test",
+        content: `const p = "${["", "opt", "test"].join("/")}";\n`,
+      },
+      {
+        username: "dev",
+        content: `const ref = "${["~", "dev", "/project"].join("")}";\n`,
+      },
+      {
+        username: "test",
+        content: `const host = "${["test", "@", "workstation.local"].join("")}";\n`,
+      },
+    ] as const;
+
+    for (const item of cases) {
+      const scratch = testFolder("skills-atuin-fix2-username-hit-");
+      try {
+        writeFileSync(join(scratch, "sample.ts"), item.content, "utf8");
+        const scan = scanFolderForPrivacyHits(
+          scratch,
+          forbiddenPrivacyTokens({ home: "", username: item.username }),
+        );
+        expect(scan.hits.length).toBeGreaterThan(0);
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
     }
   });
 });
