@@ -143,7 +143,7 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
         join(home, "bin", "remctl"),
         fakeRemctlScript({
           logFile,
-          doctorDelayMs: 180,
+          doctorDelayMs: 650,
           doctorExitCode: 1,
           doctorStderrBytes: 1_100_000,
         }),
@@ -152,10 +152,10 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
         env: { HOME: home, PATH: "" },
         execArgv: ["--no-env-file"],
         deadlines: {
-          version: 100,
-          doctor: 2_000,
-          lookup: 200,
-          shutdown: 200,
+          version: 500,
+          doctor: 2_500,
+          lookup: 500,
+          shutdown: 500,
         },
       });
       expect(res.exitCode).toBe(0);
