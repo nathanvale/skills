@@ -257,6 +257,85 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
       "Clone viticci/remctl, run ./install.sh, see https://github.com/viticci/remctl and .mcp.json.",
     );
 
+    const claudeDesktopPath = [
+      "",
+      "Users",
+      "example",
+      "Library",
+      "Application Support",
+      "Claude",
+      "claude_desktop_config.json",
+    ].join("/");
+    const spacedProjectPath = [
+      "",
+      "Users",
+      "example",
+      "My Secret Project",
+      ".mcp.json",
+    ].join("/");
+    const secretFile = ["", "Users", "secret", "file"].join("/");
+    const dotPath = ["", "Users", "secret", "."].join("/");
+    const dotDotPath = ["", "Users", "secret", ".."].join("/");
+    const commaFolderPath = ["", "Users", "secret,folder", ".mcp.json"].join(
+      "/",
+    );
+    const fileUriPath = `file://${["", "Users", "secret", "My Config.json"].join("/")}`;
+
+    const pathCleaningCases: readonly (readonly [string, string, string])[] = [
+      [
+        "double-quoted macOS path with spaces",
+        `Open "${claudeDesktopPath}"`,
+        'Open "claude_desktop_config.json"',
+      ],
+      [
+        "double-quoted project path with spaces",
+        `Edit "${spacedProjectPath}"`,
+        'Edit ".mcp.json"',
+      ],
+      [
+        "single-quoted tilde path with spaces",
+        "Edit '~/My Secret Project/.mcp.json'",
+        "Edit '.mcp.json'",
+      ],
+      [
+        "backtick-quoted user tilde path with spaces",
+        "Run `~alice/My Secret Project/.mcp.json`",
+        "Run `.mcp.json`",
+      ],
+      [
+        "brace and angle bracket delimiters",
+        `Check {${secretFile}} and <${secretFile}>`,
+        "Check {file} and <file>",
+      ],
+      ["bare ~user/ reduced to ~/", "Check ~alice/", "Check ~/"],
+      [
+        "/. and /.. do not leak parent segment",
+        `Check ${dotPath} and ${dotDotPath}`,
+        "Check . and ..",
+      ],
+      [
+        "comma-containing folder name",
+        `Check ${commaFolderPath}`,
+        "Check .mcp.json",
+      ],
+      [
+        "non-HTTP URI scheme preserved",
+        'Run open "raycast://extensions/viticci/remctl"',
+        'Run open "raycast://extensions/viticci/remctl"',
+      ],
+      [
+        "file:// URI still redacted",
+        `Open "${fileUriPath}"`,
+        'Open "My Config.json"',
+      ],
+    ];
+    for (const [label, input, expected] of pathCleaningCases) {
+      expect({ label, cleaned: cleanPathsInText(input) }).toEqual({
+        label,
+        cleaned: expected,
+      });
+    }
+
     const parsed = parseAgentReport(
       JSON.stringify({
         access: { direct: { ready: false }, effective: { ready: false } },

@@ -121,24 +121,55 @@ export function buildEnvWrapperArgs(
   return result;
 }
 
-function reducePathToken(token: string): string {
-  const punctuationMatch = /([.,:;!?]+)$/.exec(token);
+function reducePathToken(
+  token: string,
+  stripTrailingPunctuation: boolean,
+): string {
+  if (stripTrailingPunctuation) {
+    const dotSegmentMatch = /\/(\.\.?)([.,:;!?]*)$/.exec(token);
+    if (dotSegmentMatch !== null) {
+      return `${dotSegmentMatch[1] ?? ""}${dotSegmentMatch[2] ?? ""}`;
+    }
+  }
+  const punctuationMatch = stripTrailingPunctuation
+    ? /([.,:;!?]+)$/.exec(token)
+    : null;
   const suffix = punctuationMatch?.[1] ?? "";
   const rawPath =
     suffix.length > 0 ? token.slice(0, token.length - suffix.length) : token;
+  if (/^~[^/]*\/+$/.test(rawPath)) return `~/${suffix}`;
   const trimmed = rawPath.replace(/\/+$/, "");
   const segments = trimmed.split("/").filter((part) => part.length > 0);
   const last = segments.at(-1);
-  if (last === undefined || last === "~") return `${rawPath}${suffix}`;
+  if (last === undefined) return `${rawPath}${suffix}`;
+  if (last.startsWith("~")) return `~/${suffix}`;
   return `${last}${suffix}`;
 }
 
+const CLEAN_PATHS_PATTERN =
+  /((?![fF][iI][lL][eE]:\/\/)[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'`)\]>};]+)|"(?:[fF][iI][lL][eE]:\/\/)?(\/[^"\n]+|~[^"/\n]*\/[^"\n]*)"|'(?:[fF][iI][lL][eE]:\/\/)?(\/[^'\n]+|~[^'/\n]*\/[^'\n]*)'|`(?:[fF][iI][lL][eE]:\/\/)?(\/[^`\n]+|~[^`/\n]*\/[^`\n]*)`|(?<=^|[\s"'`([={<:,;])(?:~[^\s"'`)\]>};/]*\/[^\s"'`)\]>};]*|\/[^\s"'`)\]>};]+)/g;
+
 export function cleanPathsInText(text: string): string {
   return text.replace(
-    /(https?:\/\/[^\s"'`)\],;]+)|(?<=^|[\s"'`([=:,;])(?:~[^\s"'`)\],;/]*\/[^\s"'`)\],;]*|\/[^\s"'`)\],;]+)/g,
-    (match, url: string | undefined) => {
+    CLEAN_PATHS_PATTERN,
+    (
+      match,
+      url: string | undefined,
+      doubleQuoted: string | undefined,
+      singleQuoted: string | undefined,
+      backtickQuoted: string | undefined,
+    ) => {
       if (url !== undefined) return url;
-      return reducePathToken(match);
+      if (doubleQuoted !== undefined) {
+        return `"${reducePathToken(doubleQuoted, false)}"`;
+      }
+      if (singleQuoted !== undefined) {
+        return `'${reducePathToken(singleQuoted, false)}'`;
+      }
+      if (backtickQuoted !== undefined) {
+        return `\`${reducePathToken(backtickQuoted, false)}\``;
+      }
+      return reducePathToken(match, true);
     },
   );
 }
