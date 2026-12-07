@@ -46,8 +46,7 @@ type AtuinProgramObservation = {
   readonly stderr: string;
   readonly timedOut: boolean;
   readonly signal: string | null;
-  readonly stdoutTruncated: boolean;
-  readonly stderrTruncated: boolean;
+  readonly outputTruncated: boolean;
 };
 
 export type AtuinClassificationOutcome =
@@ -375,7 +374,7 @@ export function classifyAtuinOutput(
   if (!observation.terminationConfirmed) {
     return { ok: false, kind: "unconfirmed" };
   }
-  if (observation.stdoutTruncated || observation.stderrTruncated) {
+  if (observation.outputTruncated) {
     return { ok: false, kind: "output-truncated" };
   }
   if (observation.exitCode === 0) {

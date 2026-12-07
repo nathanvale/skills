@@ -117,7 +117,9 @@ export async function readHistory(
     stderr: result.stderr,
     timedOut: details?.timedOut === true,
     signal: signalName,
-    stdoutTruncated: details?.stdoutTruncated === true,
-    stderrTruncated: details?.stderrTruncated === true,
+    outputTruncated:
+      result.outputTruncated ||
+      details?.stdoutTruncated === true ||
+      details?.stderrTruncated === true,
   });
 }

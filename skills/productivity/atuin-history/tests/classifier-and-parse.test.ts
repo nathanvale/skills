@@ -5,6 +5,7 @@ import {
   contractFor,
   runInProcess,
 } from "agent-cli-kernel";
+import type { ProgramsCapability } from "agent-cli-kernel";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { createAtuinHistoryCli } from "../src/cli.ts";
 import { readHistory } from "../src/history/read.ts";
@@ -316,8 +317,7 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
         stderr: "",
         timedOut: true,
         signal: "SIGKILL",
-        stdoutTruncated: true,
-        stderrTruncated: true,
+        outputTruncated: true,
       }),
     ).toEqual({ ok: false, kind: "timeout" });
 
@@ -329,8 +329,7 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
         stderr: "",
         timedOut: false,
         signal: "SIGTERM",
-        stdoutTruncated: true,
-        stderrTruncated: false,
+        outputTruncated: true,
       }),
     ).toEqual({ ok: false, kind: "signal", signal: "SIGTERM" });
 
@@ -342,8 +341,7 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
         stderr: "",
         timedOut: false,
         signal: null,
-        stdoutTruncated: true,
-        stderrTruncated: false,
+        outputTruncated: true,
       }),
     ).toEqual({ ok: false, kind: "unconfirmed" });
 
@@ -355,9 +353,47 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
         stderr: "",
         timedOut: false,
         signal: null,
-        stdoutTruncated: false,
-        stderrTruncated: true,
+        outputTruncated: true,
       }),
     ).toEqual({ ok: false, kind: "output-truncated" });
+  });
+
+  test("readHistory honors result.outputTruncated even when programDetails is absent", async () => {
+    const harness = createFakeAtuinHarness({ requireSession: true });
+    try {
+      const stubPrograms: ProgramsCapability = {
+        inspect: () =>
+          Promise.resolve({
+            exitCode: 0,
+            terminationConfirmed: true,
+            stdout: "",
+            stderr: "",
+            outputTruncated: true,
+          }),
+        run: () => Promise.reject(new Error("Unexpected programs.run call")),
+      };
+      const runtime = createAtuinHistoryCli({
+        env: harness.closedEnv(),
+        cwd: harness.cwdDir,
+        execArgv: ["--no-env-file"],
+        now: () => new Date("2026-12-07T00:00:00.000Z"),
+        pinFile: "/workspace/mise.toml",
+        latestReleaseUrl: "https://example.invalid/latest",
+        deadlines: { atuin: 1_000, lookup: 5_000 },
+      });
+      const outcome = await readHistory(
+        { kind: "recent", limit: 5 },
+        {
+          programs: stubPrograms,
+          boundary: runtime.contract.boundary,
+          env: harness.closedEnv(),
+          execArgv: ["--no-env-file"],
+          deadlines: { atuin: 1_000 },
+        },
+      );
+      expect(outcome).toEqual({ ok: false, kind: "output-truncated" });
+    } finally {
+      harness.cleanup();
+    }
   });
 });
