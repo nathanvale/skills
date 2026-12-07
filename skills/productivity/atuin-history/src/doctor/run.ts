@@ -134,7 +134,10 @@ function pinFailureFinding(
   }
 }
 
-async function checkInstalled(deps: RunDoctorDeps): Promise<InstalledOutcome> {
+async function checkInstalled(
+  deps: RunDoctorDeps,
+  loadedPin: LoadedPin,
+): Promise<InstalledOutcome> {
   const atuinPath = Bun.which("atuin", { PATH: deps.env.PATH ?? "" });
   if (atuinPath === null || atuinPath.includes("=")) {
     return {
@@ -206,6 +209,9 @@ async function checkInstalled(deps: RunDoctorDeps): Promise<InstalledOutcome> {
   if (compareSemver(parsedVersion, MINIMUM_ATUIN_VERSION) < 0) {
     const realBinaryPath = resolveRealPathWithAncestors(atuinPath);
     const route = classifyInstallRoute(realBinaryPath, deps.env);
+    const targetPin = loadedPin.ok
+      ? loadedPin.raw
+      : MINIMUM_ATUIN_VERSION_STRING;
     return {
       ok: false,
       finding: {
@@ -214,7 +220,7 @@ async function checkInstalled(deps: RunDoctorDeps): Promise<InstalledOutcome> {
         cause: "version-too-old",
         repair: repairForRoute({
           route,
-          pin: MINIMUM_ATUIN_VERSION_STRING,
+          pin: targetPin,
           home: deps.env.HOME,
           miseGlobalConfigFile: deps.env.MISE_GLOBAL_CONFIG_FILE,
         }),
@@ -422,9 +428,10 @@ export async function runDoctor(
     return { ok: false, kind: "no-env-file-required" };
   }
 
+  const loadedPin = await loadPinFile(deps.pinFile);
   let installedOutcome: InstalledOutcome;
   try {
-    installedOutcome = await checkInstalled(deps);
+    installedOutcome = await checkInstalled(deps, loadedPin);
   } catch {
     installedOutcome = {
       ok: false,
@@ -432,7 +439,6 @@ export async function runDoctor(
     };
   }
 
-  const loadedPin = await loadPinFile(deps.pinFile);
   const pinFinding = await runSafeCheck("pin", () =>
     checkPin(installedOutcome, loadedPin, deps),
   );

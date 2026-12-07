@@ -14,7 +14,7 @@ export const MINIMUM_ATUIN_VERSION: SemverVersion = {
   patch: 0,
 };
 
-export const MINIMUM_ATUIN_VERSION_STRING = "18.26.0";
+export const MINIMUM_ATUIN_VERSION_STRING = formatSemver(MINIMUM_ATUIN_VERSION);
 
 const STRICT_SEMVER_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const ATUIN_VERSION_LINE_PATTERN =

@@ -104,6 +104,7 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
         );
         const server = startReleaseServer(scenario.handler);
         try {
+          const startedAt = performance.now();
           const run = await runDoctorInProcess({
             env: { HOME: home, PATH: binDir },
             cwd: scratch,
@@ -114,6 +115,10 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
               lookup: scenario.lookupDeadline ?? 1_000,
             },
           });
+          const elapsedMs = performance.now() - startedAt;
+          if (scenario.lookupDeadline !== undefined) {
+            expect(elapsedMs).toBeLessThan(2_000);
+          }
           expect(run.exitCode).toBe(0);
           const versionCheck = extractDoctorData(run.data).checks[2];
           expect(versionCheck?.check).toBe("version");
@@ -268,12 +273,12 @@ describe("A5: doctor output privacy boundary", () => {
         ["", "private", "var", ""].join("/"),
         ["", "var", "folders", ""].join("/"),
       ];
-      for (const token of forbidden) {
-        expect(run.serialized).not.toContain(token);
-      }
+      const findLeaks = (text: string): readonly string[] =>
+        forbidden.filter((token) => text.includes(token));
 
-      const leakedNegativeControl = `${run.serialized} ${realHomeCanonical}`;
-      expect(leakedNegativeControl).toContain(realHomeCanonical);
+      expect(findLeaks(run.serialized)).toEqual([]);
+      expect(findLeaks(realHomeCanonical)).toContain(realHomeCanonical);
+      expect(findLeaks(plantedSecret)).toContain(plantedSecret);
     } finally {
       server.stop();
       rmSync(scratch, { recursive: true, force: true });

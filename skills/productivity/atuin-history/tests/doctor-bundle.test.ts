@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { testFolder } from "@repo/test-support";
+import { writeFakeVersionAtuin } from "./support/doctor-harness.ts";
 
 const bundlePath = resolve(import.meta.dir, "..", "dist", "cli.mjs");
 
@@ -28,28 +29,6 @@ async function reserveClosedLocalPort(): Promise<number> {
       });
     });
   });
-}
-
-function writeFakeAtuinForBundle(binDir: string, versionOutput: string): void {
-  mkdirSync(binDir, { recursive: true });
-  const scriptPath = join(binDir, "fake-atuin.mjs");
-  const script = [
-    `await Bun.write(Bun.stdout, ${JSON.stringify(versionOutput)});`,
-    "process.exitCode = 0;",
-    "",
-  ].join("\n");
-  writeFileSync(scriptPath, script, "utf8");
-  const wrapperPath = join(binDir, "atuin");
-  writeFileSync(
-    wrapperPath,
-    [
-      "#!/bin/sh",
-      `exec "${process.execPath}" --no-env-file "${scriptPath}" "$@"`,
-      "",
-    ].join("\n"),
-    "utf8",
-  );
-  chmodSync(wrapperPath, 0o755);
 }
 
 function parseEnvelope(stdout: string): {
@@ -85,11 +64,17 @@ describe("doctor bundle offline and invocation tests", () => {
     const closedPort = await reserveClosedLocalPort();
     const scratch = testFolder("skills-atuin-t4-bundle-");
     try {
-      const home = join(scratch, "home");
-      const binDir = join(home, ".atuin", "bin");
+      const realHome = join(scratch, "real-home");
+      const linkedHome = join(scratch, "linked-home");
+      const binDir = join(realHome, ".atuin", "bin");
       const tmpDir = join(scratch, "tmp");
+      const plantedSecret = "BUNDLE_PLANTED_SECRET_4412";
       mkdirSync(tmpDir, { recursive: true });
-      writeFakeAtuinForBundle(binDir, "atuin 18.26.0 (NO_GIT)\n");
+      writeFakeVersionAtuin(join(binDir, "atuin"), {
+        stdout: "atuin 18.26.0 (NO_GIT)\n",
+        stderr: `diagnostic ${plantedSecret} ${realHome}\n`,
+      });
+      symlinkSync(realHome, linkedHome);
 
       const envExecutable = Bun.which("env");
       const envDir = envExecutable !== null ? dirname(envExecutable) : "";
@@ -101,7 +86,7 @@ describe("doctor bundle offline and invocation tests", () => {
           cwd: scratch,
           env: {
             PATH: closedPath,
-            HOME: home,
+            HOME: linkedHome,
             TMPDIR: tmpDir,
             HTTPS_PROXY: `http://127.0.0.1:${String(closedPort)}`,
             https_proxy: `http://127.0.0.1:${String(closedPort)}`,
@@ -116,7 +101,15 @@ describe("doctor bundle offline and invocation tests", () => {
       const stderr = proc.stderr.toString();
       expect(proc.exitCode).toBe(0);
       expect(stderr).toBe("");
-      expect(stdout).not.toContain(home);
+      const combined = `${stdout}\n${stderr}`;
+      for (const forbidden of [
+        plantedSecret,
+        realHome,
+        linkedHome,
+        realpathSync(realHome),
+      ]) {
+        expect(combined).not.toContain(forbidden);
+      }
 
       const envelope = parseEnvelope(stdout);
       expect(envelope.commandIdentity).toBe("atuin-history.doctor");

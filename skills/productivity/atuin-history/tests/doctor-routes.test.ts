@@ -148,6 +148,14 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
         expect(olderData.checks[1]?.status).toBe("warn");
         expect(olderData.checks[1]?.cause).toBe("pin-mismatch");
         expect(olderData.checks[1]?.route).toBe(spec.route);
+        expect(olderData.checks[1]?.repair).toContain(
+          spec.expectedRepairFragment.replace("18.26.0", "18.28.0"),
+        );
+        if (spec.forbiddenRepairFragment !== undefined) {
+          expect(olderData.checks[1]?.repair).not.toContain(
+            spec.forbiddenRepairFragment,
+          );
+        }
       }
     } finally {
       server.stop();
