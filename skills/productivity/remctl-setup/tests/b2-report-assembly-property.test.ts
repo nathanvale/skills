@@ -433,6 +433,58 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
       },
     );
 
+    const effectiveAccessWhenReady = assembleFindings({
+      installed: { kind: "found", path: "/bin/remctl" },
+      identity: { kind: "ok", version: "2.8.0" },
+      agentReport: {
+        kind: "parsed",
+        report: {
+          ready: true,
+          fullReady: true,
+          hostTeamId: null,
+          checks: [
+            {
+              name: "effective_access",
+              status: "warn",
+              detail: "some detail",
+              fix: "Check effective access",
+            },
+          ],
+        },
+      },
+    });
+    expect(effectiveAccessWhenReady).toContainEqual({
+      check: "remctl:effective_access",
+      status: "warn",
+      cause: "effective_access",
+      repair: "Check effective access",
+    });
+
+    const directReadyEffectiveFalse = parseAgentReport(
+      JSON.stringify({
+        access: { direct: { ready: true }, effective: { ready: false } },
+        capabilityHost: { fullReady: true },
+        checks: [],
+      }),
+    );
+    expect(directReadyEffectiveFalse.ok).toBe(true);
+    if (directReadyEffectiveFalse.ok) {
+      const directFindings = assembleFindings({
+        installed: { kind: "found", path: "/bin/remctl" },
+        identity: { kind: "ok", version: "2.8.0" },
+        agentReport: {
+          kind: "parsed",
+          report: directReadyEffectiveFalse.report,
+        },
+      });
+      expect(
+        directFindings.find((item) => item.check === "ready"),
+      ).toMatchObject({
+        status: "fail",
+        cause: "not-ready",
+      });
+    }
+
     const duplicateParsed = parseAgentReport(
       readFixture("agent-report-duplicate.json"),
     );

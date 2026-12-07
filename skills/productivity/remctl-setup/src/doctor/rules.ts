@@ -51,11 +51,21 @@ function candidateFolders(
 ): readonly string[] {
   const folders: string[] = [];
   const binDir = env.REMCTL_BIN_DIR;
-  if (typeof binDir === "string" && binDir.length > 0 && isAbsolute(binDir)) {
+  if (
+    typeof binDir === "string" &&
+    binDir.length > 0 &&
+    !binDir.includes(delimiter) &&
+    isAbsolute(binDir)
+  ) {
     folders.push(binDir);
   }
   const home = env.HOME;
-  if (typeof home === "string" && home.length > 0 && isAbsolute(home)) {
+  if (
+    typeof home === "string" &&
+    home.length > 0 &&
+    !home.includes(delimiter) &&
+    isAbsolute(home)
+  ) {
     folders.push(join(home, "bin"));
     folders.push(join(home, ".local", "bin"));
   }
@@ -105,9 +115,11 @@ export function buildEnvWrapperArgs(
   executablePath: string,
   args: readonly string[],
 ): readonly string[] {
-  const unsetKeys = Object.keys(env)
-    .filter(shouldUnsetEnvKey)
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const unsetKeySet = new Set(Object.keys(env).filter(shouldUnsetEnvKey));
+  unsetKeySet.add("XDG_CONFIG_HOME");
+  const unsetKeys = [...unsetKeySet].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
   const result: string[] = [];
   for (const key of unsetKeys) {
     result.push("-u", key);

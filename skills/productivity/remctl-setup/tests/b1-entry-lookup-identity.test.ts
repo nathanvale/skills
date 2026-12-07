@@ -8,10 +8,13 @@ import {
 } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { testFolder } from "@repo/test-support";
+import { createRemctlSetupCli } from "../src/cli.ts";
 import {
+  buildEnvWrapperArgs,
   parseRemctlVersion,
   resolveRemctlExecutable,
 } from "../src/doctor/rules.ts";
+import { runDoctor } from "../src/doctor/run.ts";
 import {
   bundlePath,
   fakeRemctlScript,
@@ -228,6 +231,74 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
           { check: "ready", status: "skipped", cause: null, repair: null },
         ],
       });
+
+      const truncLog = join(home, "trunc.log");
+      writeExecutable(
+        join(home, "trunc-bin", "remctl"),
+        fakeRemctlScript({
+          logFile: truncLog,
+          versionStdout: `2.8.0${" ".repeat(1_100_000)}`,
+          versionExitCode: 0,
+        }),
+      );
+      const truncRes = await runDoctorInProcess({
+        env: {
+          HOME: home,
+          REMCTL_BIN_DIR: join(home, "trunc-bin"),
+          PATH: "",
+        },
+        execArgv: ["--no-env-file"],
+      });
+      expect(truncRes.data).toMatchObject({
+        worst: "fail",
+        checks: [
+          { check: "installed", status: "ok", cause: null, repair: null },
+          { check: "identity", status: "fail", cause: "not-remctl" },
+          { check: "ready", status: "skipped", cause: null, repair: null },
+        ],
+      });
+
+      const envPath = ["", "usr", "bin", "env"].join("/");
+      const stubCli = createRemctlSetupCli({
+        env: { HOME: home, REMCTL_BIN_DIR: join(home, "ok-bin"), PATH: "" },
+        execArgv: ["--no-env-file"],
+        latestReleaseUrl: "http://127.0.0.1:1/releases/latest",
+        deadlines: {
+          version: 1_000,
+          doctor: 2_500,
+          lookup: 500,
+          shutdown: 500,
+        },
+      });
+      const missingDetailsRes = await runDoctor({
+        env: { HOME: home, REMCTL_BIN_DIR: join(home, "ok-bin"), PATH: "" },
+        latestReleaseUrl: "http://127.0.0.1:1/releases/latest",
+        deadlines: {
+          version: 1_000,
+          doctor: 2_500,
+          lookup: 500,
+          shutdown: 500,
+        },
+        envProgram: stubCli.contract.boundary.path(envPath),
+        programs: {
+          inspect: () =>
+            Promise.resolve({
+              stdout: "2.8.0\n",
+              stderr: "",
+              exitCode: 0,
+              terminationConfirmed: true,
+              outputTruncated: false,
+            }),
+        },
+      });
+      expect(missingDetailsRes).toMatchObject({
+        worst: "fail",
+        checks: [
+          { check: "installed", status: "ok", cause: null, repair: null },
+          { check: "identity", status: "fail", cause: "check-crashed" },
+          { check: "ready", status: "skipped", cause: null, repair: null },
+        ],
+      });
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -287,6 +358,38 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
           PATH: pathBin,
         }),
       ).toBe(join(homeBin, "remctl"));
+
+      expect(
+        resolveRemctlExecutable({
+          HOME: home,
+          REMCTL_BIN_DIR: `${join(home, "nonexistent")}:${relBinPath}`,
+          PATH: pathBin,
+        }),
+      ).toBe(join(homeBin, "remctl"));
+
+      expect(
+        resolveRemctlExecutable({
+          HOME: `${join(home, "nonexistent")}:${binDirCustom}`,
+          PATH: pathBin,
+        }),
+      ).toBe(join(pathBin, "remctl"));
+
+      expect(
+        buildEnvWrapperArgs(
+          { HOME: home, REMCTL_FOO: "1" },
+          join(homeBin, "remctl"),
+          ["--version"],
+        ),
+      ).toEqual([
+        "-u",
+        "REMCTL_FOO",
+        "-u",
+        "XDG_CONFIG_HOME",
+        "REMCTL_SKIP_ONBOARD=1",
+        "PYTHONDONTWRITEBYTECODE=1",
+        join(homeBin, "remctl"),
+        "--version",
+      ]);
 
       expect(
         resolveRemctlExecutable({

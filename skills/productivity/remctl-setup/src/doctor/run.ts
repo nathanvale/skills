@@ -75,10 +75,13 @@ async function checkIdentity(
       shutdownMilliseconds: options.deadlines.shutdown,
     });
     const details = programDetails(result);
+    if (details === undefined) {
+      return { kind: "crashed" };
+    }
     if (
-      details !== undefined &&
       !details.timedOut &&
       details.signal === null &&
+      !details.stdoutTruncated &&
       result.terminationConfirmed &&
       result.exitCode === 0
     ) {
