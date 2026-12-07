@@ -167,6 +167,22 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
           { check: "ready", status: "ok", cause: null, repair: null },
         ],
       });
+
+      const directFake = join(home, "bin", "remctl-stderr-check");
+      writeExecutable(
+        directFake,
+        fakeRemctlScript({
+          logFile,
+          doctorExitCode: 1,
+          doctorStderrBytes: 1_100_000,
+        }),
+      );
+      const directRun = Bun.spawnSync(
+        [directFake, "doctor", "--for-agent", "--json"],
+        { stdout: "pipe", stderr: "pipe", timeout: 15_000 },
+      );
+      expect(directRun.exitCode).toBe(1);
+      expect(directRun.stderr.byteLength).toBe(1_100_000);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
