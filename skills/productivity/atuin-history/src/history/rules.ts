@@ -32,13 +32,13 @@ export type RecentRequest = {
   readonly shell?: string | undefined;
 };
 
-const KNOWN_SHELLS: Readonly<Record<string, HistoryShell>> = {
-  zsh: "zsh",
-  bash: "bash",
-  fish: "fish",
-  nu: "nu",
-  xonsh: "xonsh",
-};
+const KNOWN_SHELLS: ReadonlyMap<string, HistoryShell> = new Map([
+  ["zsh", "zsh"],
+  ["bash", "bash"],
+  ["fish", "fish"],
+  ["nu", "nu"],
+  ["xonsh", "xonsh"],
+]);
 
 const ENV_ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=.*/;
 const PROGRAM_ALLOW_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
@@ -218,7 +218,7 @@ function normalizeShell(rawShell: unknown): HistoryShell {
   if (typeof rawShell !== "string") {
     return "<other>";
   }
-  return KNOWN_SHELLS[rawShell] ?? "<other>";
+  return KNOWN_SHELLS.get(rawShell) ?? "<other>";
 }
 
 export function resolveSessionId(envSession: string | undefined): string {

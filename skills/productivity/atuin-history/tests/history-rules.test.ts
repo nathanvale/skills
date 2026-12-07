@@ -94,3 +94,29 @@ describe("tokenizeCommand empty quoted arguments", () => {
     }
   });
 });
+
+describe("normalizeShell prototype-safe lookup", () => {
+  test("maps Object.prototype property names to <other>", () => {
+    const prototypeKeys = [
+      "constructor",
+      "toString",
+      "__proto__",
+      "valueOf",
+      "hasOwnProperty",
+    ] as const;
+
+    for (const key of prototypeKeys) {
+      const entry = parseSingleCommand("git status", { shell: key });
+      expect(entry.shell).toBe("<other>");
+    }
+  });
+
+  test("preserves all five known shells", () => {
+    const knownShells = ["zsh", "bash", "fish", "nu", "xonsh"] as const;
+
+    for (const shell of knownShells) {
+      const entry = parseSingleCommand("git status", { shell });
+      expect(entry.shell).toBe(shell);
+    }
+  });
+});
