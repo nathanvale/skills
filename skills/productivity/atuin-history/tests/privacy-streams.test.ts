@@ -112,6 +112,37 @@ describe("A5: privacy invariant on read and refusal streams", () => {
       const homeReal = realpathSync(harness.homeDir);
       const extraForbidden = [harness.homeDir, homeReal];
 
+      const expectedSuccessData = {
+        schemaVersion: 3,
+        entries: [
+          {
+            time: "2026-12-07T04:00:00.000000000Z",
+            exit: 0,
+            outcome: "success",
+            durationMs: 42,
+            author: "user",
+            shell: "zsh",
+            location: "unknown",
+            program: "curl",
+            optionNames: ["--header"],
+            argumentCount: 2,
+          },
+          {
+            time: "2026-12-07T04:01:00.000000000Z",
+            exit: 0,
+            outcome: "success",
+            durationMs: 42,
+            author: "user",
+            shell: "bash",
+            location: "unknown",
+            program: "cat",
+            optionNames: [],
+            argumentCount: 2,
+          },
+        ],
+      };
+      const expectedPlainStdout = `2 history entries.\n${JSON.stringify(expectedSuccessData, null, 2)}\n`;
+
       const recentJson = harness.runBundle(["recent", "--json"], {
         envOverrides: { ATUIN_SESSION: PLANTED_SECRETS.sessionSecret },
       });
@@ -124,6 +155,7 @@ describe("A5: privacy invariant on read and refusal streams", () => {
       });
       const recentEnvelope = parseEnvelope(recentJson.stdout);
       expect(recentEnvelope.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(recentEnvelope.data).toEqual(expectedSuccessData);
       assertNoSecretsInStreams(recentJson, extraForbidden);
 
       const recentPlain = harness.runBundle(["recent"], {
@@ -136,6 +168,7 @@ describe("A5: privacy invariant on read and refusal streams", () => {
         exitCode: 0,
         stderr: "",
       });
+      expect(recentPlain.stdout).toBe(expectedPlainStdout);
       assertNoSecretsInStreams(recentPlain, extraForbidden);
 
       const searchJson = harness.runBundle(
@@ -151,6 +184,7 @@ describe("A5: privacy invariant on read and refusal streams", () => {
       });
       const searchEnvelope = parseEnvelope(searchJson.stdout);
       expect(searchEnvelope.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(searchEnvelope.data).toEqual(expectedSuccessData);
       assertNoSecretsInStreams(searchJson, extraForbidden);
 
       const searchPlain = harness.runBundle(
@@ -164,6 +198,7 @@ describe("A5: privacy invariant on read and refusal streams", () => {
         exitCode: 0,
         stderr: "",
       });
+      expect(searchPlain.stdout).toBe(expectedPlainStdout);
       assertNoSecretsInStreams(searchPlain, extraForbidden);
     } finally {
       harness.cleanup();
@@ -235,6 +270,7 @@ describe("A5: privacy invariant on read and refusal streams", () => {
           exitCode: 3,
           stdout: "",
         });
+        expect(plainRun.stderr).toContain(`[${item.expectedCause}]`);
         assertNoSecretsInStreams(plainRun, extraForbidden);
       }
 
