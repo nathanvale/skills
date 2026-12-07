@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { createAtuinHistoryCli } from "../src/cli.ts";
 import {
   createFakeAtuinHarness,
   makeFixtureEntry,
+  writeMarkerAtuinStub,
 } from "./support/fake-atuin.ts";
 
 const UUID_PATTERN =
@@ -405,25 +406,12 @@ describe("A3: session route and env isolation", () => {
       entries: [makeFixtureEntry()],
     });
     try {
-      const decoyBin = join(harness.root, "decoy-bin");
       const decoyMarker = join(harness.root, "decoy.marker");
-      const decoyAtuin = join(decoyBin, "atuin");
-      mkdirSync(decoyBin, { recursive: true });
-      writeFileSync(
-        decoyAtuin,
-        [
-          "#!/bin/sh",
-          `printf 'decoy\\n' > "${decoyMarker}"`,
-          "exit 0",
-          "",
-        ].join("\n"),
-        "utf8",
+      const decoyPath = writeMarkerAtuinStub(
+        join(harness.root, "decoy-bin"),
+        decoyMarker,
+        "decoy",
       );
-      chmodSync(decoyAtuin, 0o755);
-
-      const envExecutable = Bun.which("env");
-      const envDir = envExecutable !== null ? dirname(envExecutable) : "";
-      const decoyPath = envDir !== "" ? `${decoyBin}:${envDir}` : decoyBin;
       harness.writeDotEnv(`PATH=${decoyPath}\n`);
       const run = harness.runBundle(["recent", "--json"], {
         envOverrides: { PATH: undefined },
@@ -465,27 +453,12 @@ describe("A3: session route and env isolation", () => {
       entries: [makeFixtureEntry()],
     });
     try {
-      const equalsBin = join(harness.root, "bin=equals");
       const equalsMarker = join(harness.root, "equals.marker");
-      const equalsAtuin = join(equalsBin, "atuin");
-      mkdirSync(equalsBin, { recursive: true });
-      writeFileSync(
-        equalsAtuin,
-        [
-          "#!/bin/sh",
-          `printf 'equals\\n' > "${equalsMarker}"`,
-          "exit 0",
-          "",
-        ].join("\n"),
-        "utf8",
+      const pathWithEquals = writeMarkerAtuinStub(
+        join(harness.root, "bin=equals"),
+        equalsMarker,
+        "equals",
       );
-      chmodSync(equalsAtuin, 0o755);
-
-      const envExecutable = Bun.which("env");
-      const envDir = envExecutable !== null ? dirname(envExecutable) : "";
-      const pathWithEquals =
-        envDir !== "" ? `${equalsBin}:${envDir}` : equalsBin;
-
       const run = harness.runBundle(["recent", "--json"], {
         envOverrides: { PATH: pathWithEquals },
       });

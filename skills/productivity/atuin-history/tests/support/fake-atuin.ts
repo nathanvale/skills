@@ -257,6 +257,24 @@ export function createFakeAtuinHarness(
   };
 }
 
+export function writeMarkerAtuinStub(
+  binDir: string,
+  markerFile: string,
+  label: string,
+): string {
+  const executable = join(binDir, "atuin");
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(
+    executable,
+    `#!/bin/sh\nprintf '${label}\\n' > "${markerFile}"\nexit 0\n`,
+    "utf8",
+  );
+  chmodSync(executable, 0o755);
+  const envExecutable = Bun.which("env");
+  const envDir = envExecutable !== null ? dirname(envExecutable) : "";
+  return envDir !== "" ? `${binDir}:${envDir}` : binDir;
+}
+
 export function makeFixtureEntry(
   overrides: Partial<FakeAtuinEntry> = {},
 ): FakeAtuinEntry {
