@@ -20,12 +20,16 @@ export const repositoryChecksTest = "@repo/repository-checks#test";
 export const skillsCliTest = "@repo/skills-cli#test";
 
 const reportingSkillTasks: readonly string[] = [
+  "@repo/codebase-design#build",
+  "@repo/codebase-design#test",
   "@repo/test-design#build",
   "@repo/test-design#test",
   "@repo/typescript-design#build",
   "@repo/typescript-design#test",
   "@repo/node-design#build",
   "@repo/node-design#test",
+  "@repo/bun-design#build",
+  "@repo/bun-design#test",
   "@repo/skills-retro#build",
   "@repo/skills-retro#test",
 ];
@@ -44,7 +48,18 @@ export const bundledPackageTasks: readonly string[] = [
 
 export const useRecordsDependents: readonly string[] = [
   useRecordsTest,
+  repositoryChecksTest,
   ...reportingSkillTasks,
+];
+
+export const passThroughVariables: readonly string[] = [
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "STATE_TEST_DIR",
+  "TEST_RUN_FOLDER",
+  "TEST_RUN_PID",
+  "HOME",
 ];
 
 export const everyCommandTask: readonly string[] = [

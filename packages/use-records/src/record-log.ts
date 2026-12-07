@@ -1,6 +1,7 @@
 import {
   chmodSync,
   closeSync,
+  constants,
   fstatSync,
   fsyncSync,
   mkdirSync,
@@ -17,8 +18,17 @@ type CappedRead =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "oversized" };
 
+type FolderModePolicy = "private" | "preserve-existing";
+
+type MakeFolderOptions = {
+  readonly existingMode?: FolderModePolicy;
+};
+
 export type RecordFiles = {
-  readonly makeFolder: (folder: string) => readonly string[];
+  readonly makeFolder: (
+    folder: string,
+    options?: MakeFolderOptions,
+  ) => readonly string[];
   readonly writeNew: (path: string, text: string) => void;
   readonly rename: (from: string, to: string) => void;
   readonly syncFolder: (folder: string) => void;
@@ -40,6 +50,7 @@ type ListedRecord<T> = { readonly name: string; readonly record: T };
 type RefusedRecord = {
   readonly name: string;
   readonly problem: RecordProblem | "oversized";
+  readonly field?: string;
 };
 
 type RecordListing<T> =
@@ -149,12 +160,17 @@ export function createRecordFiles(
   syncFolder: SyncFolder = syncDirectory,
 ): RecordFiles {
   return {
-    makeFolder: (folder) => {
+    makeFolder: (folder, options) => {
       const firstCreated = mkdirSync(folder, {
         recursive: true,
         mode: folderMode,
       });
-      chmodSync(folder, folderMode);
+      if (
+        firstCreated !== undefined ||
+        options?.existingMode !== "preserve-existing"
+      ) {
+        chmodSync(folder, folderMode);
+      }
       return createdAncestors(folder, firstCreated);
     },
     writeNew: (path, text) => {
@@ -179,9 +195,16 @@ export function createRecordFiles(
       }
     },
     readCapped: (path, maxBytes) => {
-      const descriptor = openSync(path, "r");
+      const descriptor = openSync(
+        path,
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+      );
       try {
-        if (fstatSync(descriptor).size > maxBytes) return { kind: "oversized" };
+        const stats = fstatSync(descriptor);
+        if (!stats.isFile()) {
+          throw new Error("Path is not a regular file.");
+        }
+        if (stats.size > maxBytes) return { kind: "oversized" };
         const bytes = readAtMost(descriptor, maxBytes + 1);
         return bytes.length > maxBytes
           ? { kind: "oversized" }
@@ -209,9 +232,14 @@ function readOne<T>(options: RecordLogOptions<T>, name: string): Reading<T> {
   if (read.kind === "oversized")
     return { kind: "refused", item: { name, problem: "oversized" } };
   const parsed = options.parse(read.text);
-  return parsed.ok
-    ? { kind: "read", item: { name, record: parsed.value } }
-    : { kind: "refused", item: { name, problem: parsed.problem } };
+  if (parsed.ok) return { kind: "read", item: { name, record: parsed.value } };
+  return {
+    kind: "refused",
+    item:
+      parsed.field === undefined
+        ? { name, problem: parsed.problem }
+        : { name, problem: parsed.problem, field: parsed.field },
+  };
 }
 
 export function recordLog<T>(options: RecordLogOptions<T>): RecordLog<T> {

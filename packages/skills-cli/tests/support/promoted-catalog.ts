@@ -7,6 +7,13 @@ export const expectedPromotedSkills = [
     portableCli: null,
   },
   {
+    name: "codebase-design",
+    bucket: "engineering",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/engineering/codebase-design/dist/cli.mjs",
+  },
+  {
     name: "frontmatter-design",
     bucket: "engineering",
     invocation: "model-invoked",
@@ -57,7 +64,7 @@ export const expectedPromotedSkills = [
     bucket: "experimental",
     invocation: "model-invoked",
     promoted: true,
-    portableCli: null,
+    portableCli: "skills/experimental/bun-design/dist/cli.mjs",
   },
   {
     name: "code-review",
@@ -79,6 +86,13 @@ export const expectedPromotedSkills = [
     invocation: "model-invoked",
     promoted: true,
     portableCli: "skills/experimental/node-design/dist/cli.mjs",
+  },
+  {
+    name: "swift-design",
+    bucket: "experimental",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: null,
   },
   {
     name: "test-runner",
@@ -117,9 +131,15 @@ export const expectedPromotedSkills = [
   },
 ] as const;
 
-export const sharedBlockSkillFolders = [
+export const lessonSkillFolders = [
   "skills/engineering/test-design",
   "skills/experimental/bun-design",
   "skills/experimental/node-design",
+  "skills/experimental/swift-design",
   "skills/experimental/typescript-design",
+] as const;
+
+export const sharedBlockSkillFolders = [
+  "skills/engineering/codebase-design",
+  ...lessonSkillFolders,
 ] as const;

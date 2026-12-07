@@ -41,6 +41,9 @@ export default tseslint.config(
       "coverage/**",
       ".fallow/**",
       ".worktrees/**",
+      "evals/skill-rules/**/starter/**",
+      "evals/skill-rules/**/reference/**",
+      "evals/skill-rules/**/mutant/**",
     ],
   },
   { linterOptions: { noInlineConfig: true } },
@@ -80,8 +83,10 @@ export default tseslint.config(
     plugin: repository,
   }),
   ...[
+    "skills/engineering/codebase-design",
     "skills/engineering/skills-retro",
     "skills/engineering/test-design",
+    "skills/experimental/bun-design",
     "skills/experimental/node-design",
     "skills/experimental/typescript-design",
   ].flatMap((skill) =>
@@ -96,8 +101,10 @@ export default tseslint.config(
   {
     files: [
       "packages/use-records/src/**/*.ts",
+      "skills/engineering/codebase-design/src/**/*.ts",
       "skills/engineering/skills-retro/src/**/*.ts",
       "skills/engineering/test-design/src/**/*.ts",
+      "skills/experimental/bun-design/src/**/*.ts",
       "skills/experimental/node-design/src/**/*.ts",
       "skills/experimental/typescript-design/src/**/*.ts",
     ],
@@ -122,6 +129,8 @@ export default tseslint.config(
       "packages/known-flaky/src/**/*.ts",
       "packages/test-support/src/**/*.ts",
       "packages/test-support/tests/**/*.ts",
+      "evals/skill-rules/*/case.ts",
+      "evals/skill-rules/*/sibling/case.ts",
     ],
     extends: [
       js.configs.recommended,

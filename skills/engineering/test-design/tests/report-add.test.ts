@@ -73,7 +73,7 @@ function inState<T>(run: (state: string, records: string) => T): T {
   }
 }
 
-describe("report add stores one validated version 1 record", () => {
+describe("report add stores one validated version 2 build record", () => {
   test("a gap use is stored whole, with the time, session and repository the CLI stamps", () => {
     inState((state, records) => {
       const project = join(state, "project");
@@ -106,7 +106,8 @@ describe("report add stores one validated version 1 record", () => {
         ),
         mode: 0o600,
         body: {
-          format: 1,
+          format: 2,
+          kind: "build",
           time,
           session: { kind: "known", id: "session-one" },
           skill: "test-design",
@@ -120,6 +121,7 @@ describe("report add stores one validated version 1 record", () => {
           },
           pushback: "none",
           repository: { kind: "known", id: "example/widgets" },
+          commits: "unknown",
           note: "Skipped the crash row until the review asked for it.",
         },
       });
@@ -143,7 +145,8 @@ describe("report add stores one validated version 1 record", () => {
       expect(ran.exitCode).toBe(0);
       expect(recordsIn(records).map((file) => file.body)).toEqual([
         {
-          format: 1,
+          format: 2,
+          kind: "build",
           time: anyText(),
           session: { kind: "unknown" },
           skill: "test-design",
@@ -154,6 +157,7 @@ describe("report add stores one validated version 1 record", () => {
           outcome: { kind: "clean" },
           pushback: "none",
           repository: { kind: "unknown" },
+          commits: "unknown",
           note: "",
         },
       ]);
@@ -264,7 +268,10 @@ const refusals: readonly (readonly [string, Fields, Refusal])[] = [
   [
     "--mode missing",
     without(gapUse, "--mode"),
-    usage("The required option --mode is missing."),
+    domain(
+      "DOMAIN_REPORT_INPUT_INVALID",
+      /^--kind build needs --mode; nothing was recorded\. Repair: /,
+    ),
   ],
   [
     "--task-kind of another skill",
@@ -276,20 +283,24 @@ const refusals: readonly (readonly [string, Fields, Refusal])[] = [
   [
     "--task-kind missing",
     without(gapUse, "--task-kind"),
-    usage("The required option --task-kind is missing."),
+    domain(
+      "DOMAIN_REPORT_INPUT_INVALID",
+      /^--kind build needs --task-kind; nothing was recorded\. Repair: /,
+    ),
   ],
   [
     "--rule of another skill",
     withField(gapUse, "--rule", ["decide.tag"]),
     usage(
-      "The option --rule must be one of: decide.inject-clock, decide.wait-on-event, decide.failure-names-cause, decide.own-data, decide.seam-volatile-only, decide.guard-condition-alone, decide.positive-control, decide.honest-oracle, decide.independent-reader, decide.cases-from-spec, decide.assert-every-output, decide.calls-leaving-process, decide.delete-when-redundant, check.tautological, check.implementation-coupled, check.unproven-sensitivity, check.two-claims, check.timing-by-luck, check.hidden-layer, check.silent-zero, check.test-only-accessor, check.leaking-override, check.faking-code-under-test, check.masked-guard, check.unproved, row.table-cases, row.crash-consistency, row.races, row.time, row.direct-clock-read, row.command-process, row.in-process-seam, row.outside-dependency, row.stored-layout, row.new-refusal-or-bound, row.suite-strength, row.flaky-test, row.redundant-test, row.slow-suite, row.direct-volatile-read, row.module-level-provider, row.wide-fake, row.fake-contract, row.structural-rule, row.invariant-comment, row.stateful-module, row.several-guards, row.ignored-input, row.wrote-nothing, row.write-fails-after-bytes, row.executable-model, row.past-bug, row.server-port, row.decide-and-do, row.effects-as-values, row.two-call-operation, row.hard-private-method, row.files-database-locks, row.worth-keeping, row.several-inputs-outputs, row.joined-conditions, row.uncovered-line, row.flag-or-output-change, row.query-and-command, row.covered-not-checked, row.parts-unit-tested, row.many-doubles, row.untested-code-change, row.where-to-test, row.passing-other-branch, row.new-behaviour-legacy, row.module-cannot-load, row.cannot-build, row.swap-dependency, row.refactor-before-tests.",
+      "The option --rule must be one of: decide.inject-clock, decide.wait-on-event, decide.failure-names-cause, decide.own-data, decide.seam-volatile-only, decide.guard-condition-alone, decide.positive-control, decide.honest-oracle, decide.independent-reader, decide.cases-from-spec, decide.assert-every-output, decide.calls-leaving-process, decide.delete-when-redundant, check.tautological, check.implementation-coupled, check.unproven-sensitivity, check.two-claims, check.timing-by-luck, check.hidden-layer, check.silent-zero, check.test-only-accessor, check.leaking-override, check.faking-code-under-test, check.masked-guard, check.unproved, row.table-cases, row.crash-consistency, row.races, row.time, row.direct-clock-read, row.command-process, row.in-process-seam, row.outside-dependency, row.stored-layout, row.new-refusal-or-bound, row.suite-strength, row.flaky-test, row.redundant-test, row.slow-suite, row.direct-volatile-read, row.module-level-provider, row.wide-fake, row.fake-contract, row.structural-rule, row.invariant-comment, row.stateful-module, row.several-guards, row.ignored-input, row.wrote-nothing, row.write-fails-after-bytes, row.executable-model, row.past-bug, row.server-port, row.decide-and-do, row.effects-as-values, row.two-call-operation, row.hard-private-method, row.files-database-locks, row.worth-keeping, row.several-inputs-outputs, row.joined-conditions, row.uncovered-line, row.flag-or-output-change, row.query-and-command, row.covered-not-checked, row.parts-unit-tested, row.many-doubles, row.untested-code-change, row.where-to-test, row.passing-other-branch, row.new-behaviour-legacy, row.module-cannot-load, row.cannot-build, row.swap-dependency, row.refactor-before-tests, none.",
     ),
   ],
   [
     "--file outside the skill",
     withField(gapUse, "--file", ["README.md"]),
-    usage(
-      "The option --file must be one of: SKILL.md, lessons/0001-hermetic-tests-presubmit-post-submit.html, lessons/0002-table-driven-and-property-based-tests.html, lessons/0003-crash-consistency-and-durable-state.html, lessons/0004-testing-races-and-concurrency.html, lessons/0005-testing-time-and-injecting-a-clock.html, lessons/0006-testing-command-line-processes.html, lessons/0007-in-process-tests-at-the-public-seam.html, lessons/0008-wrapping-tools-you-do-not-own.html, lessons/0009-reading-stored-data-through-a-reader-seam.html, lessons/0010-fault-seeding-and-proving-red.html, lessons/0011-mutation-testing-and-suite-strength.html, lessons/0012-eradicating-flaky-tests.html, lessons/0013-when-to-delete-a-redundant-test.html, lessons/0014-the-five-line-test-brief.html, lessons/0015-tautological-tests-and-independent-oracles.html, lessons/0016-test-doubles-stub-fake-spy-mock.html, lessons/README.md, owned-copies.md, report.md, review-checklist.md, situations.md, sources.md, vocabulary.md.",
+    domain(
+      "DOMAIN_REPORT_INPUT_INVALID",
+      /^--file README\.md must be one of: .*Nothing was recorded\. Repair: /,
     ),
   ],
   [
@@ -300,7 +311,10 @@ const refusals: readonly (readonly [string, Fields, Refusal])[] = [
   [
     "--outcome missing",
     without(gapUse, "--outcome"),
-    usage("The required option --outcome is missing."),
+    domain(
+      "DOMAIN_REPORT_INPUT_INVALID",
+      /^--kind build needs --outcome; nothing was recorded\. Repair: /,
+    ),
   ],
   [
     "--gap outside its four kinds",
@@ -324,7 +338,10 @@ const refusals: readonly (readonly [string, Fields, Refusal])[] = [
   [
     "--pushback missing",
     without(gapUse, "--pushback"),
-    usage("The required option --pushback is missing."),
+    domain(
+      "DOMAIN_REPORT_INPUT_INVALID",
+      /^--kind build needs --pushback; nothing was recorded\. Repair: /,
+    ),
   ],
   [
     "--outcome gap without --gap",

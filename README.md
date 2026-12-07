@@ -45,6 +45,7 @@ npx skills@latest add nathanvale/skills
 #### Model-invoked
 
 - **[ci-reproduce](./skills/engineering/ci-reproduce/SKILL.md)**: Diagnose failing CI builds, tests or deployments when local checks pass, build inputs differ, or remote logs are unavailable. Reproduce the failing stage and verify the correction in CI.
+- **[codebase-design](./skills/engineering/codebase-design/SKILL.md)**: Shared vocabulary for designing deep modules: Matt Pocock's codebase-design text with rule ids and use recording.
 - **[frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md)**: Design, extend or audit front matter for Markdown notes in a wiki, vault or docs site.
 - **[taxonomy-design](./skills/engineering/taxonomy-design/SKILL.md)**: Structure glossary vocabulary, audit terms across contexts, and compare naming metaphors alongside domain-modeling.
 - **[test-design](./skills/engineering/test-design/SKILL.md)**: Design or change tests, fixtures, mocks, snapshots, helpers, or harnesses; audit test-writing anti-patterns; select a proportional brief or read-only verdict.
@@ -68,6 +69,7 @@ Experimental skills that load with the plugin but are not yet stable.
 - **[code-review](./skills/experimental/code-review/SKILL.md)**: Two-axis review (Spec and Standards) whose Standards axis also runs the review checklist of every design skill the diff touches. Use to review a branch, a pull request or work in progress against its ticket, spec and coding standards.
 - **[delivery-slice](./skills/experimental/delivery-slice/SKILL.md)**: Turn an accepted Wayfinder branch outcome into a reviewable spec draft and dependency-linked vertical-slice ticket drafts using to-spec and to-tickets. Use after a bounded outcome is agreed; unresolved planning belongs with Wayfinder.
 - **[node-design](./skills/experimental/node-design/SKILL.md)**: Write, change or review Node-style TypeScript on Node or Bun: apply the runtime and architecture decisions agents skip by default (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a lint or test gate over prose, and teach the ideas to a person who asks.
+- **[swift-design](./skills/experimental/swift-design/SKILL.md)**: Write, change or review Swift for macOS apps and CLIs: Accessibility observers, CGEventTap, hotkeys, permissions, SMAppService login items, Developer ID signing and notarisation, Swift 6 concurrency, SwiftPM and Swift Testing; prefer a compiler, lint or test gate over prose, and teach when asked.
 - **[test-runner](./skills/experimental/test-runner/SKILL.md)**: Run Bun tests: pass/fail gates, coverage, repair of failures in files you are editing, and triage of broader suite failures. Also proves and benchmarks the runner itself.
 - **[typescript-design](./skills/experimental/typescript-design/SKILL.md)**: Write, refactor, or review TypeScript: strict compiler contracts, domain type modelling, untrusted boundaries, typed errors and async, module structure, restrained type-level code, and diff anti-pattern checks.
 
@@ -112,7 +114,7 @@ The hook needs `bun` on `PATH`. Without `bun`, the hook does nothing. The hook l
 
 ## Work on this repository
 
-You need Bun 1.4.4, the version in `devEngines.packageManager`.
+You need Bun 1.4.5, the version in `devEngines.packageManager`.
 
 1. Install the dependencies:
 

@@ -12,7 +12,7 @@
         "@changesets/changelog-github": "2.0.0",
         "@changesets/cli": "3.0.3",
         "@eslint/js": "10.0.1",
-        "@types/bun": "1.4.4",
+        "@types/bun": "1.4.5",
         "@typescript/native": "npm:typescript@7.1.0-beta",
         "agent-gates": "github:nathanvale/agent-gates#fa0db27320a8f77f2c71d7d558f489fae22f327f",
         "eslint": "10.15.0",
@@ -22,6 +22,13 @@
         "turbo": "2.11.13",
         "typescript": "npm:@typescript/typescript6@6.0.2",
         "typescript-eslint": "8.73.0",
+      },
+    },
+    "evals": {
+      "name": "@repo/eval-pack",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@repo/use-records": "workspace:*",
       },
     },
     "hooks/coordinator/reground": {
@@ -60,6 +67,7 @@
         "@changesets/read": "1.0.1",
         "@repo/known-flaky": "workspace:*",
         "@repo/test-support": "workspace:*",
+        "@repo/use-records": "workspace:*",
         "eslint": "10.15.0",
       },
     },
@@ -98,6 +106,18 @@
         "@repo/test-support": "workspace:*",
       },
     },
+    "skills/engineering/codebase-design": {
+      "name": "@repo/codebase-design",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
     "skills/engineering/hello-world": {
       "name": "@repo/hello-world",
       "version": "0.0.0",
@@ -123,6 +143,18 @@
     },
     "skills/engineering/test-design": {
       "name": "@repo/test-design",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/use-records": "workspace:*",
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
+    "skills/experimental/bun-design": {
+      "name": "@repo/bun-design",
       "version": "0.0.0",
       "dependencies": {
         "@repo/use-records": "workspace:*",
@@ -317,11 +349,17 @@
 
     "@repo/agent-evals": ["@repo/agent-evals@workspace:packages/agent-evals"],
 
+    "@repo/bun-design": ["@repo/bun-design@workspace:skills/experimental/bun-design"],
+
     "@repo/bundler": ["@repo/bundler@workspace:packages/bundler"],
+
+    "@repo/codebase-design": ["@repo/codebase-design@workspace:skills/engineering/codebase-design"],
 
     "@repo/coordinator-reground": ["@repo/coordinator-reground@workspace:hooks/coordinator/reground"],
 
     "@repo/cv-tailor": ["@repo/cv-tailor@workspace:skills/productivity/cv-tailor"],
+
+    "@repo/eval-pack": ["@repo/eval-pack@workspace:evals"],
 
     "@repo/google-contacts": ["@repo/google-contacts@workspace:skills/in-progress/google-contacts"],
 
@@ -371,7 +409,7 @@
 
     "@turbo/windows-arm64": ["@turbo/windows-arm64@2.11.13", "", { "os": "win32", "cpu": "arm64" }, "sha512-YdRHWstBUHWt/eChOEM4f9LT0dPiWK5SNgtV77bLCr3JNke9M5E7metqelNYj+tXe36dH0BZrk2CMnFlWqHKng=="],
 
-    "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
+    "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
     "@types/esrecurse": ["@types/esrecurse@4.3.1", "", {}, "sha512-xJBAbDifo5hpffDBuHl0Y8ywswbiAp/Wi7Y/GtAgSlZyIABppyurxVueOPE8LUQOxdlgi6Zqce7uoEpqNTeiUw=="],
 
@@ -461,7 +499,7 @@
 
     "brace-expansion": ["brace-expansion@5.0.13", "", { "dependencies": { "balanced-match": "^4.0.2" } }, "sha512-Vh3dmFbc4wZeox7M9I/0L9GfFd83Su4+yCck/OF9Gi/P/dAHn0RT7X4K9R7gMNMhDck3DvhR6QXsnQdjjgwNvQ=="],
 
-    "bun-types": ["bun-types@1.4.4", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ=="],
+    "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
     "cac": ["cac@7.1.1", "", {}, "sha512-8zc+h51HxpodKsA7L4PpBNd+9qlrfuUcyUDE5a793BJfN4NZgwk7v9NmrY3ptZ+Sk0+ToigxSzkb47AsEgyizw=="],
 

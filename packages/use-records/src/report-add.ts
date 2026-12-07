@@ -1,46 +1,36 @@
-import { command, contractFor, station } from "agent-cli-kernel";
+import type { ParsedPath } from "agent-cli-kernel";
+import { command, station } from "agent-cli-kernel";
 import {
   causes,
   noEffects,
   recordsFolder,
-  runtimeRepair,
   runtimeStationWords,
-  runtimeSupported,
   stationWords,
   succeeded,
 } from "./cli-words.ts";
 import type { Host } from "./host.ts";
 import { recordLog } from "./record-log.ts";
-import { parseRuleLedger } from "./rule-ledger.ts";
-import type {
-  Gap,
-  GapKind,
-  Note,
-  Outcome,
-  RuleId,
-  UseRecord,
-} from "./use-record.ts";
+import type { Refusal, SkillDefinition } from "./report-prepare.ts";
 import {
+  checkSwitchGate,
+  definedSkill,
+  prepareRecord,
+  repairs,
+} from "./report-prepare.ts";
+import {
+  allPriorities,
+  findingSources,
   formatUseRecord,
   gapKinds,
-  instant,
+  maxLineNumber,
   modes,
-  note,
   noteMaxBytes,
   parseUseRecord,
   pushbacks,
   recordFile,
+  recordKinds,
   recordMaxBytes,
-  ruleId,
-  skillName,
 } from "./use-record.ts";
-
-type SkillDefinition = {
-  readonly skill: string;
-  readonly ledger: unknown;
-  readonly taskKinds: readonly string[];
-  readonly files: readonly string[];
-};
 
 function stringOption<
   const Name extends string,
@@ -73,194 +63,87 @@ function stringOption<
   } as const;
 }
 
-function definedSkill(definition: SkillDefinition) {
-  const skill = skillName(definition.skill);
-  const ledger = parseRuleLedger(definition.ledger);
-  if (!skill.ok) throw new Error(skill.reason);
-  if (!ledger.ok) throw new Error(ledger.reason);
-  return { skill: skill.value, rules: ledger.value.active };
-}
-
-function mustRule(text: string): RuleId {
-  const parsed = ruleId(text);
-  if (!parsed.ok) throw new Error(parsed.reason);
-  return parsed.value;
-}
-
-function gapOf(kind: GapKind, rule: RuleId): Gap {
-  return kind === "missing-rule" ? { kind, nearest: rule } : { kind, rule };
-}
-
-function member<T extends string>(value: string, members: readonly T[]): T {
-  const found = members.find((item) => item === value);
-  if (found === undefined) throw new Error(`${value} is not declared.`);
-  return found;
-}
-
 function compactTime(time: string): string {
   return time.replaceAll(":", "-").replaceAll(".", "-");
 }
 
-const repairs = {
-  state:
-    "Set NATHANVALE_SKILLS_STATE_HOME or XDG_STATE_HOME to an absolute path, or set HOME, then run report add again.",
-  note: `Shorten --note to at most ${String(noteMaxBytes)} UTF-8 bytes, then run report add again.`,
-  gap: "With --outcome gap, pass --gap with its kind and --gap-rule with the rule it concerns (for missing-rule, the nearest rule); with --outcome clean, pass neither.",
-  write:
-    "Make the records folder named in the message writable by this user, then run report add again.",
-} as const;
-
-type Refusal = {
-  readonly causeCode:
-    | "DOMAIN_REPORT_GAP_MISSING"
-    | "DOMAIN_REPORT_GAP_UNEXPECTED"
-    | "DOMAIN_REPORT_NOTE_TOO_LONG"
-    | "DOMAIN_REPORT_STATE_ROOT_INVALID"
-    | "DOMAIN_REPORT_WRITE_FAILED"
-    | "DOMAIN_RUNTIME_UNSUPPORTED";
-  readonly message: string;
-};
-
-type Checked<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly refusal: Refusal };
-
-type OutcomeInput = {
-  readonly "--outcome": string;
-  readonly "--gap"?: string | undefined;
-  readonly "--gap-rule"?: string | undefined;
-  readonly "--note"?: string | undefined;
-};
-
-function refusal<T>(
-  causeCode: Refusal["causeCode"],
-  message: string,
-): Checked<T> {
-  return { ok: false, refusal: { causeCode, message } };
-}
-
-function outcomeOf(input: OutcomeInput): Checked<Outcome> {
-  const gap = input["--gap"];
-  const rule = input["--gap-rule"];
-  if (input["--outcome"] === "clean")
-    return gap === undefined && rule === undefined
-      ? { ok: true, value: { kind: "clean" } }
-      : refusal(
-          "DOMAIN_REPORT_GAP_UNEXPECTED",
-          `--outcome clean takes neither --gap nor --gap-rule; nothing was recorded. Repair: ${repairs.gap}`,
-        );
-  if (gap === undefined)
-    return refusal(
-      "DOMAIN_REPORT_GAP_MISSING",
-      `--outcome gap needs --gap; nothing was recorded. Repair: ${repairs.gap}`,
-    );
-  if (rule === undefined)
-    return refusal(
-      "DOMAIN_REPORT_GAP_MISSING",
-      `--outcome gap needs --gap-rule; nothing was recorded. Repair: ${repairs.gap}`,
-    );
-  return {
-    ok: true,
-    value: { kind: "gap", gap: gapOf(member(gap, gapKinds), mustRule(rule)) },
-  };
-}
-
-function checkedUse(
-  input: OutcomeInput,
+export function reportAddCommand(
+  definition: SkillDefinition,
   host: Host,
-  words: typeof repairs,
-): Checked<{
-  readonly outcome: Outcome;
-  readonly noteText: Note;
-  readonly stateRoot: string;
-}> {
-  if (!runtimeSupported(host.runtimeVersion))
-    return refusal(
-      "DOMAIN_RUNTIME_UNSUPPORTED",
-      `Bun ${host.runtimeVersion} is not supported; nothing was recorded. Repair: ${runtimeRepair}`,
-    );
-  const outcome = outcomeOf(input);
-  if (!outcome.ok) return outcome;
-  const noteText = note(input["--note"] ?? "");
-  if (!noteText.ok)
-    return refusal(
-      "DOMAIN_REPORT_NOTE_TOO_LONG",
-      `--note: ${noteText.reason} Nothing was recorded. Repair: ${words.note}`,
-    );
-  if (!host.stateRoot.ok)
-    return refusal(
-      "DOMAIN_REPORT_STATE_ROOT_INVALID",
-      `${host.stateRoot.variable}: ${host.stateRoot.detail} Nothing was recorded. Repair: ${words.state}`,
-    );
-  return {
-    ok: true,
-    value: {
-      outcome: outcome.value,
-      noteText: noteText.value,
-      stateRoot: host.stateRoot.root,
-    },
-  };
+  parsePath: (value: string) => ParsedPath,
+): ReturnType<typeof makeReportAddCommand> {
+  return makeReportAddCommand(definition, host, parsePath);
 }
 
-function reportAddCommand(definition: SkillDefinition, host: Host) {
+function makeReportAddCommand(
+  definition: SkillDefinition,
+  host: Host,
+  parsePath: (value: string) => ParsedPath,
+) {
   const { skill, rules } = definedSkill(definition);
   const identity = `${skill.value}.report.add`;
-  const { state: stateRepair, note: noteRepair, gap: gapRepair } = repairs;
-  const writeRepair = repairs.write;
+  const ruleChoices = [...rules, "none"] as const;
   return command({
     identity,
     route: ["report", "add"],
-    summary: `Record one use of ${skill.value}: its mode, task kind, rules used, files opened, outcome and pushback. The CLI stamps time, session and repository.`,
+    summary: `Record one ${skill.value} build, review or finding record. The CLI stamps time, session, repository, commits and blame.`,
     input: {
       arguments: [],
       options: [
-        stringOption("--mode", "The mode this use ran in.", {
-          required: true,
+        stringOption(
+          "--kind",
+          "Record kind: build (default), review or finding.",
+          { required: false, repeatable: false, choices: recordKinds },
+        ),
+        stringOption("--mode", "Build: the mode this use ran in.", {
+          required: false,
           repeatable: false,
           choices: modes,
         }),
-        stringOption("--task-kind", "What kind of work this use was.", {
-          required: true,
+        stringOption("--task-kind", "Build: what kind of work this use was.", {
+          required: false,
           repeatable: false,
           choices: definition.taskKinds,
         }),
-        stringOption("--rule", "A rule id this use applied; repeat it.", {
-          required: false,
-          repeatable: true,
-          choices: rules,
-        }),
+        stringOption(
+          "--rule",
+          "Build: rule id applied (repeatable). Finding: the rule that should have caught it (or none with --skill none on a fix finding).",
+          { required: false, repeatable: true, choices: ruleChoices },
+        ),
         stringOption(
           "--file",
-          "A file of the skill this use opened; repeat it.",
+          "Build: skill file opened (repeatable). Review finding: repository file path.",
           {
             required: false,
             repeatable: true,
-            choices: definition.files,
+            choices: null,
+            minLength: 1,
+            maxLength: 1024,
           },
         ),
-        stringOption("--outcome", "clean, or gap when the skill fell short.", {
-          required: true,
-          repeatable: false,
-          choices: ["clean", "gap"],
-        }),
-        stringOption("--gap", "With --outcome gap: how the skill fell short.", {
-          required: false,
-          repeatable: false,
-          choices: gapKinds,
-        }),
+        stringOption(
+          "--outcome",
+          "Build: clean, or gap when the skill fell short.",
+          { required: false, repeatable: false, choices: ["clean", "gap"] },
+        ),
+        stringOption(
+          "--gap",
+          "Build (--outcome gap) or finding: how the skill fell short.",
+          { required: false, repeatable: false, choices: gapKinds },
+        ),
         stringOption(
           "--gap-rule",
-          "With --outcome gap: the rule the gap concerns; for missing-rule, the nearest rule.",
+          "Build (--outcome gap): the rule the gap concerns; for missing-rule, the nearest rule.",
           { required: false, repeatable: false, choices: rules },
         ),
         stringOption(
           "--pushback",
-          "disagreed when the person or reviewer disagreed with the skill's advice; otherwise none.",
-          { required: true, repeatable: false, choices: pushbacks },
+          "Build: disagreed when the person or reviewer disagreed with the skill's advice; otherwise none.",
+          { required: false, repeatable: false, choices: pushbacks },
         ),
         stringOption(
           "--note",
-          `One plain sentence about this use, at most ${String(noteMaxBytes)} UTF-8 bytes; no code, secrets or paths.`,
+          `One plain sentence about this record, at most ${String(noteMaxBytes)} UTF-8 bytes; no code, secrets or paths.`,
           {
             required: false,
             repeatable: false,
@@ -269,13 +152,107 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
             maxLength: noteMaxBytes * 4,
           },
         ),
+        stringOption(
+          "--base",
+          "Build: starting commit SHA (full or unambiguous short) for stamping commits; overrides NATHANVALE_SKILLS_BASE.",
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: 128,
+          },
+        ),
+        stringOption(
+          "--clean-rule",
+          "Review: a rule id checked and found clean; repeat it.",
+          { required: false, repeatable: true, choices: rules },
+        ),
+        stringOption(
+          "--source",
+          "Finding: review (from a review report) or fix (an escape fixed in HEAD).",
+          { required: false, repeatable: false, choices: findingSources },
+        ),
+        stringOption(
+          "--priority",
+          "Finding: P0 or P1 (P2 and P3 are refused as minor).",
+          { required: false, repeatable: false, choices: allPriorities },
+        ),
+        stringOption(
+          "--why",
+          `Finding: one plain line explaining why the rule should have caught it, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: noteMaxBytes * 4,
+          },
+        ),
+        {
+          name: "--line",
+          aliases: [],
+          summary: "Review finding: 1-based line number in --file at HEAD.",
+          required: false,
+          repeatable: false,
+          value: { kind: "integer", minimum: 1, maximum: maxLineNumber },
+        },
+        stringOption(
+          "--finding",
+          "Fix finding: http or https URL of the review thread or report this fix closes.",
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: 2048,
+          },
+        ),
+        stringOption(
+          "--expected",
+          `Fix finding: what should have happened, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: noteMaxBytes * 4,
+          },
+        ),
+        stringOption(
+          "--actual",
+          `Fix finding: what actually happened, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: noteMaxBytes * 4,
+          },
+        ),
+        stringOption(
+          "--introduced-by",
+          "Fix finding: optional commit SHA when an add-only fix cannot be blamed.",
+          {
+            required: false,
+            repeatable: false,
+            choices: null,
+            minLength: 1,
+            maxLength: 128,
+          },
+        ),
+        stringOption(
+          "--skill",
+          "Fix finding: pass none with --rule none when no design skill owns the cause.",
+          { required: false, repeatable: false, choices: ["none"] },
+        ),
       ],
       constraints: [],
       deadlineSupported: false,
       additionalArguments: false,
       additionalOptions: false,
     },
-    capabilities: {},
+    capabilities: { programs: true },
     stations: [
       station(causes, {
         ...stationWords,
@@ -290,10 +267,20 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
+        causeCode: "RECORDING_OFF",
+        trigger:
+          "Recording is off (by environment variable, switch file, expired until date, or a missing or unreadable switch file).",
+        guidance: { next: { kind: "done" } },
+        repairAction: null,
+        independentObservable: "No record file or records folder was created.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_GAP_MISSING",
         trigger: "--outcome gap was given without --gap or without --gap-rule.",
-        guidance: { next: { kind: "instruction", text: gapRepair } },
-        repairAction: `Repair: ${gapRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.gap } },
+        repairAction: `Repair: ${repairs.gap}`,
         independentObservable: "The records folder gained no file.",
       }),
       station(causes, {
@@ -301,17 +288,66 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_GAP_UNEXPECTED",
         trigger: "--outcome clean was given with --gap or --gap-rule.",
-        guidance: { next: { kind: "instruction", text: gapRepair } },
-        repairAction: `Repair: ${gapRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.gap } },
+        repairAction: `Repair: ${repairs.gap}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_BASE_INVALID",
+        trigger:
+          "--base or NATHANVALE_SKILLS_BASE is malformed, names a non-commit object, or is an ambiguous short SHA.",
+        guidance: { next: { kind: "instruction", text: repairs.base } },
+        repairAction: `Repair: ${repairs.base}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_INTRODUCED_BY_INVALID",
+        trigger:
+          "--introduced-by is malformed, names a non-commit object, names HEAD, or is an ambiguous short SHA.",
+        guidance: { next: { kind: "instruction", text: repairs.introducedBy } },
+        repairAction: `Repair: ${repairs.introducedBy}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_PRIORITY_MINOR",
+        trigger: "--priority P2 or P3 was passed on a finding.",
+        guidance: { next: { kind: "instruction", text: repairs.priority } },
+        repairAction: `Repair: ${repairs.priority}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_STAMPED_FIELD",
+        trigger:
+          "A tool-stamped option such as --file or --line on a fix finding, --introduced-by on a non-fix record, or --introduced-by on a blameable fix was passed.",
+        guidance: { next: { kind: "instruction", text: repairs.stamped } },
+        repairAction: `Repair: ${repairs.stamped}`,
+        independentObservable: "The records folder gained no file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_INPUT_INVALID",
+        trigger:
+          "A required option for this record kind was missing, an option did not belong to this kind, or a value failed domain validation.",
+        guidance: { next: { kind: "instruction", text: repairs.input } },
+        repairAction: `Repair: ${repairs.input}`,
         independentObservable: "The records folder gained no file.",
       }),
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_NOTE_TOO_LONG",
-        trigger: `--note is longer than ${String(noteMaxBytes)} UTF-8 bytes.`,
-        guidance: { next: { kind: "instruction", text: noteRepair } },
-        repairAction: `Repair: ${noteRepair}`,
+        trigger: `--note, --why, --expected or --actual is longer than ${String(noteMaxBytes)} UTF-8 bytes, or the stamped record exceeds the ${String(recordMaxBytes)}-byte cap (records are never truncated).`,
+        guidance: { next: { kind: "instruction", text: repairs.note } },
+        repairAction: `Repair: ${repairs.note}`,
         independentObservable: "The records folder gained no file.",
       }),
       station(causes, {
@@ -320,8 +356,8 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
         causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
         trigger:
           "NATHANVALE_SKILLS_STATE_HOME is relative, or no absolute state folder can be found.",
-        guidance: { next: { kind: "instruction", text: stateRepair } },
-        repairAction: `Repair: ${stateRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.state } },
+        repairAction: `Repair: ${repairs.state}`,
         independentObservable: "No records folder was created.",
       }),
       station(causes, {
@@ -329,45 +365,47 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_WRITE_FAILED",
         trigger: "The records folder or the record file could not be written.",
-        guidance: { next: { kind: "instruction", text: writeRepair } },
-        repairAction: `Repair: ${writeRepair}`,
+        guidance: { next: { kind: "instruction", text: repairs.write } },
+        repairAction: `Repair: ${repairs.write}`,
         independentObservable: "The records folder gained no record file.",
       }),
       station(causes, { ...runtimeStationWords, commandIdentity: identity }),
     ],
-    run: (input, context) => {
-      const refuse = (refusal: Refusal) =>
+    run: async (input, context) => {
+      const refuse = (refusalValue: Refusal) =>
         context.result(
-          { commandIdentity: identity, causeCode: refusal.causeCode },
-          { message: refusal.message, data: null, effects: noEffects },
+          { commandIdentity: identity, causeCode: refusalValue.causeCode },
+          { message: refusalValue.message, data: null, effects: noEffects },
         );
-      const checked = checkedUse(input, host, repairs);
-      if (!checked.ok) return refuse(checked.refusal);
-      const { outcome, noteText, stateRoot } = checked.value;
-      const time = instant(host.now().toISOString());
-      if (!time.ok) throw new Error(time.reason);
-      const record: UseRecord = {
-        format: 1,
-        time: time.value,
-        session: host.session,
+      const gate = checkSwitchGate(host);
+      if (gate.kind === "refuse") return refuse(gate.refusal);
+      if (gate.kind === "skip")
+        return context.result(
+          { commandIdentity: identity, causeCode: "RECORDING_OFF" },
+          {
+            message: `Recording is off (${gate.reason}); skipped.`,
+            data: { outcome: "skipped", cause: "RECORDING_OFF" },
+            effects: noEffects,
+          },
+        );
+      const prepared = await prepareRecord(
+        input,
+        definition,
         skill,
-        mode: member(input["--mode"], modes),
-        taskKind: input["--task-kind"],
-        rulesUsed: [...new Set(input["--rule"] ?? [])].toSorted().map(mustRule),
-        filesOpened: [...new Set(input["--file"] ?? [])].toSorted(),
-        outcome,
-        pushback: member(input["--pushback"], pushbacks),
-        repository: host.repository,
-        note: noteText,
-      };
-      const folder = recordsFolder(stateRoot, skill.value);
+        host,
+        context.programs,
+        parsePath,
+      );
+      if (!prepared.ok) return refuse(prepared.refusal);
+      const { record, stateRoot } = prepared.value;
+      const folder = recordsFolder(stateRoot, record.skill.value);
       const appended = recordLog({
         root: folder,
         format: formatUseRecord,
         parse: parseUseRecord,
         maxBytes: recordMaxBytes,
         files: host.files,
-      }).append(record, `${compactTime(time.value.value)}-${host.newId()}`);
+      }).append(record, `${compactTime(record.time.value)}-${host.newId()}`);
       if (appended.kind === "failed")
         return refuse({
           causeCode: "DOMAIN_REPORT_WRITE_FAILED",
@@ -378,7 +416,7 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
         return context.result(
           { commandIdentity: identity, causeCode: succeeded },
           {
-            message: `Recorded this ${skill.value} use in ${appended.path}. Warning: ${warning}`,
+            message: `Recorded this ${record.skill.value} use in ${appended.path}. Warning: ${warning}`,
             data: {
               path: appended.path,
               record: recordFile(record),
@@ -391,25 +429,11 @@ function reportAddCommand(definition: SkillDefinition, host: Host) {
       return context.result(
         { commandIdentity: identity, causeCode: succeeded },
         {
-          message: `Recorded this ${skill.value} use in ${appended.path}.`,
+          message: `Recorded this ${record.skill.value} use in ${appended.path}.`,
           data: { path: appended.path, record: recordFile(record) },
           effects: noEffects,
         },
       );
     },
-  });
-}
-
-type ReportContract = ReturnType<typeof contractFor>;
-
-export function reportCli(
-  definition: SkillDefinition,
-  host: Host,
-): ReportContract {
-  return contractFor({
-    cli: definition.skill,
-    causes,
-    commands: [reportAddCommand(definition, host)],
-    installedAddons: [],
   });
 }

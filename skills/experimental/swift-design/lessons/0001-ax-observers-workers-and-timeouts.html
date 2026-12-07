@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accessibility observers, per-app workers and messaging timeouts</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Swift design, lesson 1 · Source: <a href="https://developer.apple.com/documentation/applicationservices/1462089-axobserveraddnotification">AXObserverAddNotification</a>, <a href="https://developer.apple.com/documentation/applicationservices/1459139-axobservergetrunloopsource">AXObserverGetRunLoopSource</a>, <a href="https://developer.apple.com/documentation/applicationservices/1459345-axuielementsetmessagingtimeout">AXUIElementSetMessagingTimeout</a>, <a href="https://developer.apple.com/documentation/applicationservices/1462091-axuielementperformaction">AXUIElementPerformAction</a>; AeroSpace <code>MacApp.swift</code>; yabai <code>src/application.c</code>; HyperFlow #18, #19, #25</p>
+  <h1>Accessibility observers, per-app workers and messaging timeouts</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can observe macOS windows in-process on dedicated run-loop threads without freezing the main thread, dropping callbacks, or misreading busy-app errors.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Drive window state from one <code>AXObserver</code> per app paired with <code>NSWorkspace</code> notifications and <code>CGWindowListCopyWindowInfo</code>, never from polling or out-of-process <code>osascript</code> calls. Run each observer on its own thread running <code>CFRunLoopRun()</code> with <code>AXUIElementSetMessagingTimeout</code> in effect, and treat <code>kAXErrorCannotComplete</code> on an action as uncertain rather than a clean failure.</p>
+
+<h2>Why it matters</h2>
+<p>In HyperFlow's TypeScript timing harness (PR #25), 95 to 98 percent of a 0.9 to 3 second key press went to spawning <code>osascript</code> 3 to 6 times (about 28 ms empty, 150 to 240 ms per System Events query). Moving Accessibility in-process fixes latency, but naive in-process code hits three traps. First, <code>AXObserverCreate</code> delivers nothing unless its <code>CFRunLoopSource</code> is attached to a run loop that is actually running; a Swift actor's executor is inferred not to service a <code>CFRunLoop</code> (prove it with a test before relying on any other assumption). Second, issuing Accessibility calls from <code>@MainActor</code> (or sharing the main run loop across apps, as yabai's <code>application_observe</code> does) lets one hung application stall your UI and other apps; AeroSpace's implementation isolates one <code>Thread</code> per app instead. Third, <code>AXUIElementPerformAction</code> documents that <code>kAXErrorCannotComplete</code> can mean the app was busy and may still have performed the action, so only idempotent actions such as raise are safe to repeat after re-reading state.</p>
+
+<h2>Under the hood</h2>
+<p>An Accessibility read of another app is a round trip: your thread sends a request, then sleeps until the other app answers or the messaging timeout runs out. A frozen app never answers, so the timeout is the only thing that ends the wait, which is why the read belongs on that app's worker thread and never on main. You can watch it happen. A probe recorded in <a href="../sources.md">sources.md</a> launched a small helper app, froze it with <code>kill -STOP</code>, and read its windows with a 0.5 second timeout: the read returned <code>-25204</code>, <a href="https://developer.apple.com/documentation/applicationservices/axerror/cannotcomplete">kAXErrorCannotComplete</a>, after about half a second, and answered at once after <code>kill -CONT</code>. A real-Mac test can use the same trick on a helper it launched, resuming it in a <code>defer</code>; never freeze Dock, Finder or any app the test did not start.</p>
+<p>Background: Levin (2012), chapters 10 and 11, describes the Mach messages and wait queues underneath, for OS X 10.7, before TCC existed.</p>
+
+<h2>Before and after</h2>
+<p>Before: polls every app from <code>@MainActor</code> with no messaging timeout and treats <code>cannotComplete</code> as a hard failure.</p>
+<pre><code>@MainActor
+func raiseWindow(_ window: AXUIElement) throws {
+  let err = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+  if err != .success {
+    throw WindowError.actionFailed(err.rawValue)
+  }
+}</code></pre>
+
+<p>After: attaches one observer per app on a dedicated run-loop thread and sets a process-wide messaging timeout. Startup is single-owner: a second <code>start</code> call is ignored and never overwrites a published run loop. If <code>AXObserverCreate</code> fails, or if a registration that does not return <code>success</code> or <code>notificationAlreadyRegistered</code> (such as <code>cannotComplete</code>) exhausts its five timer attempts, the worker reports the missing names and <code>AppAxWorkers</code> drops the dead entry so the caller can retry or log. <code>stop()</code> is safe from any thread: the worker removes its notifications and run loop source on its own thread, then the thread ends. The owner also calls it when <code>NSWorkspace</code> reports that the app exited.</p>
+<pre><code>import AppKit
+import ApplicationServices
+import Synchronization
+
+final class AppAxWorker: Sendable {
+  private struct Lifecycle {
+    var started = false
+    var runLoop: CFRunLoop?
+    var stopped = false
+  }
+
+  private let pid: pid_t
+  private let registrationExhausted: @Sendable (pid_t, [String]) -&gt; Void
+  // stop() arrives from the owner's thread, so the run loop handle and the stopped flag sit
+  // behind a lock. The observer, app element and retry counts stay local to the worker thread.
+  private let lifecycle = Mutex(Lifecycle())
+
+  init(
+    pid: pid_t,
+    timeoutSeconds: Float = 0.25,
+    registrationExhausted: @escaping @Sendable (pid_t, [String]) -&gt; Void
+  ) {
+    self.pid = pid
+    self.registrationExhausted = registrationExhausted
+    // A timeout set on one element applies only to that element; set the
+    // process-wide default on the system-wide element.
+    AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), timeoutSeconds)
+  }
+
+  func start(callback: AXObserverCallback) {
+    let claimed = lifecycle.withLock { lifecycle -&gt; Bool in
+      guard !lifecycle.started, !lifecycle.stopped else { return false }
+      lifecycle.started = true
+      return true
+    }
+    guard claimed else { return }
+    let thread = Thread { [self] in
+      let names = [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification]
+      var created: AXObserver?
+      guard AXObserverCreate(self.pid, callback, &amp;created) == .success, let obs = created else {
+        let wasStopped = lifecycle.withLock { lifecycle -&gt; Bool in
+          let already = lifecycle.stopped
+          lifecycle.stopped = true
+          return already
+        }
+        if !wasStopped { self.registrationExhausted(self.pid, names) }
+        return
+      }
+      let appElement = AXUIElementCreateApplication(self.pid)
+      let refcon = Unmanaged.passUnretained(self).toOpaque()
+      var pending = names
+      var attemptsLeft = 5
+      // The first try and each retry run from one timer on this run loop. Only success and
+      // notificationAlreadyRegistered clear a name; cannotComplete and other errors stay pending.
+      let retry = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, CFAbsoluteTimeGetCurrent(), 0.5, 0, 0) { timer in
+        pending.removeAll {
+          let err = AXObserverAddNotification(obs, appElement, $0 as CFString, refcon)
+          return err == .success || err == .notificationAlreadyRegistered
+        }
+        attemptsLeft -= 1
+        guard pending.isEmpty || attemptsLeft == 0 else { return }
+        CFRunLoopTimerInvalidate(timer)
+        if !pending.isEmpty {
+          let wasStopped = self.lifecycle.withLock { $0.stopped }
+          if !wasStopped { self.registrationExhausted(self.pid, pending) }
+        }
+      }
+      let source = AXObserverGetRunLoopSource(obs)
+      CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .defaultMode)
+      CFRunLoopAddTimer(CFRunLoopGetCurrent(), retry, .defaultMode)
+      let live = lifecycle.withLock { lifecycle in
+        guard !lifecycle.stopped, lifecycle.runLoop == nil else { return false }
+        lifecycle.runLoop = CFRunLoopGetCurrent()
+        return true
+      }
+      if live { CFRunLoopRun() }
+      // Stopped: unhook everything on the thread that owns it, then let the thread end.
+      CFRunLoopTimerInvalidate(retry)
+      for name in names { AXObserverRemoveNotification(obs, appElement, name as CFString) }
+      CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .defaultMode)
+    }
+    thread.name = "ax-worker-\(pid)"
+    thread.start()
+  }
+
+  // Safe from any thread. The stop runs as a block on the worker's run loop, so it still
+  // lands when it is asked for before CFRunLoopRun() has started.
+  func stop() {
+    lifecycle.withLock { lifecycle in
+      lifecycle.stopped = true
+      guard let loop = lifecycle.runLoop else { return }
+      lifecycle.runLoop = nil
+      CFRunLoopPerformBlock(loop, CFRunLoopMode.defaultMode.rawValue) { CFRunLoopStop(CFRunLoopGetCurrent()) }
+      CFRunLoopWakeUp(loop)
+    }
+  }
+}
+
+@MainActor
+final class AppAxWorkers {
+  private var nextGeneration: UInt64 = 0
+  private var workers: [pid_t: (generation: UInt64, worker: AppAxWorker)] = [:]
+  private var terminationObserver: (any NSObjectProtocol)?
+
+  // An app that exits takes its worker with it: stop the thread and drop the worker.
+  func stopWorkersWhenAppsExit() {
+    terminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+      let pid = app.processIdentifier
+      MainActor.assumeIsolated { self?.workers.removeValue(forKey: pid)?.worker.stop() }
+    }
+  }
+
+  func startWorker(
+    for pid: pid_t,
+    callback: AXObserverCallback,
+    onExhausted: @escaping @Sendable (pid_t, [String]) -&gt; Void
+  ) {
+    workers.removeValue(forKey: pid)?.worker.stop()
+    nextGeneration &amp;+= 1
+    let generation = nextGeneration
+    let worker = AppAxWorker(pid: pid) { [weak self] failedPid, missing in
+      Task { @MainActor in
+        guard let self, self.workers[failedPid]?.generation == generation else { return }
+        self.workers.removeValue(forKey: failedPid)?.worker.stop()
+        onExhausted(failedPid, missing)
+      }
+    }
+    workers[pid] = (generation, worker)
+    worker.start(callback: callback)
+  }
+}</code></pre>
+<p><code>NSWorkspace</code> does not report every exit. A probe recorded in <a href="../sources.md">sources.md</a> saw the notification for a regular app and none for an accessory app, whose exit a <code>DispatchSource</code> process source on its pid did report; use that for background apps.</p>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why does an <code>AXObserver</code> created inside a Swift actor never receive notifications?</summary>
+  <p><code>AXObserverGetRunLoopSource</code> must be added to a running <code>CFRunLoop</code>. A Swift actor runs tasks on the cooperative thread pool rather than a dedicated <code>CFRunLoopRun()</code> thread (treat this as an inference and verify it with a test on your target toolchain).</p>
+</details>
+<details>
+  <summary>Why give each observed app its own thread instead of calling AX from <code>@MainActor</code>?</summary>
+  <p>Accessibility calls are synchronous Mach RPCs to the target app. A stalled app blocks only its own worker thread up to <code>AXUIElementSetMessagingTimeout</code> while presses fall back to cached state.</p>
+</details>
+<details>
+  <summary>How should you handle <code>kAXErrorCannotComplete</code> from <code>AXUIElementPerformAction</code>?</summary>
+  <p>Apple documents that the action may still have succeeded while the app was busy. Re-read window state before retrying, and retry only idempotent actions like raise, never toggles.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://developer.apple.com/documentation/applicationservices/1462089-axobserveraddnotification">AXObserverAddNotification</a>; <a href="https://developer.apple.com/documentation/applicationservices/1459139-axobservergetrunloopsource">AXObserverGetRunLoopSource</a>; <a href="https://developer.apple.com/documentation/applicationservices/1459345-axuielementsetmessagingtimeout">AXUIElementSetMessagingTimeout</a>; <a href="https://developer.apple.com/documentation/applicationservices/1462091-axuielementperformaction">AXUIElementPerformAction</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. The "After" excerpt was typechecked with <code>swiftc -swift-version 6 -warnings-as-errors</code> (not compiled as a standalone binary).
+</footer>
+</main>
+</body>
+</html>

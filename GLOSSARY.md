@@ -124,7 +124,7 @@ One problem a review reports: its file, line, the decision it breaks (or the lin
 _Avoid_: Issue; correction (for the smallest fix)
 
 **Rule id**:
-The short stable id, such as `decide.tag`, `check.masked-guard` or `row.child-process-cost`, that opens each Decide line, review checklist line and **Situations table** row of test-design, typescript-design and node-design. Its first word is its family: `decide`, `check` or `row`. A **Use record** names rules by it.
+The short stable id, such as `decide.tag`, `check.masked-guard` or `row.child-process-cost`, that opens each Decide line, review checklist line and **Situations table** row of test-design, typescript-design, node-design and bun-design. Its first word is its family: `decide`, `check` or `row`. A **Use record** names rules by it.
 _Avoid_: rule number, anchor, rule key
 
 **Rule ledger**:
@@ -132,8 +132,32 @@ A skill's `rule-ledger.json`: its active **Rule id**s, which its rule lines carr
 _Avoid_: rule registry, id list
 
 **Use record**:
-One JSON file a skill's `report add` writes about one use of that skill: its mode, task kind, **Rule id**s used, files opened, outcome (clean or a gap), pushback and a short note, stamped by the CLI with time, session and repository. Records live one per file under `<state root>/<skill>/records/`, where the state root is `$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`. Only `report add` writes one.
+One format 2 JSON file a skill's `report add` writes about one use of that skill: the shared envelope (`format: 2`, `time`, `session`, `repository`, `skill`, `note`) plus its `kind` (`build`, `review` or `finding`). A `build` record carries the builder's fields (mode, task kind, **Rule id**s used, files opened, outcome as clean or a gap, pushback) and `commits` (a list of full 40-character first-parent commit SHAs stamped from git, or `"unknown"`). Format 1 files remain readable as `build` records with `commits: "unknown"`. See also **Review record** and **Finding record**. Records live one per file under `<state root>/<skill>/records/` (or `<state root>/none/records/` for a fix finding with `skill: "none"`), where the state root is `$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`. Only `report add` writes one.
 _Avoid_: feedback entry, log line, sighting
+
+**Review record**:
+A **Use record** of `kind: "review"`, written after a review report finishes. It holds `reviewed` (the full 40-character SHA of HEAD stamped from git, or `"unknown"`) and `cleanRules` (the **Rule id**s checked and found clean).
+_Avoid_: review log, audit record
+
+**Finding record**:
+A **Use record** of `kind: "finding"` for a P0 or P1 problem (`source: "review" | "fix"`). The agent supplies judgment only (`priority`, `rule` or `"none"`, `gap`, `why`, plus `finding`, `expected` and `actual` on a fix, and `file` and `line` on a review finding); the CLI stamps `introducedBy` (the **Introducing commit**), and on a fix also stamps `fixedIn`, `file` and `line`. An **Escape** is a finding record with `source: "fix"`, and may carry `skill: "none"` with `rule: "none"` when no design skill owns the cause. P2 and P3 findings are refused and never recorded.
+_Avoid_: bug record, defect entry
+
+**Introducing commit**:
+The full 40-character commit SHA stamped into a **Finding record**'s `introducedBy` field (or `"unknown"`), found by `git blame --first-parent`. For a review finding it is the commit that wrote the blamed line at HEAD; for a fix finding it is the newest commit by first-parent order among the lines the fix changed or removed in `HEAD^`, never the fix commit itself.
+_Avoid_: blame commit, culprit commit, origin commit
+
+**Origin**:
+The builder identity `skills-retro` charges a gap or **Finding record** to when counting toward a **Retro pattern**: the build session whose `commits` list holds the **Introducing commit**, or else the **Introducing commit** itself when no build record holds it. A record with neither a known session nor a known commit has no origin and never inflates a pattern.
+_Avoid_: source run, culprit session
+
+**Usage baseline**:
+The per-rule count (`used`, `clean`, `missed`) that `skills-retro` builds from clean and gap **Use record**s, **Review record**s and deduplicated **Finding record**s. Clean records never form a **Retro pattern**; they populate the baseline so a weak rule shows as used often and missed often.
+_Avoid_: denominator table, clean stats
+
+**Recording switch**:
+The shared `switch.json` file directly in the use-records state root (`$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`), controlled through `report switch on [--until YYYY-MM-DD]`, `report switch off`, and `report switch status` on the test-design, typescript-design, node-design, and bun-design bundled CLIs, with `NATHANVALE_SKILLS_RECORDING=on|off` overriding the file. When off, past its inclusive Australia/Melbourne until date, missing, or unreadable, `report add` returns skipped with cause `RECORDING_OFF` and exit code 0 without writing anything.
+_Avoid_: trial toggle, recording flag
 
 **Record log**:
 The store behind **Use record**s in `@repo/use-records`: `recordLog({ root, format, parse, maxBytes, files })` gives `append`, which writes a temp file in the folder, renames it into place, and syncs the folder and any created ancestors (returning `appended`, `appended-unconfirmed` when the rename published the record but folder sync failed, or `failed` before rename), and `list`, which reads every record and counts the oversized, unparseable and unknown-format ones and the leftover temp files. It is shaped so it can move into agent-cli-kernel as an add-on.
@@ -156,9 +180,25 @@ One gap kind on rules of one family (`decide`, `check` or `row`) seen with known
 _Avoid_: suite pattern, global pattern
 
 **Report step**:
-The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design and node-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It points to the skill's `report.md` (synced from `skills/marked-blocks/report.md`), which tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
+The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design, node-design and bun-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It points to the skill's `report.md` (synced from `skills/marked-blocks/report.md`), which tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
 _Avoid_: feedback step, self-report, closing survey
 
 **Eval case draft**:
 The folder `<skill>--<rule id>--<gap kind>` that `skills-retro draft-eval <signature> --pack <folder>` makes in an eval pack, holding `brief.md` (what the records say and the task still to write) and `answer-key.json` (the rule and gap kind a run must report). It never overwrites a case that exists. The case must go red on the current skill and green after the fix.
 _Avoid_: eval stub, test case
+
+**Eval case**:
+A complete case folder under `evals/skill-rules/` that holds `case.ts` (typed as `EvalCase` with a prompt, starter folder, non-empty argv checks and turn limit), `starter/`, `reference/` (passes every check), `mutant/` (fails at least one check), `sibling/` (a second case for the same rule with the same layout and no nested `sibling/`), and `results/`.
+_Avoid_: benchmark task, eval prompt
+
+**Trial**:
+One execution of an **Eval case** under one arm (`old` at a skill commit, `new` at a skill commit, or `no-skill`) with pinned `model`, `harness` and `turnLimit`, saved as one format 1 JSON file under `results/`. Comparisons run `k = 5` trials per arm.
+_Avoid_: attempt, sample run
+
+**Verdict**:
+The pure classification (`fixed`, `false-alarm`, `redundant`, `unproven`, or `unchecked`) returned inside `VerdictResult` by `verdict()` in `@repo/use-records`, the single owner of trial thresholds, `k = 5` completeness, pin equality, regression gating and precedence. Mixed pins are refused as `{ ok: false, kind: "mixed-pins" }`.
+_Avoid_: score, grade, pass rate
+
+**Redundant case**:
+An **Eval case** whose `no-skill` trials pass 5 of 5: `verdict()` labels it `"redundant: the model already applies this rule"`, marking it as a candidate for deletion. It takes precedence over `false-alarm` so it never counts as one.
+_Avoid_: trivial case, baseline pass

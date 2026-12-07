@@ -1,7 +1,13 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, readFileSync, rmSync } from "node:fs";
-import { join, relative, sep } from "node:path";
-import { testFolder } from "@repo/test-support";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, join, relative, sep } from "node:path";
+import { recordingSkillFolders, testFolder } from "@repo/test-support";
 import {
   baseEnv,
   containing,
@@ -9,7 +15,7 @@ import {
   runCli,
 } from "@repo/use-records/testing";
 
-import { inState, plant, record } from "./support/records.ts";
+import { inState, plant, record, recordV2 } from "./support/records.ts";
 
 setDefaultTimeout(60_000);
 
@@ -26,11 +32,42 @@ function list(state: string, ...extra: readonly string[]): unknown {
 
 const summary = (name: string, session: string | null = "s1") => ({
   name: `test-design/${name}`,
+  kind: "build",
   time: "2026-12-03T09:33:00.000Z",
   session,
+  origin: session === null ? null : { kind: "session", id: session },
   repository: "example/widgets",
   note: "Fixture.",
+  selfReportedFilesOpened: ["SKILL.md"],
 });
+
+const defaultSkills: readonly string[] = [
+  ...recordingSkillFolders.map((folder) => basename(folder)),
+  "none",
+].toSorted();
+
+function missingWithout(readSkill: string): readonly string[] {
+  return defaultSkills.filter((skill) => skill !== readSkill);
+}
+
+function missingFoldersWords(skills: readonly string[]): string {
+  const noun = skills.length === 1 ? "records folder" : "records folders";
+  return `${String(skills.length)} ${noun} missing (${skills.join(", ")})`;
+}
+
+type ReadFolderExpectation = {
+  readonly records: number;
+  readonly temps: number;
+  readonly refused: readonly Readonly<Record<string, string>>[];
+};
+
+function foldersWithRead(readSkill: string, readFields: ReadFolderExpectation) {
+  return defaultSkills.map((skill) =>
+    skill === readSkill
+      ? { skill, status: "read", ...readFields }
+      : { skill, status: "missing" },
+  );
+}
 
 describe("skills-retro pattern list reads every skill's records folder", () => {
   test("a state root with no records folders reports each folder missing, not empty", () => {
@@ -38,24 +75,26 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
       expect(list(state)).toEqual({
         exitCode: 0,
         envelope: containing({
-          message:
-            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 3 records folders missing (node-design, test-design, typescript-design); 0 leftover temp files ignored.",
+          message: `0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; ${missingFoldersWords(defaultSkills)}; 0 leftover temp files ignored.`,
           result: containing({
             causeCode: "SUCCESS_UNCHANGED",
             data: {
               stateRoot: state,
-              folders: ["node-design", "test-design", "typescript-design"].map(
-                (skill) => ({
-                  skill,
-                  folder: join(state, skill, "records"),
-                  status: "missing",
-                }),
-              ),
+              folders: defaultSkills.map((skill) => ({
+                skill,
+                folder: join(state, skill, "records"),
+                status: "missing",
+              })),
               threshold: 2,
               patterns: [],
               candidates: [],
               unattributed: [],
               crossSkill: [],
+              noneFindings: [],
+              usageBaseline: [],
+              orphans: { reviews: [], reviewFindings: [], fixFindings: [] },
+              filesOpened: [],
+              unknownRecords: [],
             },
           }),
         }),
@@ -68,21 +107,14 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
       plant(state, "test-design", {});
       expect(list(state)).toMatchObject({
         envelope: {
-          message:
-            "0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+          message: `0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 0 records refused; ${missingFoldersWords(missingWithout("test-design"))}; 0 leftover temp files ignored.`,
           result: {
             data: {
-              folders: [
-                { skill: "node-design", status: "missing" },
-                {
-                  skill: "test-design",
-                  status: "read",
-                  records: 0,
-                  temps: 0,
-                  refused: [],
-                },
-                { skill: "typescript-design", status: "missing" },
-              ],
+              folders: foldersWithRead("test-design", {
+                records: 0,
+                temps: 0,
+                refused: [],
+              }),
             },
           },
         },
@@ -97,37 +129,30 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
         "b.json": record({ session: "s2" }),
         "corrupt.json": "{ not json",
         "oversized.json": `${record({}).slice(0, -2)}${" ".repeat(16_384)}}\n`,
-        "future.json": JSON.stringify({ format: 2, anything: true }),
+        "future.json": JSON.stringify({ format: 3, anything: true }),
         "missing-field.json": JSON.stringify({ format: 1, time: "now" }),
         ".c.json.tmp": record({}),
       });
       expect(list(state)).toMatchObject({
         exitCode: 0,
         envelope: {
-          message:
-            "1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 4 records refused (2 unparseable, 1 oversized, 1 unknown-format); 2 records folders missing (node-design, typescript-design); 1 leftover temp file ignored.",
+          message: `1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 4 records refused (2 unparseable, 1 oversized, 1 unknown-format); ${missingFoldersWords(missingWithout("test-design"))}; 1 leftover temp file ignored.`,
           result: {
             data: {
-              folders: [
-                { skill: "node-design", status: "missing" },
-                {
-                  skill: "test-design",
-                  status: "read",
-                  records: 2,
-                  temps: 1,
-                  refused: [
-                    { name: "corrupt.json", problem: "unparseable" },
-                    { name: "future.json", problem: "unknown-format" },
-                    { name: "missing-field.json", problem: "unparseable" },
-                    { name: "oversized.json", problem: "oversized" },
-                  ],
-                },
-                { skill: "typescript-design", status: "missing" },
-              ],
+              folders: foldersWithRead("test-design", {
+                records: 2,
+                temps: 1,
+                refused: [
+                  { name: "corrupt.json", problem: "unparseable" },
+                  { name: "future.json", problem: "unknown-format" },
+                  { name: "missing-field.json", problem: "unparseable" },
+                  { name: "oversized.json", problem: "oversized" },
+                ],
+              }),
               patterns: [
                 {
                   signature: "test-design:row.races:not-reached",
-                  sessions: 2,
+                  origins: 2,
                   records: [summary("a.json"), summary("b.json", "s2")],
                 },
               ],
@@ -149,25 +174,18 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
       expect(list(state)).toMatchObject({
         exitCode: 0,
         envelope: {
-          message:
-            "0 patterns, 1 candidate and 0 cross-skill patterns from 1 record; 3 records refused (3 unparseable); 2 records folders missing (node-design, typescript-design); 0 leftover temp files ignored.",
+          message: `0 patterns, 1 candidate and 0 cross-skill patterns from 1 record; 3 records refused (3 unparseable); ${missingFoldersWords(missingWithout("test-design"))}; 0 leftover temp files ignored.`,
           result: {
             data: {
-              folders: [
-                { skill: "node-design", status: "missing" },
-                {
-                  skill: "test-design",
-                  status: "read",
-                  records: 1,
-                  temps: 0,
-                  refused: [
-                    { name: "day-32.json", problem: "unparseable" },
-                    { name: "hour-25.json", problem: "unparseable" },
-                    { name: "month-99.json", problem: "unparseable" },
-                  ],
-                },
-                { skill: "typescript-design", status: "missing" },
-              ],
+              folders: foldersWithRead("test-design", {
+                records: 1,
+                temps: 0,
+                refused: [
+                  { name: "day-32.json", problem: "unparseable" },
+                  { name: "hour-25.json", problem: "unparseable" },
+                  { name: "month-99.json", problem: "unparseable" },
+                ],
+              }),
               candidates: [{ records: [summary("a.json")] }],
             },
           },
@@ -192,6 +210,148 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
     });
   });
 
+  test("a folder holding a format 1 record and a format 2 build record reads both, while format 3 is unknown-format", () => {
+    inState((state) => {
+      plant(state, "test-design", {
+        "a-v1.json": record({ session: "s1" }),
+        "b-v2.json": recordV2({ session: "s2", commits: ["c".repeat(40)] }),
+        "c-v3.json": JSON.stringify({ format: 3, kind: "build" }),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message: `1 pattern, 0 candidates and 0 cross-skill patterns from 2 records; 1 record refused (1 unknown-format); ${missingFoldersWords(missingWithout("test-design"))}; 0 leftover temp files ignored.`,
+          result: {
+            data: {
+              folders: foldersWithRead("test-design", {
+                records: 2,
+                temps: 0,
+                refused: [{ name: "c-v3.json", problem: "unknown-format" }],
+              }),
+              patterns: [
+                {
+                  signature: "test-design:row.races:not-reached",
+                  origins: 2,
+                  records: [
+                    summary("a-v1.json", "s1"),
+                    summary("b-v2.json", "s2"),
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      });
+    });
+  });
+
+  test("malformed format 2 records report the offending field in pattern list --json", () => {
+    inState((state) => {
+      const parsed: unknown = JSON.parse(recordV2({}));
+      if (typeof parsed !== "object" || parsed === null)
+        throw new Error("Expected JSON object.");
+      const entries = Object.entries(parsed);
+      const base = Object.fromEntries(entries);
+      const withoutKind = Object.fromEntries(
+        entries.filter(([key]) => key !== "kind"),
+      );
+      const withoutCommits = Object.fromEntries(
+        entries.filter(([key]) => key !== "commits"),
+      );
+      plant(state, "test-design", {
+        "a-future-kind.json": JSON.stringify({ ...base, kind: "future" }),
+        "b-missing-kind.json": JSON.stringify(withoutKind),
+        "c-bad-commits.json": JSON.stringify({ ...base, commits: ["ABC"] }),
+        "d-missing-commits.json": JSON.stringify(withoutCommits),
+        "e-bad-mode.json": JSON.stringify({ ...base, mode: "invalid" }),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message: `0 patterns, 0 candidates and 0 cross-skill patterns from 0 records; 5 records refused (4 unparseable, 1 unknown-format); ${missingFoldersWords(missingWithout("test-design"))}; 0 leftover temp files ignored.`,
+          result: {
+            data: {
+              folders: foldersWithRead("test-design", {
+                records: 0,
+                temps: 0,
+                refused: [
+                  {
+                    name: "a-future-kind.json",
+                    problem: "unknown-format",
+                    field: "kind",
+                  },
+                  {
+                    name: "b-missing-kind.json",
+                    problem: "unparseable",
+                    field: "kind",
+                  },
+                  {
+                    name: "c-bad-commits.json",
+                    problem: "unparseable",
+                    field: "commits",
+                  },
+                  {
+                    name: "d-missing-commits.json",
+                    problem: "unparseable",
+                    field: "commits",
+                  },
+                  {
+                    name: "e-bad-mode.json",
+                    problem: "unparseable",
+                    field: "mode",
+                  },
+                ],
+              }),
+            },
+          },
+        },
+      });
+    });
+  });
+
+  test("format 2 review and finding records are read and counted without crashing", () => {
+    inState((state) => {
+      const sha = "a".repeat(40);
+      plant(state, "test-design", {
+        "a-build.json": record({}),
+        "b-review.json": JSON.stringify({
+          format: 2,
+          kind: "review",
+          time: "2026-12-05T09:00:00.000Z",
+          session: { kind: "known", id: "rev-1" },
+          repository: { kind: "known", id: "example/widgets" },
+          skill: "test-design",
+          note: "",
+          reviewed: sha,
+          cleanRules: ["decide.own-data"],
+        }),
+        "c-finding.json": JSON.stringify({
+          format: 2,
+          kind: "finding",
+          source: "review",
+          time: "2026-12-05T09:01:00.000Z",
+          session: { kind: "known", id: "rev-1" },
+          repository: { kind: "known", id: "example/widgets" },
+          skill: "test-design",
+          note: "",
+          priority: "P0",
+          rule: "row.races",
+          gap: "not-reached",
+          why: "Missed a race.",
+          file: "src/app.ts",
+          line: 10,
+          introducedBy: sha,
+        }),
+      });
+      expect(list(state)).toMatchObject({
+        exitCode: 0,
+        envelope: {
+          message: `1 pattern, 0 candidates and 0 cross-skill patterns from 3 records; 0 records refused; ${missingFoldersWords(missingWithout("test-design"))}; 0 leftover temp files ignored.`,
+        },
+      });
+    });
+  });
+
   test("a gap kind on one rule family in two skills is a cross-skill pattern", () => {
     inState((state) => {
       plant(state, "test-design", { "a.json": record({}) });
@@ -206,7 +366,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
                 {
                   key: "row:not-reached",
                   skills: ["node-design", "test-design"],
-                  sessions: 1,
+                  origins: 1,
                   signatures: [
                     "node-design:row.child-process-cost:not-reached",
                     "test-design:row.races:not-reached",
@@ -232,7 +392,7 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
             data: {
               threshold: 3,
               patterns: [],
-              candidates: [{ sessions: 2 }],
+              candidates: [{ origins: 2 }],
             },
           },
         },
@@ -270,14 +430,10 @@ describe("skills-retro pattern list reads every skill's records folder", () => {
   });
 });
 
-test("skills-retro SKILL.md describes candidates relative to the configured threshold", () => {
+test("skills-retro SKILL.md describes candidates by threshold and covers unattributed groups", () => {
   const skill = readFileSync(join(skillFolder, "SKILL.md"), "utf8");
-  expect(skill).toContain("fewer known sessions than the threshold");
+  expect(skill).toContain("fewer distinct origins than the threshold");
   expect(skill).not.toContain("one session so far");
-});
-
-test("skills-retro SKILL.md covers unattributed groups in its steps and completion criterion", () => {
-  const skill = readFileSync(join(skillFolder, "SKILL.md"), "utf8");
   expect(skill).toContain("**Unattributed groups**");
   expect(skill).toMatch(/Done when[\s\S]*unattributed group/);
 });
@@ -287,12 +443,18 @@ test("a copy of skills-retro without node_modules lists patterns from an unrelat
   const elsewhere = testFolder("unrelated-cwd-");
   const state = testFolder("retro-state-");
   try {
-    const copy = join(sterile, "skills-retro");
+    const copy = join(sterile, "skills", "engineering", "skills-retro");
     cpSync(skillFolder, copy, {
       recursive: true,
       filter: (path) =>
         !relative(skillFolder, path).split(sep).includes("node_modules"),
     });
+    const ledgerSkill = join(sterile, "skills", "engineering", "test-design");
+    mkdirSync(ledgerSkill, { recursive: true });
+    writeFileSync(
+      join(ledgerSkill, "rule-ledger.json"),
+      JSON.stringify({ active: ["row.races"], retired: [] }),
+    );
     plant(state, "test-design", { "a.json": record({}) });
     const ran = runCli(
       join(copy, "dist", "cli.mjs"),

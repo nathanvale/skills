@@ -7,7 +7,9 @@
     "skills/*/*/src/**/*.ts",
     "skills/*/*/tests/**/*.ts",
     "hooks/*/*/src/**/*.ts",
-    "hooks/*/*/tests/**/*.ts"
+    "hooks/*/*/tests/**/*.ts",
+    "evals/skill-rules/*/case.ts",
+    "evals/skill-rules/*/sibling/case.ts"
   ],
   "exclude": ["node_modules", "**/node_modules"]
 }

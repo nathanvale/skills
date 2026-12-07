@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Window-system port, opt-in Swift Testing parity and planted faults</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Swift design, lesson 9 · Source: <a href="https://developer.apple.com/documentation/testing">Swift Testing</a>, <a href="https://developer.apple.com/documentation/testing/traits">Traits</a>, <a href="https://developer.apple.com/documentation/testing/parameterizedtesting">Parameterized testing</a>, <a href="https://developer.apple.com/documentation/testing/known-issues">Known issues</a>; AeroSpace <code>AxUiElementMock.swift</code>, <code>dumpAxRecursive.swift</code>; HyperFlow #18, #19, #20, #23, #25</p>
+  <h1>Window-system port, opt-in Swift Testing parity and planted faults</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson you can test macOS window logic fast against one fake, prove real-Mac parity safely behind an opt-in flag, and verify every guard with a disposable planted fault.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Depend on a narrow <code>WindowSystem</code> protocol backed by one <code>FakeWindowSystem</code> and recorded AX tree dumps (AeroSpace's implementation pattern), keeping Swift Testing out of app targets. Run the same scenario table against the real macOS adapter behind <code>@Suite(.serialized)</code> and <code>.enabled(if:)</code>, wrap known layout-dependent failures in <code>withKnownIssue</code>, and prove every new guard red with a disposable one-line planted fault.</p>
+
+<h2>Why it matters</h2>
+<p>Swift Testing runs tests in parallel by default, so unsynchronised tests that focus or move real macOS windows collide with each other and with the developer's desktop. Gating the real suite behind an explicit environment flag (mirroring HyperFlow's <code>HYPERFLOW_REAL_WINDOWS=1</code>) and requiring <code>AXIsProcessTrusted()</code> inside each real-Mac test before touching windows avoids silent skips and sandbox XPC failures (HyperFlow #25). Below the port, capturing real AX tree dumps (for example full-screen windows with subrole <code>AXUnknown</code>) lets adapter tests prove real macOS quirks deterministically without touching live windows. Whenever you change an oracle or add a guard (like an AX call budget), apply a one-line perturbation in a throwaway edit, watch <code>swift test --filter</code> go red with the named failure, and restore with <code>git restore</code>; never leave <code>#if PLANTED_FAULT</code> switches in production code.</p>
+
+<h2>Before and after</h2>
+<p>Before: calls live Accessibility directly in a default parallel test with no opt-in gate or call-budget check.</p>
+<pre><code>import Testing
+
+@Test func raisesChromeWindow() async throws {
+  let system = RealWindowSystem()
+  try await system.focus(bundleId: "com.google.Chrome")
+  #expect(try await system.frontmost()?.bundleId == "com.google.Chrome")
+}</code></pre>
+
+<p>After: shares one scenario table with symbolic targets across the fake and a serialised opt-in real-Mac parity suite, creates test-owned windows to resolve live window numbers, requires trust before touching windows in each real-Mac test, asserts the post-action window result on both adapters, and checks the call budget separately through a counting wrapper.</p>
+<pre><code>import ApplicationServices
+import Foundation
+import Testing
+
+protocol WindowSystem: Sendable {
+  func snapshot() async throws -&gt; [WindowSnapshot]
+  func raise(windowNumber: WindowNumber) async throws
+}
+
+enum FixtureWindow: Sendable {
+  case frontSlot
+  case secondSlot
+}
+
+struct PressScenario: Sendable {
+  let name: String
+  let target: FixtureWindow
+  let maxAxReads: Int
+}
+
+let parityScenarios = [
+  PressScenario(name: "raise-second-slot", target: .secondSlot, maxAxReads: 2),
+]
+
+func runParityScenario(
+  _ scenario: PressScenario,
+  system: some WindowSystem,
+  resolve: (FixtureWindow) throws -&gt; WindowNumber
+) async throws {
+  let target = try resolve(scenario.target)
+  let counter = CountingWindowSystem(wrapping: system)
+  try await counter.raise(windowNumber: target)
+  let after = try await counter.snapshot()
+  #expect(after.first?.number == target)
+  #expect(counter.readCount &lt;= scenario.maxAxReads)
+}
+
+@Suite
+struct FakeWindowParityTests {
+  @Test(arguments: parityScenarios)
+  func scenarioRaisesTargetWithinBudget(_ scenario: PressScenario) async throws {
+    let fixture = FakeWindowFixture.twoWindows()
+    try await runParityScenario(scenario, system: fixture.system) { fixture.windowNumber(for: $0) }
+  }
+}
+
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["HYPERFLOW_REAL_WINDOWS"] == "1"))
+struct RealMacParityTests {
+  private func requireAccessibilityTrust() throws {
+    try #require(
+      AXIsProcessTrusted(),
+      "Grant Accessibility permission to the test host before running HYPERFLOW_REAL_WINDOWS=1."
+    )
+  }
+
+  @Test(arguments: parityScenarios)
+  func scenarioRaisesTargetWithinBudget(_ scenario: PressScenario) async throws {
+    try requireAccessibilityTrust()
+    let fixture = try await RealWindowFixture.launchOwnedWindows()
+    defer { fixture.close() }
+    try await runParityScenario(scenario, system: RealWindowSystem()) { try fixture.windowNumber(for: $0) }
+  }
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why must real-Mac window parity tests carry both <code>@Suite(.serialized)</code> and <code>.enabled(if:)</code>?</summary>
+  <p>Swift Testing executes tests in parallel by default, which races real macOS focus and Spaces. <code>.enabled(if:)</code> keeps live window manipulation opt-in and prevents sandboxed runs from failing silently.</p>
+</details>
+<details>
+  <summary>How do you run a planted-fault check in Swift without a mutation-testing tool?</summary>
+  <p>Make a one-line perturbation in a throwaway edit (for example adding an extra AX read or dropping a timeout), run <code>swift test --filter</code> to confirm the named failure goes red, then run <code>git restore</code> so no fault toggle enters source.</p>
+</details>
+<details>
+  <summary>Why should app targets never <code>import Testing</code>?</summary>
+  <p>Apple's Swift Testing documentation states that <code>Testing</code> belongs only in test targets, never in distributed app or library targets.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://developer.apple.com/documentation/testing/traits">Swift Testing Traits</a>; <a href="https://developer.apple.com/documentation/testing/parameterizedtesting">Parameterized testing</a>; <a href="https://developer.apple.com/documentation/testing/known-issues">Known issues</a>; <a href="https://developer.apple.com/documentation/xctest">XCTest</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people. Examples are illustrative Swift 6 excerpts (not compiled as a standalone binary).
+</footer>
+</main>
+</body>
+</html>

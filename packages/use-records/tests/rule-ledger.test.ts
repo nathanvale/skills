@@ -4,6 +4,7 @@ import {
   parseRuleLedger,
   ruleIdsIn,
   ruleLedgerProblems,
+  ruleLinesIn,
 } from "../src/rule-ledger.ts";
 
 const skillText = [
@@ -35,6 +36,237 @@ describe("ruleIdsIn", () => {
     expect(ruleIdsIn("- `Decide.Clock` text\n| `row.` | x |")).toEqual([
       "Decide.Clock",
       "row.",
+    ]);
+  });
+
+  test("reads ids from numbered list items as well as bullets and table rows across generated inputs", () => {
+    const families = ["decide", "check", "row"] as const;
+    for (let sample = 1; sample <= 25; sample += 1) {
+      const family = families[sample % families.length] ?? "check";
+      const id = `${family}.rule-item-${String(sample)}`;
+      const bullet = `- \`${id}\` Bullet text.`;
+      const numbered = `${String(sample)}. \`${id}\` Numbered text.`;
+      const row = `| \`${id}\` | Cell | Value |`;
+      const prose = `${String(sample)}. Plain numbered prose with \`${id}\` inline.`;
+      expect(ruleIdsIn([bullet, numbered, row, prose].join("\n"))).toEqual([
+        id,
+        id,
+        id,
+      ]);
+    }
+  });
+});
+
+describe("ruleLinesIn", () => {
+  test("captures whole-bullet text including indented continuation lines and fenced code blocks", () => {
+    const markdown = [
+      "## Decide",
+      "",
+      "- `decide.brand` **Brand** every unit.",
+      "",
+      "  ```ts",
+      '  type Milliseconds = number & { readonly __brand: "Milliseconds" };',
+      "",
+      "  function isMilliseconds(v: number): v is Milliseconds {",
+      "    return Number.isInteger(v) && v >= 0;",
+      "  }",
+      "  ```",
+      "",
+      "- `decide.parse` **Parse** at the trust boundary.",
+      "",
+      "## Done",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: [
+          "- `decide.brand` **Brand** every unit.",
+          "",
+          "  ```ts",
+          '  type Milliseconds = number & { readonly __brand: "Milliseconds" };',
+          "",
+          "  function isMilliseconds(v: number): v is Milliseconds {",
+          "    return Number.isInteger(v) && v >= 0;",
+          "  }",
+          "  ```",
+        ].join("\n"),
+      },
+      {
+        id: "decide.parse",
+        text: "- `decide.parse` **Parse** at the trust boundary.",
+      },
+    ]);
+  });
+
+  test("captures numbered items with indented code blocks and single-line table rows without trailing blank lines", () => {
+    const markdown = [
+      "1. `check.accept-dependencies` **Accept dependencies.**",
+      "",
+      "   ```ts",
+      "   function processOrder(order: unknown, gateway: unknown) {}",
+      "   ```",
+      "",
+      "2. `check.return-results` **Return results.**",
+      "",
+      "| Id | You see | Reach for |",
+      "| --- | --- | --- |",
+      "| `row.spawn-env-snapshot` | Spawn without env | Pass explicit env |",
+      "  indented line after table does not attach to row",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "check.accept-dependencies",
+        text: [
+          "1. `check.accept-dependencies` **Accept dependencies.**",
+          "",
+          "   ```ts",
+          "   function processOrder(order: unknown, gateway: unknown) {}",
+          "   ```",
+        ].join("\n"),
+      },
+      {
+        id: "check.return-results",
+        text: "2. `check.return-results` **Return results.**",
+      },
+      {
+        id: "row.spawn-env-snapshot",
+        text: "| `row.spawn-env-snapshot` | Spawn without env | Pass explicit env |",
+      },
+    ]);
+  });
+
+  test("preserves rule text and detects indented-line edits across generated multi-line bullets", () => {
+    const families = ["decide", "check", "row"] as const;
+    for (let sample = 1; sample <= 20; sample += 1) {
+      const family = families[sample % families.length] ?? "decide";
+      const firstId = `${family}.alpha-${String(sample)}`;
+      const secondId = `${family}.beta-${String(sample)}`;
+      const before = [
+        `- \`${firstId}\` First rule ${String(sample)}.`,
+        `  continuation ${String(sample)}`,
+        `- \`${secondId}\` Second rule ${String(sample)}.`,
+      ].join("\n");
+      const after = [
+        `- \`${firstId}\` First rule ${String(sample)}.`,
+        `  continuation ${String(sample)} updated`,
+        `- \`${secondId}\` Second rule ${String(sample)}.`,
+      ].join("\n");
+
+      const beforeEntries = ruleLinesIn(before);
+      const afterEntries = ruleLinesIn(after);
+      expect(beforeEntries.map((entry) => entry.id)).toEqual([
+        firstId,
+        secondId,
+      ]);
+      expect(beforeEntries[0]?.text).not.toBe(afterEntries[0]?.text);
+      expect(beforeEntries[1]?.text).toBe(afterEntries[1]?.text);
+    }
+  });
+
+  test("keeps unindented lazy continuation lines inside bullet and numbered rule items", () => {
+    const markdown = [
+      "- `decide.brand` **Brand** every unit.",
+      "continued without indent on line two",
+      "and line three.",
+      "1. `check.return-results` **Return results.**",
+      "lazy continuation of a numbered item.",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: [
+          "- `decide.brand` **Brand** every unit.",
+          "continued without indent on line two",
+          "and line three.",
+        ].join("\n"),
+      },
+      {
+        id: "check.return-results",
+        text: [
+          "1. `check.return-results` **Return results.**",
+          "lazy continuation of a numbered item.",
+        ].join("\n"),
+      },
+    ]);
+  });
+
+  test("detects edits made only to unindented lazy continuation lines across generated rule items", () => {
+    const families = ["decide", "check", "row"] as const;
+    for (let sample = 1; sample <= 20; sample += 1) {
+      const family = families[sample % families.length] ?? "decide";
+      const firstId = `${family}.lazy-alpha-${String(sample)}`;
+      const secondId = `${family}.lazy-beta-${String(sample)}`;
+      const before = [
+        `- \`${firstId}\` First rule ${String(sample)}.`,
+        `lazy continuation ${String(sample)}`,
+        `- \`${secondId}\` Second rule ${String(sample)}.`,
+      ].join("\n");
+      const after = [
+        `- \`${firstId}\` First rule ${String(sample)}.`,
+        `lazy continuation ${String(sample)} updated`,
+        `- \`${secondId}\` Second rule ${String(sample)}.`,
+      ].join("\n");
+
+      const beforeEntries = ruleLinesIn(before);
+      const afterEntries = ruleLinesIn(after);
+      expect(beforeEntries.map((entry) => entry.id)).toEqual([
+        firstId,
+        secondId,
+      ]);
+      expect(beforeEntries[0]?.text).not.toBe(afterEntries[0]?.text);
+      expect(beforeEntries[1]?.text).toBe(afterEntries[1]?.text);
+    }
+  });
+
+  test("keeps a following heading outside the rule item", () => {
+    const markdown = ["- `decide.brand` **Brand** every unit.", "## Done"].join(
+      "\n",
+    );
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: "- `decide.brand` **Brand** every unit.",
+      },
+    ]);
+  });
+
+  test("keeps a following table row outside the rule item and never continues a table row", () => {
+    const markdown = [
+      "- `decide.brand` **Brand** every unit.",
+      "| Id | You see | Reach for |",
+      "| --- | --- | --- |",
+      "| `row.spawn-env-snapshot` | Spawn without env | Pass explicit env |",
+      "unindented line after table row does not attach",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: "- `decide.brand` **Brand** every unit.",
+      },
+      {
+        id: "row.spawn-env-snapshot",
+        text: "| `row.spawn-env-snapshot` | Spawn without env | Pass explicit env |",
+      },
+    ]);
+  });
+
+  test("stops lazy continuation after a blank line", () => {
+    const markdown = [
+      "- `decide.brand` **Brand** every unit.",
+      "",
+      "Unindented paragraph after a blank line.",
+    ].join("\n");
+
+    expect(ruleLinesIn(markdown)).toEqual([
+      {
+        id: "decide.brand",
+        text: "- `decide.brand` **Brand** every unit.",
+      },
     ]);
   });
 });

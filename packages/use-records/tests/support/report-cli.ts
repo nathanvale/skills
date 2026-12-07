@@ -12,13 +12,21 @@ export type Ran = {
 export type RunOptions = {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
+  readonly timeout?: number;
 };
 
-export function baseEnv(stateHome: string): Record<string, string> {
+export function switchEnv(stateHome: string): Record<string, string> {
   return {
     PATH: process.env.PATH ?? "",
     HOME: stateHome,
     NATHANVALE_SKILLS_STATE_HOME: stateHome,
+  };
+}
+
+export function baseEnv(stateHome: string): Record<string, string> {
+  return {
+    ...switchEnv(stateHome),
+    NATHANVALE_SKILLS_RECORDING: "on",
   };
 }
 
@@ -32,7 +40,8 @@ export function runCli(
     env: options.env,
     stdout: "pipe",
     stderr: "pipe",
-    timeout: 20_000,
+    timeout: options.timeout ?? 20_000,
+    killSignal: "SIGKILL",
   });
   return {
     exitCode: ran.exitCode,

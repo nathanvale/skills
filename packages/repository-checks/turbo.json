@@ -28,7 +28,8 @@
         "$TURBO_ROOT$/config/**",
         "$TURBO_ROOT$/skills/*/*/bunfig.toml",
         "$TURBO_ROOT$/hooks/*/*/bunfig.toml",
-        "$TURBO_ROOT$/packages/*/bunfig.toml"
+        "$TURBO_ROOT$/packages/*/bunfig.toml",
+        "$TURBO_ROOT$/evals/**"
       ]
     }
   }

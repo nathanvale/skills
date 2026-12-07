@@ -5,6 +5,7 @@
   "name": "nathanvale-skills",
   "skills": [
     "./skills/engineering/ci-reproduce",
+    "./skills/engineering/codebase-design",
     "./skills/engineering/frontmatter-design",
     "./skills/engineering/hello-world",
     "./skills/engineering/skills-retro",
@@ -16,6 +17,7 @@
     "./skills/experimental/code-review",
     "./skills/experimental/delivery-slice",
     "./skills/experimental/node-design",
+    "./skills/experimental/swift-design",
     "./skills/experimental/test-runner",
     "./skills/experimental/typescript-design",
     "./skills/productivity/cv-tailor",

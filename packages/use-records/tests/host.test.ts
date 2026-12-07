@@ -2,8 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testFolder } from "@repo/test-support";
-import type { StateRoot } from "../src/host.ts";
-import { repositoryAt, resolveStateRoot, sessionFrom } from "../src/host.ts";
+import type { RecordingOverride, StateRoot } from "../src/host.ts";
+import {
+  baseFrom,
+  recordingFrom,
+  repositoryAt,
+  resolveStateRoot,
+  sessionFrom,
+} from "../src/host.ts";
 
 describe("resolveStateRoot", () => {
   const base = testFolder("state-root-");
@@ -76,6 +82,32 @@ describe("resolveStateRoot", () => {
   });
 });
 
+describe("recordingFrom", () => {
+  const cases: readonly (readonly [
+    string,
+    Readonly<Record<string, string>>,
+    RecordingOverride,
+  ])[] = [
+    ["absent variable is unset", {}, { kind: "unset" }],
+    [
+      "empty variable is unset",
+      { NATHANVALE_SKILLS_RECORDING: "" },
+      { kind: "unset" },
+    ],
+    ["on is on", { NATHANVALE_SKILLS_RECORDING: "on" }, { kind: "on" }],
+    ["off is off", { NATHANVALE_SKILLS_RECORDING: "off" }, { kind: "off" }],
+    [
+      "other value is invalid with its raw text",
+      { NATHANVALE_SKILLS_RECORDING: "ON" },
+      { kind: "invalid", raw: "ON" },
+    ],
+  ];
+
+  test.each(cases)("%s", (_name, env, expected) => {
+    expect(recordingFrom(env)).toEqual(expected);
+  });
+});
+
 describe("sessionFrom", () => {
   test("reads CLAUDE_CODE_SESSION_ID as a known session", () => {
     expect(
@@ -89,6 +121,20 @@ describe("sessionFrom", () => {
     ["with a space", { CLAUDE_CODE_SESSION_ID: "two words" }],
   ])("an %s session variable is an unknown session", (_name, env) => {
     expect(sessionFrom(env)).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("baseFrom", () => {
+  test.each([
+    ["absent variable is null", {}, null],
+    ["empty variable is null", { NATHANVALE_SKILLS_BASE: "" }, null],
+    [
+      "non-empty variable is returned",
+      { NATHANVALE_SKILLS_BASE: "abcdef1234" },
+      "abcdef1234",
+    ],
+  ])("%s", (_name, env, expected) => {
+    expect(baseFrom(env)).toBe(expected);
   });
 });
 

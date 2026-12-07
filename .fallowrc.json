@@ -122,12 +122,21 @@
         "name": "hook",
         "patterns": ["hooks/*/*/src/**"],
         "autoDiscover": ["hooks/coordinator"]
+      },
+      {
+        "name": "eval-pack",
+        "patterns": ["evals/**"]
       }
     ],
     "rules": [
       {
         "from": "internal",
-        "allow": ["internal/test-support", "internal/known-flaky", "skill"]
+        "allow": [
+          "internal/test-support",
+          "internal/known-flaky",
+          "internal/use-records",
+          "skill"
+        ]
       },
       {
         "from": "skill",
@@ -136,6 +145,10 @@
       {
         "from": "hook",
         "allow": ["internal"]
+      },
+      {
+        "from": "eval-pack",
+        "allow": ["internal/use-records"]
       }
     ],
     "coverage": {

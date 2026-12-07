@@ -39,7 +39,7 @@ function briefOf(group: SignatureGroup): string {
     `- Skill: ${group.skill}`,
     `- Rule: ${group.rule}`,
     `- Gap kind: ${group.gap}`,
-    `- Sessions: ${String(group.sessions)}`,
+    `- Origins: ${String(group.origins)}`,
     `- Repositories: ${String(group.repositories)}`,
     "",
     "## What the records say",

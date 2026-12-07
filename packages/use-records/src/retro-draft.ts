@@ -20,8 +20,14 @@ import type { Host } from "./host.ts";
 import { findPatterns } from "./patterns.ts";
 import type { RetroState } from "./retro-pending.ts";
 import { pendingStep } from "./retro-pending.ts";
-import type { RetroDefinition } from "./retro-suite.ts";
-import { plural, readSuite, stateRepair } from "./retro-suite.ts";
+import type { FolderReading, RetroDefinition } from "./retro-suite.ts";
+import {
+  plural,
+  readSuite,
+  resolveRetroHost,
+  resolveSuiteSkills,
+  stateRepair,
+} from "./retro-suite.ts";
 
 const draftRepairs = {
   signature:
@@ -44,6 +50,18 @@ function draftHandoff(reason: string) {
   return {
     handoff: { owner: "human", reason, inspect: [pendingStep] },
   } as const;
+}
+
+function refusedSummary(folders: readonly FolderReading[]): string {
+  const items = folders.flatMap((folder) =>
+    folder.status === "read"
+      ? folder.refused.map(
+          (file) =>
+            `${folder.skill}/${file.name} (${file.problem}${file.field === undefined ? "" : `, field: ${file.field}`})`,
+        )
+      : [],
+  );
+  return items.length === 0 ? "" : ` Refused records: ${items.join(", ")}.`;
 }
 
 function transactionRefusal(kind: string) {
@@ -245,28 +263,24 @@ function makeDraftEvalCommand(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: noEffects },
         );
-      if (!runtimeSupported(host.runtimeVersion))
-        return refuse(
-          "DOMAIN_RUNTIME_UNSUPPORTED",
-          `Bun ${host.runtimeVersion} is not supported. Repair: ${runtimeRepair}`,
-        );
-      if (!host.stateRoot.ok)
-        return refuse(
-          "DOMAIN_RETRO_STATE_ROOT_INVALID",
-          `${host.stateRoot.variable}: ${host.stateRoot.detail} Repair: ${stateRepair}`,
-        );
-      const signature = input.signature;
-      const report = findPatterns(
-        readSuite(host.stateRoot.root, definition.skills, host).records,
-        1,
+      const resolvedHost = resolveRetroHost(
+        host,
+        runtimeSupported,
+        runtimeRepair,
       );
+      if (!resolvedHost.ok)
+        return refuse(resolvedHost.causeCode, resolvedHost.message);
+      const signature = input.signature;
+      const skills = resolveSuiteSkills(definition, host);
+      const suite = readSuite(resolvedHost.stateRoot, skills, host);
+      const report = findPatterns(suite.records, 1);
       const group = [...report.patterns, ...report.unattributed].find(
         (one) => one.signature === signature,
       );
       if (group === undefined)
         return refuse(
           "DOMAIN_RETRO_SIGNATURE_UNKNOWN",
-          `No use record carries ${signature}; nothing was written. Repair: ${draftRepairs.signature}`,
+          `No use record carries ${signature}; nothing was written.${refusedSummary(suite.folders)} Repair: ${draftRepairs.signature}`,
         );
       if (!isFolder(input["--pack"]))
         return refuse(
