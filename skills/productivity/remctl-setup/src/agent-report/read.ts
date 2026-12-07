@@ -6,7 +6,7 @@ import type { AgentReportOutcome } from "./rules.ts";
 import { classifyAgentReportRun } from "./rules.ts";
 
 type ReadAgentReportOptions = {
-  readonly programs: ProgramsCapability;
+  readonly programs: Pick<ProgramsCapability, "inspect">;
   readonly envProgram: ParsedPath;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly executablePath: string;

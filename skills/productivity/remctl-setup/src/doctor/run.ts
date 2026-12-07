@@ -27,7 +27,7 @@ type RunDoctorOptions = {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly latestReleaseUrl: string;
   readonly deadlines: DoctorDeadlines;
-  readonly programs: ProgramsCapability;
+  readonly programs: Pick<ProgramsCapability, "inspect">;
   readonly envProgram: ParsedPath;
 };
 
