@@ -24,6 +24,7 @@
     "./skills/experimental/swift-design",
     "./skills/experimental/test-runner",
     "./skills/experimental/typescript-design",
+    "./skills/productivity/atuin-history",
     "./skills/productivity/cv-tailor",
     "./skills/productivity/imessage-reader",
     "./skills/productivity/linear-intake"
