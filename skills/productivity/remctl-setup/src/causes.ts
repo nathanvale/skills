@@ -29,3 +29,8 @@ export const readOnlyEffects = {
   uncertain: [],
   inventoryComplete: true,
 } as const;
+
+export const OUTPUT_LIMIT_BYTES = 1_048_576;
+
+export const CRASH_REPAIR =
+  "Rerun doctor, and report the crash with its check name if it repeats.";

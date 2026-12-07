@@ -1,5 +1,6 @@
 import type { ProgramResult } from "agent-cli-kernel";
 import type { ProgramDetails } from "agent-cli-kernel/addons/programs";
+import { CRASH_REPAIR } from "../causes.ts";
 
 export type AgentReportCheck = {
   readonly name: string;
@@ -134,8 +135,7 @@ export function classifyAgentReportRun(
     return {
       kind: "failed",
       cause: "check-crashed",
-      repair:
-        "Rerun doctor, and report the crash with its check name if it repeats.",
+      repair: CRASH_REPAIR,
     };
   }
   if (details.timedOut) {

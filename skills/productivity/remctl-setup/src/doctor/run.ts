@@ -2,6 +2,7 @@ import { closeSync, openSync, readSync } from "node:fs";
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
 import { readAgentReport } from "../agent-report/read.ts";
+import { OUTPUT_LIMIT_BYTES } from "../causes.ts";
 import type { DoctorFinding, DoctorStatus } from "./finding.ts";
 import { worstStatus } from "./finding.ts";
 import type { DoctorFacts, IdentityFact } from "./rules.ts";
@@ -13,7 +14,6 @@ import {
   resolveRemctlExecutable,
 } from "./rules.ts";
 
-const OUTPUT_LIMIT_BYTES = 1_048_576;
 const SHEBANG_PROBE_BYTES = 256;
 
 export type DoctorDeadlines = {

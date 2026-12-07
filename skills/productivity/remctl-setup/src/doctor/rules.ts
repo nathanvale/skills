@@ -3,13 +3,11 @@ import type {
   AgentReportCheck,
   AgentReportOutcome,
 } from "../agent-report/rules.ts";
+import { CRASH_REPAIR } from "../causes.ts";
 import type { DoctorFinding, DoctorStatus } from "./finding.ts";
 
 const MCP_DUPLICATE_REASON_PHRASE =
   "duplicates the connection the RemCTL plugin already provides";
-
-const CRASH_REPAIR =
-  "Rerun doctor, and report the crash with its check name if it repeats.";
 
 const NOT_INSTALLED_REPAIR =
   "Download RemCTL-arm64.dmg from the latest release and open 'Install RemCTL' (Intel: clone viticci/remctl, run `xcode-select --install`, then `./install.sh --from-source --bootstrap`).";
@@ -137,7 +135,7 @@ function reducePathToken(token: string): string {
 
 export function cleanPathsInText(text: string): string {
   return text.replace(
-    /(https?:\/\/[^\s"'`)\],;]+)|(?:~\/[^\s"'`)\],;]*|\/[^\s"'`)\],;]+)/g,
+    /(https?:\/\/[^\s"'`)\],;]+)|(?<=^|[\s"'`([=:,;])(?:~[^\s"'`)\],;/]*\/[^\s"'`)\],;]*|\/[^\s"'`)\],;]+)/g,
     (match, url: string | undefined) => {
       if (url !== undefined) return url;
       return reducePathToken(match);
@@ -173,14 +171,6 @@ function mapRemctlCheck(check: AgentReportCheck): DoctorFinding {
       status,
       cause: "mcp-duplicate",
       repair: "remctl mcp remove --client claude-code",
-    };
-  }
-  if (check.detail.includes("targetNotRunning")) {
-    return {
-      check: `remctl:${check.name}`,
-      status,
-      cause: check.name,
-      repair: "open -g -a Reminders",
     };
   }
   const repair =

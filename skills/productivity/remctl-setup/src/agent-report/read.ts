@@ -1,10 +1,9 @@
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
+import { OUTPUT_LIMIT_BYTES } from "../causes.ts";
 import { buildEnvWrapperArgs } from "../doctor/rules.ts";
 import type { AgentReportOutcome } from "./rules.ts";
 import { classifyAgentReportRun } from "./rules.ts";
-
-const OUTPUT_LIMIT_BYTES = 1_048_576;
 
 type ReadAgentReportOptions = {
   readonly programs: ProgramsCapability;

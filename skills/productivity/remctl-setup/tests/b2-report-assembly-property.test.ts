@@ -233,6 +233,13 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
     expect(cleanPathsInText(`Edit ${tildePath} and ${absPath}.`)).toBe(
       "Edit .mcp.json and .mcp.json.",
     );
+    expect(
+      cleanPathsInText(
+        "Clone viticci/remctl, run ./install.sh, see https://github.com/viticci/remctl and ~alice/secret/.mcp.json.",
+      ),
+    ).toBe(
+      "Clone viticci/remctl, run ./install.sh, see https://github.com/viticci/remctl and .mcp.json.",
+    );
 
     const parsed = parseAgentReport(
       JSON.stringify({
