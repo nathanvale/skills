@@ -70,6 +70,13 @@ export default tseslint.config(
   }),
   ...kernelLint({
     rootDir: import.meta.dirname,
+    srcDir: "skills/productivity/atuin-history/src",
+    testDirs: ["skills/productivity/atuin-history/tests"],
+    addons: [],
+    plugin: repository,
+  }),
+  ...kernelLint({
+    rootDir: import.meta.dirname,
     srcDir: "skills/productivity/cv-tailor/src",
     testDirs: ["skills/productivity/cv-tailor/tests"],
     addons: [],
@@ -114,6 +121,7 @@ export default tseslint.config(
       "skills/experimental/bun-design/src/**/*.ts",
       "skills/experimental/node-design/src/**/*.ts",
       "skills/experimental/typescript-design/src/**/*.ts",
+      "skills/productivity/atuin-history/src/**/*.ts",
       "skills/productivity/remctl-setup/src/**/*.ts",
     ],
     plugins: { "@typescript-eslint": tseslint.plugin },

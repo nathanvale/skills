@@ -201,6 +201,17 @@
         "@repo/test-support": "workspace:*",
       },
     },
+    "skills/productivity/atuin-history": {
+      "name": "@repo/atuin-history",
+      "version": "0.0.0",
+      "dependencies": {
+        "agent-cli-kernel": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/bundler": "workspace:*",
+        "@repo/test-support": "workspace:*",
+      },
+    },
     "skills/productivity/cv-tailor": {
       "name": "@repo/cv-tailor",
       "version": "0.0.0",
@@ -359,6 +370,8 @@
     "@pnpm/deps.graph-sequencer": ["@pnpm/deps.graph-sequencer@1100.0.1", "", {}, "sha512-pOr5+q1fLYKwFN3LAJuGZEnfXDcQ73zqgDHMtGy+K+uIoUqyY+6MeDCWFwfu+4EFuq76I5EPFofoNAI+Bmmq4A=="],
 
     "@repo/agent-evals": ["@repo/agent-evals@workspace:packages/agent-evals"],
+
+    "@repo/atuin-history": ["@repo/atuin-history@workspace:skills/productivity/atuin-history"],
 
     "@repo/bun-design": ["@repo/bun-design@workspace:skills/experimental/bun-design"],
 
