@@ -2,7 +2,10 @@ import { contractFor } from "agent-cli-kernel";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { atuinHistoryCauses } from "./causes.ts";
 import type { PathBoundary, ReadHistoryDeadlines } from "./history/read.ts";
-import { createRecentCommand } from "./history/recent.ts";
+import {
+  createRecentCommand,
+  createSearchCommand,
+} from "./history/commands.ts";
 
 export type AtuinHistoryDeadlines = ReadHistoryDeadlines & {
   readonly lookup: number;
@@ -38,17 +41,19 @@ export function createAtuinHistoryCli(
     return contractBoundary;
   };
 
-  const recent = createRecentCommand({
+  const commandDeps = {
     env: options.env,
     execArgv: options.execArgv,
     deadlines: options.deadlines,
     getBoundary,
-  });
+  };
+  const recent = createRecentCommand(commandDeps);
+  const search = createSearchCommand(commandDeps);
 
   const contract = contractFor({
     cli: "atuin-history",
     version: "0.1.0",
-    commands: [recent],
+    commands: [recent, search],
     causes: atuinHistoryCauses,
     installedAddons: ["programs"],
   });

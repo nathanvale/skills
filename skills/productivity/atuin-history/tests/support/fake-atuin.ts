@@ -33,7 +33,43 @@ type FakeAtuinScenario = {
   readonly exitCode?: number;
   readonly stdout?: string;
   readonly stderr?: string;
+  readonly sleepMs?: number;
+  readonly killSignal?: "SIGTERM" | "SIGKILL";
+  readonly stdoutRepeatBytes?: number;
 };
+
+type ParsedEnvelope = {
+  readonly commandIdentity: string;
+  readonly causeCode: string;
+  readonly exitCode: number;
+  readonly message: string;
+  readonly data: unknown;
+};
+
+export function parseEnvelope(stdout: string): ParsedEnvelope {
+  const parsed: unknown = JSON.parse(stdout);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`Expected JSON envelope object, got: ${stdout}`);
+  }
+  const result: unknown = Reflect.get(parsed, "result");
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    throw new Error(`Expected result object in envelope, got: ${stdout}`);
+  }
+  const message: unknown = Reflect.get(parsed, "message");
+  const commandIdentity: unknown = Reflect.get(result, "commandIdentity");
+  const causeCode: unknown = Reflect.get(result, "causeCode");
+  const exitCode: unknown = Reflect.get(result, "exitCode");
+  const data: unknown = Reflect.get(result, "data");
+  if (
+    typeof commandIdentity !== "string" ||
+    typeof causeCode !== "string" ||
+    typeof exitCode !== "number" ||
+    typeof message !== "string"
+  ) {
+    throw new Error(`Malformed envelope result: ${stdout}`);
+  }
+  return { commandIdentity, causeCode, exitCode, message, data };
+}
 
 type FakeAtuinLog = {
   readonly argv: readonly string[];
@@ -48,6 +84,7 @@ type FakeAtuinHarness = {
   readonly root: string;
   readonly binDir: string;
   readonly cwdDir: string;
+  readonly homeDir: string;
   readonly logFile: string;
   readonly spawnMarkerFile: string;
   readonly setScenario: (scenario: FakeAtuinScenario) => void;
@@ -74,6 +111,7 @@ type FakeAtuinHarness = {
 
 const fakeAtuinScript = `
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 
 const scenarioPath = process.argv[2];
 const logPath = process.argv[3];
@@ -94,42 +132,56 @@ appendFileSync(logPath, JSON.stringify(record) + "\\n", "utf8");
 
 const scenario = JSON.parse(readFileSync(scenarioPath, "utf8"));
 
+if (typeof scenario.sleepMs === "number" && scenario.sleepMs > 0) {
+  await delay(scenario.sleepMs);
+}
+
+if (typeof scenario.killSignal === "string") {
+  process.kill(process.pid, scenario.killSignal);
+  await delay(5_000);
+}
+
 if (scenario.requireSession !== false && (!process.env.ATUIN_SESSION || process.env.ATUIN_SESSION === "")) {
-  process.stderr.write(
+  await Bun.write(
+    Bun.stderr,
     " ERROR error=Failed to find $ATUIN_SESSION in the environment. Check that you have correctly set up your shell.\\n" +
     "Error: Failed to find $ATUIN_SESSION in the environment. Check that you have correctly set up your shell.\\n",
   );
-  process.exit(1);
-}
+  process.exitCode = 1;
+} else if (typeof scenario.stdoutRepeatBytes === "number" && scenario.stdoutRepeatBytes > 0) {
+  await Bun.write(Bun.stdout, "x".repeat(scenario.stdoutRepeatBytes));
+  process.exitCode = typeof scenario.exitCode === "number" ? scenario.exitCode : 0;
+} else {
+  if (typeof scenario.stderr === "string" && scenario.stderr.length > 0) {
+    await Bun.write(Bun.stderr, scenario.stderr);
+  }
 
-if (typeof scenario.stderr === "string" && scenario.stderr.length > 0) {
-  process.stderr.write(scenario.stderr);
-}
+  if (typeof scenario.stdout === "string") {
+    if (scenario.stdout.length > 0) {
+      await Bun.write(Bun.stdout, scenario.stdout);
+    }
+    process.exitCode = typeof scenario.exitCode === "number" ? scenario.exitCode : 0;
+  } else {
+    const entries = Array.isArray(scenario.entries) ? scenario.entries : [];
+    let limit = entries.length;
+    const limitIndex = forwardedArgv.indexOf("--limit");
+    if (limitIndex >= 0 && typeof forwardedArgv[limitIndex + 1] === "string") {
+      const parsed = Number.parseInt(forwardedArgv[limitIndex + 1], 10);
+      if (Number.isInteger(parsed) && parsed >= 0) {
+        limit = parsed;
+      }
+    }
 
-if (typeof scenario.stdout === "string") {
-  process.stdout.write(scenario.stdout);
-  process.exit(typeof scenario.exitCode === "number" ? scenario.exitCode : 0);
-}
-
-const entries = Array.isArray(scenario.entries) ? scenario.entries : [];
-let limit = entries.length;
-const limitIndex = forwardedArgv.indexOf("--limit");
-if (limitIndex >= 0 && typeof forwardedArgv[limitIndex + 1] === "string") {
-  const parsed = Number.parseInt(forwardedArgv[limitIndex + 1], 10);
-  if (Number.isInteger(parsed) && parsed >= 0) {
-    limit = parsed;
+    const sliced = entries.slice(0, limit);
+    if (sliced.length === 0) {
+      process.exitCode = typeof scenario.exitCode === "number" ? scenario.exitCode : 1;
+    } else {
+      const payload = sliced.map((entry) => JSON.stringify(entry) + "\\n").join("");
+      await Bun.write(Bun.stdout, payload);
+      process.exitCode = typeof scenario.exitCode === "number" ? scenario.exitCode : 0;
+    }
   }
 }
-
-const sliced = entries.slice(0, limit);
-if (sliced.length === 0) {
-  process.exit(typeof scenario.exitCode === "number" ? scenario.exitCode : 1);
-}
-
-for (const entry of sliced) {
-  process.stdout.write(JSON.stringify(entry) + "\\n");
-}
-process.exit(typeof scenario.exitCode === "number" ? scenario.exitCode : 0);
 `;
 
 function parseFakeAtuinLog(line: string): FakeAtuinLog {
@@ -218,6 +270,7 @@ export function createFakeAtuinHarness(
     root,
     binDir,
     cwdDir,
+    homeDir,
     logFile,
     spawnMarkerFile,
     setScenario: (scenario: FakeAtuinScenario): void => {
