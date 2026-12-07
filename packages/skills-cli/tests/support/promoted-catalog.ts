@@ -67,6 +67,13 @@ export const expectedPromotedSkills = [
     portableCli: "skills/experimental/bun-design/dist/cli.mjs",
   },
   {
+    name: "code-review",
+    bucket: "experimental",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: null,
+  },
+  {
     name: "delivery-slice",
     bucket: "experimental",
     invocation: "model-invoked",
