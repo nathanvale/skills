@@ -105,6 +105,32 @@ function tokenizeCommand(command: string): readonly string[] {
   return state.tokens;
 }
 
+function extractOptionNames(
+  argumentTokens: readonly string[],
+): readonly string[] {
+  const optionNames: string[] = [];
+  const seenOptions = new Set<string>();
+
+  for (const token of argumentTokens) {
+    if (token === "--") {
+      break;
+    }
+    const longMatch = LONG_OPTION_PATTERN.exec(token);
+    const option =
+      longMatch?.[1] !== undefined
+        ? longMatch[1]
+        : SHORT_OPTION_PATTERN.test(token)
+          ? token
+          : undefined;
+    if (option !== undefined && !seenOptions.has(option)) {
+      seenOptions.add(option);
+      optionNames.push(option);
+    }
+  }
+
+  return optionNames;
+}
+
 function commandShape(command: string): CommandShape {
   const tokens = tokenizeCommand(command);
   let programIndex = 0;
@@ -120,26 +146,10 @@ function commandShape(command: string): CommandShape {
     ? rawProgram
     : "<other>";
   const argumentTokens = tokens.slice(programIndex + 1);
-  const optionNames: string[] = [];
-  const seenOptions = new Set<string>();
-
-  for (const token of argumentTokens) {
-    const longMatch = LONG_OPTION_PATTERN.exec(token);
-    const option =
-      longMatch?.[1] !== undefined
-        ? longMatch[1]
-        : SHORT_OPTION_PATTERN.test(token)
-          ? token
-          : undefined;
-    if (option !== undefined && !seenOptions.has(option)) {
-      seenOptions.add(option);
-      optionNames.push(option);
-    }
-  }
 
   return {
     program,
-    optionNames,
+    optionNames: extractOptionNames(argumentTokens),
     argumentCount: argumentTokens.length,
   };
 }
