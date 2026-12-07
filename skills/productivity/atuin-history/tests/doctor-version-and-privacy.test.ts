@@ -18,6 +18,42 @@ import {
   writeFakeVersionAtuin,
 } from "./support/doctor-harness.ts";
 
+const LATEST_RELEASE_BYTE_CAP = 262_144;
+
+function chunkedJsonResponse(
+  tagName: string,
+  targetBytes: number,
+  chunkSize: number,
+): Response {
+  const prefix = `{"tag_name":"${tagName}","pad":"`;
+  const suffix = '"}';
+  const padLength =
+    targetBytes - Buffer.byteLength(prefix) - Buffer.byteLength(suffix);
+  if (padLength < 0) {
+    throw new Error("Target bytes smaller than JSON envelope.");
+  }
+  const fullBytes = new TextEncoder().encode(
+    `${prefix}${"a".repeat(padLength)}${suffix}`,
+  );
+  if (fullBytes.byteLength !== targetBytes) {
+    throw new Error(
+      `Expected ${String(targetBytes)} bytes, got ${String(fullBytes.byteLength)}.`,
+    );
+  }
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let offset = 0; offset < fullBytes.byteLength; offset += chunkSize) {
+        controller.enqueue(fullBytes.subarray(offset, offset + chunkSize));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 describe("A7: doctor version lookup, refusal, and crash isolation", () => {
   test("version check compares numeric semver and warns latest-unknown on 500, malformed, oversized, and stalled servers", async () => {
     const scratch = testFolder("skills-atuin-t4-version-");
@@ -129,6 +165,126 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
         }
       }
     } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("streaming reader warns latest-unknown when chunked response without Content-Length exceeds 256 KiB", async () => {
+    const server = startReleaseServer(() =>
+      chunkedJsonResponse("v18.27.0", 300_000, 32_768),
+    );
+    const scratch = testFolder("skills-atuin-t4-chunked-over-");
+    try {
+      const binDir = join(scratch, "bin");
+      writeFakeVersionAtuin(join(binDir, "atuin"), {
+        stdout: "atuin 18.26.0\n",
+      });
+      const pinFile = join(scratch, "mise.toml");
+      writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
+
+      const run = await runDoctorInProcess({
+        env: { HOME: scratch, PATH: binDir },
+        cwd: scratch,
+        pinFile,
+        latestReleaseUrl: server.url,
+      });
+
+      expect(run.exitCode).toBe(0);
+      const versionCheck = extractDoctorData(run.data).checks[2];
+      expect(versionCheck?.check).toBe("version");
+      expect(versionCheck?.status).toBe("warn");
+      expect(versionCheck?.cause).toBe("latest-unknown");
+    } finally {
+      server.stop();
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("streaming reader accepts exact 262,144-byte chunked body and rejects 262,145-byte chunked body", async () => {
+    const scratch = testFolder("skills-atuin-t4-chunked-boundary-");
+    const exactServer = startReleaseServer(() =>
+      chunkedJsonResponse("v18.27.0", LATEST_RELEASE_BYTE_CAP, 16_384),
+    );
+    const overByOneServer = startReleaseServer(() =>
+      chunkedJsonResponse("v18.27.0", LATEST_RELEASE_BYTE_CAP + 1, 16_384),
+    );
+    try {
+      const binDir = join(scratch, "bin");
+      writeFakeVersionAtuin(join(binDir, "atuin"), {
+        stdout: "atuin 18.26.0\n",
+      });
+      const pinFile = join(scratch, "mise.toml");
+      writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
+
+      const exactRun = await runDoctorInProcess({
+        env: { HOME: scratch, PATH: binDir },
+        cwd: scratch,
+        pinFile,
+        latestReleaseUrl: exactServer.url,
+      });
+      expect(exactRun.exitCode).toBe(0);
+      const exactCheck = extractDoctorData(exactRun.data).checks[2];
+      expect(exactCheck?.status).toBe("warn");
+      expect(exactCheck?.cause).toBe("update-available");
+
+      const overRun = await runDoctorInProcess({
+        env: { HOME: scratch, PATH: binDir },
+        cwd: scratch,
+        pinFile,
+        latestReleaseUrl: overByOneServer.url,
+      });
+      expect(overRun.exitCode).toBe(0);
+      const overCheck = extractDoctorData(overRun.data).checks[2];
+      expect(overCheck?.status).toBe("warn");
+      expect(overCheck?.cause).toBe("latest-unknown");
+    } finally {
+      exactServer.stop();
+      overByOneServer.stop();
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("streaming reader settles under lookup deadline when server stalls mid-body after 200 OK headers", async () => {
+    const server = startReleaseServer(() => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode('{"tag_name":"v18.27.0"'),
+          );
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    const scratch = testFolder("skills-atuin-t4-midbody-stall-");
+    try {
+      const binDir = join(scratch, "bin");
+      writeFakeVersionAtuin(join(binDir, "atuin"), {
+        stdout: "atuin 18.26.0\n",
+      });
+      const pinFile = join(scratch, "mise.toml");
+      writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
+
+      const startedAt = performance.now();
+      const run = await runDoctorInProcess({
+        env: { HOME: scratch, PATH: binDir },
+        cwd: scratch,
+        pinFile,
+        latestReleaseUrl: server.url,
+        deadlines: { atuin: 1_000, lookup: 150 },
+      });
+      const elapsedMs = performance.now() - startedAt;
+
+      expect(elapsedMs).toBeLessThan(2_000);
+      expect(run.exitCode).toBe(0);
+      const versionCheck = extractDoctorData(run.data).checks[2];
+      expect(versionCheck?.check).toBe("version");
+      expect(versionCheck?.status).toBe("warn");
+      expect(versionCheck?.cause).toBe("latest-unknown");
+    } finally {
+      server.stop();
       rmSync(scratch, { recursive: true, force: true });
     }
   });
