@@ -48,6 +48,7 @@ export function createAtuinHistoryCli(
 
   const doctor = createDoctorCommand({
     env: options.env,
+    cwd: options.cwd,
     execArgv: options.execArgv,
     pinFile: options.pinFile,
     latestReleaseUrl: options.latestReleaseUrl,

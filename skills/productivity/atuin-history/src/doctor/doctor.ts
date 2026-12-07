@@ -12,6 +12,7 @@ import { runDoctor } from "./run.ts";
 
 type DoctorCommandDeps = {
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly cwd: string;
   readonly execArgv: readonly string[];
   readonly pinFile: string;
   readonly latestReleaseUrl: string;
@@ -119,6 +120,7 @@ function makeDoctorCommand(deps: DoctorCommandDeps) {
         boundary: deps.getBoundary(),
         signal: context.signal,
         env: deps.env,
+        cwd: deps.cwd,
         execArgv: deps.execArgv,
         pinFile: deps.pinFile,
         latestReleaseUrl: deps.latestReleaseUrl,

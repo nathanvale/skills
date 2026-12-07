@@ -1,9 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
 import { testFolder } from "@repo/test-support";
 import type { DoctorFinding, DoctorStatus } from "../src/doctor/finding.ts";
 import { worstStatus } from "../src/doctor/finding.ts";
+import { resolveRealPathWithAncestors } from "../src/doctor/paths.ts";
 import {
   classifyInstallRoute,
   compareSemver,
@@ -13,6 +21,17 @@ import {
   parseStrictSemver,
   repairForRoute,
 } from "../src/doctor/rules.ts";
+
+describe("doctor rules purity", () => {
+  test("src/doctor/rules.ts contains no node:fs import or process.cwd() call", () => {
+    const rulesSource = readFileSync(
+      resolve(import.meta.dir, "..", "src", "doctor", "rules.ts"),
+      "utf8",
+    );
+    expect(rulesSource).not.toMatch(/from\s+["']node:fs(?:\/promises)?["']/);
+    expect(rulesSource).not.toContain("process.cwd");
+  });
+});
 
 describe("doctor worstStatus ranking", () => {
   test("ranks fail > warn > ok > skipped across all pairs", () => {
@@ -164,81 +183,105 @@ describe("doctor pin TOML parsing", () => {
   });
 });
 
-describe("doctor displayPath and route classification", () => {
-  test("displayPath shortens real paths inside home and returns basename outside", () => {
-    const scratch = testFolder("skills-atuin-t4-display-");
+describe("doctor displayPath and route classification (pure)", () => {
+  test("displayPath shortens resolved paths inside home and returns basename outside", () => {
+    const home = "/virtual/real-home";
+    const insideFile = "/virtual/real-home/.config/mise/config.toml";
+    const siblingFile = "/virtual/real-home2/config.toml";
+
+    expect(displayPath(home, insideFile)).toBe("~/.config/mise/config.toml");
+    expect(displayPath(home, home)).toBe("~");
+    expect(displayPath(home, siblingFile)).toBe("config.toml");
+    expect(displayPath(undefined, insideFile)).toBe("config.toml");
+  });
+
+  test("classifyInstallRoute applies first-match precedence across all five routes", () => {
+    const home = "/virtual/home";
+    const installerBinDir = `${home}/.atuin/bin`;
+    const miseDataDir = `${home}/.local/share/mise`;
+    const homebrewPrefix = "/virtual/brew";
+    const installerBin = `${installerBinDir}/atuin`;
+    const miseBin = `${miseDataDir}/installs/atuin/18.26.0/atuin`;
+    const brewBin = `${homebrewPrefix}/Cellar/atuin/18.26.0/atuin`;
+    const otherBin = "/virtual/usr-local/bin/atuin";
+
+    expect(
+      classifyInstallRoute(installerBin, {
+        installerBinDir,
+        miseDataDir,
+        miseGlobalConfigFile: undefined,
+        homebrewPrefix,
+      }),
+    ).toBe("installer");
+    expect(
+      classifyInstallRoute(miseBin, {
+        installerBinDir,
+        miseDataDir,
+        miseGlobalConfigFile: `${home}/.config/mise/config.toml`,
+        homebrewPrefix,
+      }),
+    ).toBe("mise-managed");
+    expect(
+      classifyInstallRoute(miseBin, {
+        installerBinDir,
+        miseDataDir,
+        miseGlobalConfigFile: undefined,
+        homebrewPrefix,
+      }),
+    ).toBe("mise");
+    expect(
+      classifyInstallRoute(brewBin, {
+        installerBinDir,
+        miseDataDir,
+        miseGlobalConfigFile: undefined,
+        homebrewPrefix,
+      }),
+    ).toBe("homebrew");
+    expect(
+      classifyInstallRoute(otherBin, {
+        installerBinDir,
+        miseDataDir,
+        miseGlobalConfigFile: undefined,
+        homebrewPrefix,
+      }),
+    ).toBe("other");
+
+    const managedRepair = repairForRoute({
+      route: "mise-managed",
+      pin: "18.26.0",
+      home,
+      miseGlobalConfigFile: `${home}/.config/mise/config.toml`,
+    });
+    expect(managedRepair).toContain("~/.config/mise/config.toml");
+    expect(managedRepair).not.toContain("mise use -g");
+  });
+});
+
+describe("doctor async path resolution", () => {
+  test("resolveRealPathWithAncestors follows symlinks, preserves missing tails, and uses injected cwd", async () => {
+    const scratch = testFolder("skills-atuin-t4-paths-");
     try {
       const realHome = join(scratch, "real-home");
       const linkedHome = join(scratch, "linked-home");
-      const siblingHome = join(scratch, "real-home2");
       mkdirSync(join(realHome, ".config", "mise"), { recursive: true });
-      mkdirSync(siblingHome, { recursive: true });
       symlinkSync(realHome, linkedHome);
 
       const insideFile = join(realHome, ".config", "mise", "config.toml");
       writeFileSync(insideFile, "", "utf8");
-      const missingInside = join(linkedHome, ".config", "mise", "missing.toml");
-      const siblingFile = join(siblingHome, "config.toml");
-      writeFileSync(siblingFile, "", "utf8");
+      const canonicalRealHome = realpathSync(realHome);
 
-      expect(displayPath(linkedHome, insideFile)).toBe(
-        "~/.config/mise/config.toml",
-      );
-      expect(displayPath(realHome, missingInside)).toBe(
-        "~/.config/mise/missing.toml",
-      );
-      expect(displayPath(realHome, siblingFile)).toBe("config.toml");
-      expect(displayPath(undefined, insideFile)).toBe("config.toml");
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
-
-  test("classifyInstallRoute applies first-match precedence across all five routes", () => {
-    const scratch = testFolder("skills-atuin-t4-route-");
-    try {
-      const home = join(scratch, "home");
-      const installerBin = join(home, ".atuin", "bin", "atuin");
-      const miseBin = join(
-        home,
-        ".local",
-        "share",
-        "mise",
-        "installs",
-        "atuin",
-        "18.26.0",
-        "atuin",
-      );
-      const customBrew = join(scratch, "brew");
-      const brewBin = join(customBrew, "Cellar", "atuin", "18.26.0", "atuin");
-      const otherBin = join(scratch, "usr-local", "bin", "atuin");
-
-      expect(classifyInstallRoute(installerBin, { HOME: home })).toBe(
-        "installer",
-      );
       expect(
-        classifyInstallRoute(miseBin, {
-          HOME: home,
-          MISE_GLOBAL_CONFIG_FILE: join(home, ".config", "mise", "config.toml"),
-        }),
-      ).toBe("mise-managed");
-      expect(classifyInstallRoute(miseBin, { HOME: home })).toBe("mise");
+        await resolveRealPathWithAncestors(
+          "./linked-home/.config/mise/config.toml",
+          scratch,
+        ),
+      ).toBe(join(canonicalRealHome, ".config", "mise", "config.toml"));
       expect(
-        classifyInstallRoute(brewBin, {
-          HOME: home,
-          HOMEBREW_PREFIX: customBrew,
-        }),
-      ).toBe("homebrew");
-      expect(classifyInstallRoute(otherBin, { HOME: home })).toBe("other");
-
-      const managedRepair = repairForRoute({
-        route: "mise-managed",
-        pin: "18.26.0",
-        home,
-        miseGlobalConfigFile: join(home, ".config", "mise", "config.toml"),
-      });
-      expect(managedRepair).toContain("~/.config/mise/config.toml");
-      expect(managedRepair).not.toContain("mise use -g");
+        await resolveRealPathWithAncestors(
+          "./linked-home/.config/mise/missing.toml",
+          scratch,
+        ),
+      ).toBe(join(canonicalRealHome, ".config", "mise", "missing.toml"));
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }

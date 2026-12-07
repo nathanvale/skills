@@ -185,6 +185,7 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
         boundary: runtime.contract.boundary,
         signal: new AbortController().signal,
         env: { HOME: scratch, PATH: binDir },
+        cwd: scratch,
         execArgv: ["--no-env-file"],
         pinFile,
         latestReleaseUrl: "http://127.0.0.1:1/unused",

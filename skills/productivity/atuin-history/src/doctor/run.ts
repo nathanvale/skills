@@ -8,6 +8,8 @@ import type {
   DoctorStatus,
 } from "./finding.ts";
 import { worstStatus } from "./finding.ts";
+import type { ResolvedDoctorPaths } from "./paths.ts";
+import { resolveDoctorPaths, resolveRealPathWithAncestors } from "./paths.ts";
 import type { SemverVersion } from "./rules.ts";
 import {
   MINIMUM_ATUIN_VERSION,
@@ -21,7 +23,6 @@ import {
   parsePinToml,
   parseStrictSemver,
   repairForRoute,
-  resolveRealPathWithAncestors,
 } from "./rules.ts";
 
 const OUTPUT_LIMIT_BYTES = 1_048_576;
@@ -38,6 +39,7 @@ type RunDoctorDeps = {
   readonly boundary: PathBoundary;
   readonly signal: AbortSignal;
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly cwd: string;
   readonly execArgv: readonly string[];
   readonly pinFile: string;
   readonly latestReleaseUrl: string;
@@ -57,7 +59,7 @@ type InstalledOutcome =
       readonly ok: true;
       readonly finding: DoctorFinding;
       readonly version: SemverVersion;
-      readonly atuinPath: string;
+      readonly realBinaryPath: string;
     }
   | {
       readonly ok: false;
@@ -137,6 +139,7 @@ function pinFailureFinding(
 async function checkInstalled(
   deps: RunDoctorDeps,
   loadedPin: LoadedPin,
+  resolvedPaths: ResolvedDoctorPaths,
 ): Promise<InstalledOutcome> {
   const atuinPath = Bun.which("atuin", { PATH: deps.env.PATH ?? "" });
   if (atuinPath === null || atuinPath.includes("=")) {
@@ -206,9 +209,12 @@ async function checkInstalled(
     };
   }
 
+  const realBinaryPath = await resolveRealPathWithAncestors(
+    atuinPath,
+    deps.cwd,
+  );
   if (compareSemver(parsedVersion, MINIMUM_ATUIN_VERSION) < 0) {
-    const realBinaryPath = resolveRealPathWithAncestors(atuinPath);
-    const route = classifyInstallRoute(realBinaryPath, deps.env);
+    const route = classifyInstallRoute(realBinaryPath, resolvedPaths);
     const targetPin = loadedPin.ok
       ? loadedPin.raw
       : MINIMUM_ATUIN_VERSION_STRING;
@@ -221,8 +227,8 @@ async function checkInstalled(
         repair: repairForRoute({
           route,
           pin: targetPin,
-          home: deps.env.HOME,
-          miseGlobalConfigFile: deps.env.MISE_GLOBAL_CONFIG_FILE,
+          home: resolvedPaths.home,
+          miseGlobalConfigFile: resolvedPaths.miseGlobalConfigFile,
         }),
       },
     };
@@ -236,14 +242,14 @@ async function checkInstalled(
       cause: "installed-ok",
     },
     version: parsedVersion,
-    atuinPath,
+    realBinaryPath,
   };
 }
 
 function checkPin(
   installed: InstalledOutcome,
   loadedPin: LoadedPin,
-  deps: RunDoctorDeps,
+  resolvedPaths: ResolvedDoctorPaths,
 ): DoctorFinding {
   if (!installed.ok) {
     return {
@@ -253,17 +259,20 @@ function checkPin(
     };
   }
   if (!loadedPin.ok) {
-    return pinFailureFinding(loadedPin.kind, deps.env.HOME, deps.pinFile);
+    return pinFailureFinding(
+      loadedPin.kind,
+      resolvedPaths.home,
+      resolvedPaths.pinFile,
+    );
   }
-  const realBinaryPath = resolveRealPathWithAncestors(installed.atuinPath);
-  const route = classifyInstallRoute(realBinaryPath, deps.env);
+  const route = classifyInstallRoute(installed.realBinaryPath, resolvedPaths);
   return buildPinComparisonFinding({
     installedVersion: installed.version,
     pinVersion: loadedPin.version,
     pinRaw: loadedPin.raw,
     route,
-    home: deps.env.HOME,
-    miseGlobalConfigFile: deps.env.MISE_GLOBAL_CONFIG_FILE,
+    home: resolvedPaths.home,
+    miseGlobalConfigFile: resolvedPaths.miseGlobalConfigFile,
   });
 }
 
@@ -329,6 +338,7 @@ const LATEST_UNKNOWN_FINDING: DoctorFinding = {
 async function checkVersion(
   loadedPin: LoadedPin,
   deps: RunDoctorDeps,
+  resolvedPaths: ResolvedDoctorPaths,
 ): Promise<DoctorFinding> {
   if (!loadedPin.ok) {
     return {
@@ -396,8 +406,8 @@ async function checkVersion(
   return buildVersionComparisonFinding({
     pinVersion: loadedPin.version,
     latestVersion,
-    home: deps.env.HOME,
-    pinFile: deps.pinFile,
+    home: resolvedPaths.home,
+    pinFile: resolvedPaths.pinFile,
   });
 }
 
@@ -428,10 +438,15 @@ export async function runDoctor(
     return { ok: false, kind: "no-env-file-required" };
   }
 
-  const loadedPin = await loadPinFile(deps.pinFile);
+  const resolvedPaths = await resolveDoctorPaths({
+    cwd: deps.cwd,
+    env: deps.env,
+    pinFile: deps.pinFile,
+  });
+  const loadedPin = await loadPinFile(resolvedPaths.pinFile);
   let installedOutcome: InstalledOutcome;
   try {
-    installedOutcome = await checkInstalled(deps, loadedPin);
+    installedOutcome = await checkInstalled(deps, loadedPin, resolvedPaths);
   } catch {
     installedOutcome = {
       ok: false,
@@ -440,10 +455,10 @@ export async function runDoctor(
   }
 
   const pinFinding = await runSafeCheck("pin", () =>
-    checkPin(installedOutcome, loadedPin, deps),
+    checkPin(installedOutcome, loadedPin, resolvedPaths),
   );
   const versionFinding = await runSafeCheck("version", () =>
-    checkVersion(loadedPin, deps),
+    checkVersion(loadedPin, deps, resolvedPaths),
   );
 
   const checks: readonly DoctorFinding[] = [

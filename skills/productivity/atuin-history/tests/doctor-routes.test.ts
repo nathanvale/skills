@@ -317,4 +317,43 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("resolves relative pinFile and HOME against injected cwd rather than process.cwd()", async () => {
+    const server = startReleaseServer(() =>
+      Response.json({ tag_name: "v18.27.0" }),
+    );
+    const scratch = testFolder("skills-atuin-t4-cwd-");
+    try {
+      const realHome = join(scratch, "user-home");
+      const binDir = join(realHome, ".atuin", "bin");
+      writeFakeVersionAtuin(join(binDir, "atuin"), {
+        stdout: "atuin 18.26.0 (NO_GIT)\n",
+      });
+      const nestedPin = join(realHome, "skill", "mise.toml");
+      mkdirSync(dirname(nestedPin), { recursive: true });
+      writeFileSync(nestedPin, '[tools]\natuin = "18.26.0"\n', "utf8");
+
+      const run = await runDoctorInProcess({
+        env: { HOME: "./user-home", PATH: binDir },
+        cwd: scratch,
+        pinFile: "./user-home/skill/mise.toml",
+        latestReleaseUrl: server.url,
+      });
+
+      expect(run.exitCode).toBe(0);
+      const data = extractDoctorData(run.data);
+      expect(data.checks[1]).toEqual({
+        check: "pin",
+        status: "ok",
+        cause: "pin-matched",
+        route: "installer",
+      });
+      expect(data.checks[2]?.status).toBe("warn");
+      expect(data.checks[2]?.cause).toBe("update-available");
+      expect(data.checks[2]?.repair).toContain("~/skill/mise.toml");
+    } finally {
+      server.stop();
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });

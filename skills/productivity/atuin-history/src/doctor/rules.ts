@@ -1,5 +1,4 @@
-import { realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename } from "node:path";
 import type { AtuinInstallRoute, DoctorFinding } from "./finding.ts";
 
 export type SemverVersion = {
@@ -85,28 +84,6 @@ export function compareSemver(
   return 0;
 }
 
-export function resolveRealPathWithAncestors(targetPath: string): string {
-  const absolute = resolve(targetPath);
-  const tailSegments: string[] = [];
-  let cursor = absolute;
-
-  while (true) {
-    try {
-      const resolved = realpathSync(cursor);
-      return tailSegments.length === 0
-        ? resolved
-        : join(resolved, ...tailSegments.reverse());
-    } catch {
-      const parent = dirname(cursor);
-      if (parent === cursor) {
-        return absolute;
-      }
-      tailSegments.push(basename(cursor));
-      cursor = parent;
-    }
-  }
-}
-
 function splitPathSegments(filePath: string): readonly string[] {
   return filePath.split(/[\\/]+/).filter((segment) => segment.length > 0);
 }
@@ -129,42 +106,13 @@ function hasSegmentPrefix(
   return true;
 }
 
-function isInsideRealPath(parentPath: string, childPath: string): boolean {
-  const parentSegments = splitPathSegments(
-    resolveRealPathWithAncestors(parentPath),
-  );
-  const childSegments = splitPathSegments(
-    resolveRealPathWithAncestors(childPath),
-  );
+function isInsidePath(realParentPath: string, realChildPath: string): boolean {
+  const parentSegments = splitPathSegments(realParentPath);
+  const childSegments = splitPathSegments(realChildPath);
   return hasSegmentPrefix(parentSegments, childSegments);
 }
 
-export function displayPath(
-  home: string | undefined,
-  targetPath: string,
-): string {
-  const normalizedHome = nonEmptyEnv(home);
-  if (normalizedHome === undefined) {
-    return basename(targetPath);
-  }
-  const homeSegments = splitPathSegments(
-    resolveRealPathWithAncestors(normalizedHome),
-  );
-  const targetSegments = splitPathSegments(
-    resolveRealPathWithAncestors(targetPath),
-  );
-  if (!hasSegmentPrefix(homeSegments, targetSegments)) {
-    return basename(targetPath);
-  }
-  const relativeSegments = targetSegments.slice(homeSegments.length);
-  return relativeSegments.length === 0
-    ? "~"
-    : `~/${relativeSegments.join("/")}`;
-}
-
-type RouteEnv = Readonly<Record<string, string | undefined>>;
-
-function nonEmptyEnv(value: string | undefined): string | undefined {
+export function nonEmptyEnv(value: string | undefined): string | undefined {
   if (value === undefined) {
     return undefined;
   }
@@ -172,33 +120,53 @@ function nonEmptyEnv(value: string | undefined): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+export function displayPath(
+  realHome: string | undefined,
+  realTargetPath: string,
+): string {
+  const normalizedHome = nonEmptyEnv(realHome);
+  if (normalizedHome === undefined) {
+    return basename(realTargetPath);
+  }
+  const homeSegments = splitPathSegments(normalizedHome);
+  const targetSegments = splitPathSegments(realTargetPath);
+  if (!hasSegmentPrefix(homeSegments, targetSegments)) {
+    return basename(realTargetPath);
+  }
+  const relativeSegments = targetSegments.slice(homeSegments.length);
+  return relativeSegments.length === 0
+    ? "~"
+    : `~/${relativeSegments.join("/")}`;
+}
+
+export type ResolvedRouteRoots = {
+  readonly installerBinDir: string | undefined;
+  readonly miseDataDir: string | undefined;
+  readonly miseGlobalConfigFile: string | undefined;
+  readonly homebrewPrefix: string;
+};
+
 export function classifyInstallRoute(
   realBinaryPath: string,
-  env: RouteEnv,
+  roots: ResolvedRouteRoots,
 ): AtuinInstallRoute {
-  const home = nonEmptyEnv(env.HOME);
   if (
-    home !== undefined &&
-    isInsideRealPath(join(home, ".atuin", "bin"), realBinaryPath)
+    roots.installerBinDir !== undefined &&
+    isInsidePath(roots.installerBinDir, realBinaryPath)
   ) {
     return "installer";
   }
 
-  const miseDataDir =
-    nonEmptyEnv(env.MISE_DATA_DIR) ??
-    (home !== undefined ? join(home, ".local", "share", "mise") : undefined);
   if (
-    miseDataDir !== undefined &&
-    isInsideRealPath(miseDataDir, realBinaryPath)
+    roots.miseDataDir !== undefined &&
+    isInsidePath(roots.miseDataDir, realBinaryPath)
   ) {
-    return nonEmptyEnv(env.MISE_GLOBAL_CONFIG_FILE) !== undefined
+    return nonEmptyEnv(roots.miseGlobalConfigFile) !== undefined
       ? "mise-managed"
       : "mise";
   }
 
-  const homebrewPrefix =
-    nonEmptyEnv(env.HOMEBREW_PREFIX) ?? ["", "opt", "homebrew"].join("/");
-  if (isInsideRealPath(homebrewPrefix, realBinaryPath)) {
+  if (isInsidePath(roots.homebrewPrefix, realBinaryPath)) {
     return "homebrew";
   }
 
