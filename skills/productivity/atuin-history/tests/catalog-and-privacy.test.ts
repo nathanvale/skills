@@ -14,7 +14,12 @@ import { repositoryRoot, testFolder } from "@repo/test-support";
 
 function collectPackageFiles(rootDir: string): string[] {
   const files: string[] = [];
-  const skipNames = new Set(["node_modules", ".coverage", ".turbo"]);
+  const skipNames = new Set([
+    "node_modules",
+    ".coverage",
+    ".turbo",
+    ".test-results",
+  ]);
   const walk = (currentDir: string): void => {
     for (const name of readdirSync(currentDir)) {
       if (skipNames.has(name)) continue;
@@ -166,6 +171,26 @@ describe("A10: manifests, READMEs, SKILL.md, and privacy scan", () => {
       const scan = scanFolderForPrivacyHits(scratch, forbiddenPrivacyTokens());
       expect(scan.fileCount).toBe(1);
       expect(scan.hits.length).toBeGreaterThan(0);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("privacy scan ignores .test-results from prior CI JUnit runs", () => {
+    const scratch = testFolder("skills-atuin-fix2-test-results-");
+    try {
+      mkdirSync(join(scratch, "src"), { recursive: true });
+      mkdirSync(join(scratch, ".test-results"), { recursive: true });
+      writeFileSync(join(scratch, "src", "main.ts"), "export {};\n", "utf8");
+      writeFileSync(
+        join(scratch, ".test-results", "junit.xml"),
+        "<testsuites></testsuites>\n",
+        "utf8",
+      );
+      const scan = scanFolderForPrivacyHits(scratch, forbiddenPrivacyTokens());
+      expect(scan.fileCount).toBe(1);
+      expect(scan.files).toEqual(["src/main.ts"]);
+      expect(scan.hits).toEqual([]);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
