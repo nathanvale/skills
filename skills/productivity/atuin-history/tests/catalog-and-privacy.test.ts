@@ -14,7 +14,7 @@ import { repositoryRoot, testFolder } from "@repo/test-support";
 
 function collectPackageFiles(rootDir: string): string[] {
   const files: string[] = [];
-  const skipNames = new Set(["node_modules", ".coverage"]);
+  const skipNames = new Set(["node_modules", ".coverage", ".turbo"]);
   const walk = (currentDir: string): void => {
     for (const name of readdirSync(currentDir)) {
       if (skipNames.has(name)) continue;
