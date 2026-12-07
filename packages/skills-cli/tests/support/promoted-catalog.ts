@@ -122,6 +122,13 @@ export const expectedPromotedSkills = [
     promoted: true,
     portableCli: null,
   },
+  {
+    name: "remctl-setup",
+    bucket: "productivity",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/productivity/remctl-setup/dist/cli.mjs",
+  },
 ] as const;
 
 export const lessonSkillFolders = [

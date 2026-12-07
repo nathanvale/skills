@@ -44,7 +44,8 @@
       "./skills/experimental/typescript-design",
       "./skills/productivity/cv-tailor",
       "./skills/productivity/imessage-reader",
-      "./skills/productivity/linear-intake"
+      "./skills/productivity/linear-intake",
+      "./skills/productivity/remctl-setup"
     ],
     "extensions": [],
     "prompts": [],

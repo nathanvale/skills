@@ -14,6 +14,10 @@ export const helloWorld = {
   build: "@repo/hello-world#build",
   test: "@repo/hello-world#test",
 } as const;
+const remctlSetup = {
+  build: "@repo/remctl-setup#build",
+  test: "@repo/remctl-setup#test",
+} as const;
 const useRecordsTest = "@repo/use-records#test";
 export const agentEvalsTest = "@repo/agent-evals#test";
 export const repositoryChecksTest = "@repo/repository-checks#test";
@@ -44,6 +48,8 @@ export const bundledPackageTasks: readonly string[] = [
   googleContacts.test,
   helloWorld.build,
   helloWorld.test,
+  remctlSetup.build,
+  remctlSetup.test,
 ];
 
 export const useRecordsDependents: readonly string[] = [

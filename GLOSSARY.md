@@ -202,3 +202,23 @@ _Avoid_: score, grade, pass rate
 **Redundant case**:
 An **Eval case** whose `no-skill` trials pass 5 of 5: `verdict()` labels it `"redundant: the model already applies this rule"`, marking it as a candidate for deletion. It takes precedence over `false-alarm` so it never counts as one.
 _Avoid_: trivial case, baseline pass
+
+**RemCTL agent report**:
+RemCTL's `doctor --for-agent --json` output, parsed in one module (`src/agent-report/rules.ts`) into readiness, host team ID and check rows.
+_Avoid_: remctl doctor JSON, raw doctor output
+
+**Readiness gate**:
+`access.effective.ready` in a **RemCTL agent report**, paired with `capabilityHost.fullReady` to decide whether RemCTL is ready for agents.
+_Avoid_: ready flag, effective flag
+
+**Attended step**:
+A setup step only the person at the Mac can do, because macOS reserves it for them, such as the password prompt, Gatekeeper's Open, a Reminders or Automation Allow, adding the host in Full Disk Access, or clicking Install in Raycast; an agent names it and waits.
+_Avoid_: manual step, human step, interactive prompt
+
+**Doctor finding**:
+One row `{ check, status, cause, repair }` that a skill's `doctor` emits, with `status` of `ok`, `warn`, `fail` or `skipped` and a non-empty `cause` and `repair` on every `warn` and `fail`.
+_Avoid_: doctor row, check result
+
+**Worst status**:
+The highest severity across a list of **Doctor finding**s, ordered `fail` over `warn` over `ok` over `skipped`.
+_Avoid_: overall status, rollup status

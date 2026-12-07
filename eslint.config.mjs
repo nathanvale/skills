@@ -77,6 +77,13 @@ export default tseslint.config(
   }),
   ...kernelLint({
     rootDir: import.meta.dirname,
+    srcDir: "skills/productivity/remctl-setup/src",
+    testDirs: ["skills/productivity/remctl-setup/tests"],
+    addons: [],
+    plugin: repository,
+  }),
+  ...kernelLint({
+    rootDir: import.meta.dirname,
     srcDir: "packages/use-records/src",
     testDirs: ["packages/use-records/tests"],
     addons: [],
@@ -107,6 +114,7 @@ export default tseslint.config(
       "skills/experimental/bun-design/src/**/*.ts",
       "skills/experimental/node-design/src/**/*.ts",
       "skills/experimental/typescript-design/src/**/*.ts",
+      "skills/productivity/remctl-setup/src/**/*.ts",
     ],
     plugins: { "@typescript-eslint": tseslint.plugin },
     rules: {
