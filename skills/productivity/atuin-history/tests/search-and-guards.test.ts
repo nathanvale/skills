@@ -150,16 +150,27 @@ describe("A2: search and base input guards", () => {
     });
     try {
       const cases = [
-        ["search", "--json"],
-        ["search", "--json", "--"],
-        ["search", "--json", "--", ""],
+        {
+          args: ["search", "--json"],
+          expectedMessage: "The required argument query is missing.",
+        },
+        {
+          args: ["search", "--json", "--"],
+          expectedMessage: "The required argument query is missing.",
+        },
+        {
+          args: ["search", "--json", "--", ""],
+          expectedMessage:
+            "The argument query must be 1 to 512 characters long.",
+        },
       ] as const;
 
-      for (const args of cases) {
-        const run = harness.runBundle([...args]);
+      for (const item of cases) {
+        const run = harness.runBundle([...item.args]);
         expect(run.exitCode).toBe(2);
         const envelope = parseEnvelope(run.stdout);
         expect(envelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
+        expect(envelope.message).toBe(item.expectedMessage);
       }
       expect(harness.hasSpawned()).toBe(false);
     } finally {
@@ -183,6 +194,9 @@ describe("A2: search and base input guards", () => {
         expect(run.exitCode).toBe(2);
         const envelope = parseEnvelope(run.stdout);
         expect(envelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
+        expect(envelope.message).toBe(
+          "The invocation has more arguments than this command accepts.",
+        );
       }
       expect(harness.hasSpawned()).toBe(false);
     } finally {
@@ -217,30 +231,56 @@ describe("A2: search and base input guards", () => {
       }
 
       const logsBeforeRefusals = harness.readLogs().length;
-      for (const invalidLimit of ["0", "51", "x", "-1", "1.5"]) {
+      const invalidLimits = [
+        {
+          value: "0",
+          expectedMessage:
+            "The option --limit must be a whole number from 1 to 50.",
+        },
+        {
+          value: "51",
+          expectedMessage:
+            "The option --limit must be a whole number from 1 to 50.",
+        },
+        {
+          value: "x",
+          expectedMessage: "The option --limit must be a whole number.",
+        },
+        {
+          value: "-1",
+          expectedMessage:
+            "The option --limit must be a whole number from 1 to 50.",
+        },
+        {
+          value: "1.5",
+          expectedMessage: "The option --limit must be a whole number.",
+        },
+      ] as const;
+
+      for (const item of invalidLimits) {
         const recentRun = harness.runBundle([
           "recent",
           "--limit",
-          invalidLimit,
+          item.value,
           "--json",
         ]);
         expect(recentRun.exitCode).toBe(2);
-        expect(parseEnvelope(recentRun.stdout).causeCode).toBe(
-          "USAGE_INVALID_INVOCATION",
-        );
+        const recentEnvelope = parseEnvelope(recentRun.stdout);
+        expect(recentEnvelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
+        expect(recentEnvelope.message).toBe(item.expectedMessage);
 
         const searchRun = harness.runBundle([
           "search",
           "--limit",
-          invalidLimit,
+          item.value,
           "--json",
           "--",
           "deploy",
         ]);
         expect(searchRun.exitCode).toBe(2);
-        expect(parseEnvelope(searchRun.stdout).causeCode).toBe(
-          "USAGE_INVALID_INVOCATION",
-        );
+        const searchEnvelope = parseEnvelope(searchRun.stdout);
+        expect(searchEnvelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
+        expect(searchEnvelope.message).toBe(item.expectedMessage);
       }
       expect(harness.readLogs()).toHaveLength(logsBeforeRefusals);
     } finally {
@@ -259,15 +299,20 @@ describe("A2: search and base input guards", () => {
 
       for (const option of options) {
         for (const badValue of badValues) {
+          const expectedMessage =
+            badValue.length === 0
+              ? `The option ${option} must be 1 to 256 characters long.`
+              : `The option ${option} must match the pattern ^[^-].*.`;
+
           const recentEq = harness.runBundle([
             "recent",
             `${option}=${badValue}`,
             "--json",
           ]);
           expect(recentEq.exitCode).toBe(2);
-          expect(parseEnvelope(recentEq.stdout).causeCode).toBe(
-            "USAGE_INVALID_INVOCATION",
-          );
+          const recentEqEnvelope = parseEnvelope(recentEq.stdout);
+          expect(recentEqEnvelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
+          expect(recentEqEnvelope.message).toBe(expectedMessage);
 
           const searchEq = harness.runBundle([
             "search",
@@ -277,11 +322,40 @@ describe("A2: search and base input guards", () => {
             "deploy",
           ]);
           expect(searchEq.exitCode).toBe(2);
-          expect(parseEnvelope(searchEq.stdout).causeCode).toBe(
-            "USAGE_INVALID_INVOCATION",
-          );
+          const searchEqEnvelope = parseEnvelope(searchEq.stdout);
+          expect(searchEqEnvelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
+          expect(searchEqEnvelope.message).toBe(expectedMessage);
         }
       }
+
+      const recentSpaced = harness.runBundle([
+        "recent",
+        "--after",
+        "-x",
+        "--json",
+      ]);
+      expect(recentSpaced.exitCode).toBe(2);
+      const recentSpacedEnvelope = parseEnvelope(recentSpaced.stdout);
+      expect(recentSpacedEnvelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
+      expect(recentSpacedEnvelope.message).toBe(
+        "The option --after must match the pattern ^[^-].*.",
+      );
+
+      const searchSpaced = harness.runBundle([
+        "search",
+        "--after",
+        "-x",
+        "--json",
+        "--",
+        "deploy",
+      ]);
+      expect(searchSpaced.exitCode).toBe(2);
+      const searchSpacedEnvelope = parseEnvelope(searchSpaced.stdout);
+      expect(searchSpacedEnvelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
+      expect(searchSpacedEnvelope.message).toBe(
+        "The option --after must match the pattern ^[^-].*.",
+      );
+
       expect(harness.hasSpawned()).toBe(false);
     } finally {
       harness.cleanup();
