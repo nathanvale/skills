@@ -220,9 +220,9 @@ The relative relation between a **History entry**'s working directory and the ca
 _Avoid_: Path tag, scope label
 
 **Atuin pin**:
-The Atuin version recorded under `[tools]` in `skills/productivity/atuin-history/mise.toml` (for example `atuin = "18.26.0"`), compared against the installed and latest Atuin by `atuin-history doctor`. **Pin** stays the kernel pin.
+The Atuin version recorded under `[tools]` in `skills/productivity/atuin-history/mise.toml` (for example `atuin = "18.26.0"`), compared against the installed and latest Atuin by `atuin-history doctor`. Pin (the kernel glossary's term) stays the kernel pin.
 _Avoid_: Pin (bare), version lock
 
 **Worst status**:
-The highest-severity status across a run's **Doctor finding**s (`fail` > `warn` > `ok`), reported by `atuin-history doctor` instead of **Verdict**.
+The highest-severity status across a run's **Doctor finding**s (`fail` > `warn` > `ok` > `skipped`, with `skipped` lowest, below `ok`), reported by `atuin-history doctor` instead of **Verdict**.
 _Avoid_: Verdict, overall grade
