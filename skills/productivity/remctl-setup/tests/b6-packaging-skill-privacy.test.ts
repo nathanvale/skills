@@ -93,22 +93,27 @@ describe("B6: manifests, READMEs, SKILL.md walkthrough, and privacy scan", () =>
     expect(skillMd).not.toMatch(/[\u2013\u2014]/);
     expect(skillMd).toContain("bun --no-env-file");
     expect(skillMd).toContain("dist/cli.mjs doctor");
-    expect(skillMd).toContain("installed");
-    expect(skillMd).toContain("identity");
-    expect(skillMd).toContain("ready");
-    expect(skillMd).toContain("version");
 
-    expect(skillMd).toContain("Gatekeeper");
-    expect(skillMd).toContain("Mac password");
-    expect(skillMd).toContain("Reminders");
-    expect(skillMd).toContain("Automation");
-    expect(skillMd).toContain("Full Disk Access");
+    expect(skillMd).toMatch(/^### 1\..*`worst` is `ok`/m);
+    expect(skillMd).toMatch(/^### 2\..*`installed` or `identity` fails/m);
+    expect(skillMd).toMatch(/^### 3\..*`ready` or a permission finding fails/m);
+    expect(skillMd).toMatch(/^### 4\..*Connect AI apps/m);
+    expect(skillMd).toMatch(/^### 5\..*`version` warns `behind-latest`/m);
+
+    const step2Match = /^### 2\.[\s\S]*?(?=^### 3\.)/m.exec(skillMd);
+    expect(step2Match).not.toBeNull();
+    const step2Body = step2Match?.[0] ?? "";
+    expect(step2Body).toMatch(/^1\.\s+\*\*Gatekeeper's Open\*\*/m);
+    expect(step2Body).toMatch(/^2\.\s+\*\*Mac password\*\*/m);
+    expect(step2Body).toMatch(/^3\.\s+\*\*Reminders Allow\*\*/m);
+    expect(step2Body).toMatch(/^4\.\s+\*\*Automation Allow\*\*/m);
+    expect(step2Body).toMatch(/^5\.\s+\*\*Full Disk Access\*\*/m);
 
     expect(skillMd).toContain(
       'launchctl kickstart -k "gui/$(id -u)/net.macstories.remctl.capability-host"',
     );
     expect(skillMd).toContain("remctl onboard --json --no-mcp");
-    expect(skillMd).not.toMatch(/`remctl onboard`/);
+    expect(skillMd).not.toMatch(/\bremctl onboard(?!\s+--json\s+--no-mcp)\b/);
 
     expect(skillMd).toContain("claude plugin marketplace add viticci/remctl");
     expect(skillMd).toContain("claude plugin install remctl@remctl");
