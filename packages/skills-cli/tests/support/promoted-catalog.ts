@@ -109,6 +109,13 @@ export const expectedPromotedSkills = [
     portableCli: "skills/experimental/typescript-design/dist/cli.mjs",
   },
   {
+    name: "atuin-history",
+    bucket: "productivity",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/productivity/atuin-history/dist/cli.mjs",
+  },
+  {
     name: "cv-tailor",
     bucket: "productivity",
     invocation: "model-invoked",

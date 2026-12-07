@@ -2,6 +2,10 @@ export const reground = {
   build: "@repo/coordinator-reground#build",
   test: "@repo/coordinator-reground#test",
 } as const;
+const atuinHistory = {
+  build: "@repo/atuin-history#build",
+  test: "@repo/atuin-history#test",
+} as const;
 export const cvTailor = {
   build: "@repo/cv-tailor#build",
   test: "@repo/cv-tailor#test",
@@ -38,6 +42,8 @@ export const bundledPackageTasks: readonly string[] = [
   ...reportingSkillTasks,
   reground.build,
   reground.test,
+  atuinHistory.build,
+  atuinHistory.test,
   cvTailor.build,
   cvTailor.test,
   googleContacts.build,

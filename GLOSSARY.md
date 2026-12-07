@@ -120,8 +120,12 @@ A kind of **Fitness function** that blocks a change when it fails, such as a com
 _Avoid_: Guard (a check inside the code under test)
 
 **Finding**:
-One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding is part of a **Review mode** report; a Doctor finding such as **Dependency advisory** comes from the repository doctor.
+One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding is part of a **Review mode** report; for checks emitted by the repository doctor or the `atuin-history` doctor, see **Doctor finding**.
 _Avoid_: Issue; correction (for the smallest fix)
+
+**Doctor finding**:
+One check result reported by either the repository doctor (such as **Dependency advisory**) or the `atuin-history` doctor (`{ check, status, cause, repair }`).
+_Avoid_: Health check, diagnostic item
 
 **Rule id**:
 The short stable id, such as `decide.tag`, `check.masked-guard` or `row.child-process-cost`, that opens each Decide line, review checklist line and **Situations table** row of test-design, typescript-design, node-design and bun-design. Its first word is its family: `decide`, `check` or `row`. A **Use record** names rules by it.
@@ -202,3 +206,23 @@ _Avoid_: score, grade, pass rate
 **Redundant case**:
 An **Eval case** whose `no-skill` trials pass 5 of 5: `verdict()` labels it `"redundant: the model already applies this rule"`, marking it as a candidate for deletion. It takes precedence over `false-alarm` so it never counts as one.
 _Avoid_: trivial case, baseline pass
+
+**History entry**:
+One redacted Atuin shell history row returned by `atuin-history`: time, exit status, semantic outcome, duration in milliseconds, author kind, shell, **Location marker**, and **Shape**. Raw commands, arguments, paths, hosts, users, and sessions never appear.
+_Avoid_: Command record, history item
+
+**Shape**:
+The privacy-bounded summary of a shell command derived by the `atuin-history` tokeniser and allow-list: allow-listed program name (or `<other>`), de-duplicated option names, and argument count.
+_Avoid_: Redacted command, command signature
+
+**Location marker**:
+The relative relation between a **History entry**'s working directory and the caller's folder (`directory`, `workspace`, `elsewhere`, or `unknown`), emitted by `atuin-history` in place of any filesystem path.
+_Avoid_: Path tag, scope label
+
+**Atuin pin**:
+The Atuin version recorded under `[tools]` in `skills/productivity/atuin-history/mise.toml` (for example `atuin = "18.26.0"`), compared against the installed and latest Atuin by `atuin-history doctor`. Pin (the kernel glossary's term) stays the kernel pin.
+_Avoid_: Pin (bare), version lock
+
+**Worst status**:
+The highest-severity status across a run's **Doctor finding**s (`fail` > `warn` > `ok` > `skipped`, with `skipped` lowest, below `ok`), reported by `atuin-history doctor` instead of **Verdict**.
+_Avoid_: Verdict, overall grade
