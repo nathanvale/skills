@@ -358,7 +358,7 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
   test("readHistory honors result.outputTruncated even when programDetails is absent", async () => {
     const harness = createFakeAtuinHarness({ requireSession: true });
     try {
-      const stubPrograms: ProgramsCapability = {
+      const stubPrograms: Pick<ProgramsCapability, "inspect"> = {
         inspect: () =>
           Promise.resolve({
             exitCode: 0,
@@ -367,7 +367,6 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
             stderr: "",
             outputTruncated: true,
           }),
-        run: () => Promise.reject(new Error("Unexpected programs.run call")),
       };
       const runtime = createAtuinHistoryCli({
         env: harness.closedEnv(),

@@ -24,7 +24,7 @@ export type ReadHistoryDeadlines = {
 };
 
 type ReadHistoryDeps = {
-  readonly programs: ProgramsCapability;
+  readonly programs: Pick<ProgramsCapability, "inspect">;
   readonly boundary: PathBoundary;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly execArgv: readonly string[];
