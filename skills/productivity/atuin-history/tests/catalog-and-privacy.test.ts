@@ -55,19 +55,25 @@ function forbiddenPrivacyTokens(): readonly string[] {
 function scanFolderForPrivacyHits(
   rootDir: string,
   tokens: readonly string[],
-): { readonly fileCount: number; readonly hits: readonly string[] } {
+): {
+  readonly fileCount: number;
+  readonly files: readonly string[];
+  readonly hits: readonly string[];
+} {
   const files = collectPackageFiles(rootDir);
+  const relativeFiles: string[] = [];
   const hits: string[] = [];
   for (const filePath of files) {
     const text = readFileSync(filePath, "utf8");
     const rel = relative(rootDir, filePath);
+    relativeFiles.push(rel);
     for (const token of tokens) {
       if (text.includes(token)) {
         hits.push(`${rel} contains ${token}`);
       }
     }
   }
-  return { fileCount: files.length, hits };
+  return { fileCount: files.length, files: relativeFiles, hits };
 }
 
 describe("A10: manifests, READMEs, SKILL.md, and privacy scan", () => {
@@ -139,7 +145,11 @@ describe("A10: manifests, READMEs, SKILL.md, and privacy scan", () => {
       packageRoot,
       forbiddenPrivacyTokens(),
     );
-    expect(scan.fileCount).toBeGreaterThanOrEqual(8);
+    expect(scan.fileCount).toBe(15);
+    expect(scan.files).toContain("dist/cli.mjs");
+    expect(scan.files).toContain("src/main.ts");
+    expect(scan.files).toContain("SKILL.md");
+    expect(scan.files).toContain("mise.toml");
     expect(scan.hits).toEqual([]);
   });
 
