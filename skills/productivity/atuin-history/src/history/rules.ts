@@ -48,25 +48,29 @@ const SHORT_OPTION_PATTERN = /^-[A-Za-z]$/;
 type TokenizeState = {
   readonly tokens: string[];
   token: string;
+  hasToken: boolean;
   quote: "'" | '"' | undefined;
   escaped: boolean;
 };
 
 function flushToken(state: TokenizeState): void {
-  if (state.token !== "") {
+  if (state.hasToken) {
     state.tokens.push(state.token);
     state.token = "";
+    state.hasToken = false;
   }
 }
 
 function advanceTokenize(state: TokenizeState, character: string): void {
   if (state.escaped) {
     state.token += character;
+    state.hasToken = true;
     state.escaped = false;
     return;
   }
   if (character === "\\" && state.quote !== "'") {
     state.escaped = true;
+    state.hasToken = true;
     return;
   }
   if (state.quote !== undefined) {
@@ -79,6 +83,7 @@ function advanceTokenize(state: TokenizeState, character: string): void {
   }
   if (character === "'" || character === '"') {
     state.quote = character;
+    state.hasToken = true;
     return;
   }
   if (/\s/.test(character)) {
@@ -86,12 +91,14 @@ function advanceTokenize(state: TokenizeState, character: string): void {
     return;
   }
   state.token += character;
+  state.hasToken = true;
 }
 
 function tokenizeCommand(command: string): readonly string[] {
   const state: TokenizeState = {
     tokens: [],
     token: "",
+    hasToken: false,
     quote: undefined,
     escaped: false,
   };
@@ -100,6 +107,7 @@ function tokenizeCommand(command: string): readonly string[] {
   }
   if (state.escaped) {
     state.token += "\\";
+    state.hasToken = true;
   }
   flushToken(state);
   return state.tokens;

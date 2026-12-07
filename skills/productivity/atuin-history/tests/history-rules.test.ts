@@ -62,3 +62,35 @@ describe("commandShape option terminator privacy boundary", () => {
     }
   });
 });
+
+describe("tokenizeCommand empty quoted arguments", () => {
+  test("preserves empty double-quoted argument in git commit -m", () => {
+    const entry = parseSingleCommand('git commit -m ""');
+    expect(entry.program).toBe("git");
+    expect(entry.optionNames).toEqual(["-m"]);
+    expect(entry.argumentCount).toBe(3);
+  });
+
+  test("preserves empty quoted arguments in printf while ignoring repeated whitespace", () => {
+    const entry = parseSingleCommand("printf   '%s'   \"\"   ''   ");
+    expect(entry.program).toBe("printf");
+    expect(entry.optionNames).toEqual([]);
+    expect(entry.argumentCount).toBe(3);
+  });
+
+  test("generated empty quoted argument counts match across single and double quotes with extra spaces", () => {
+    const quoteForms = ['""', "''"] as const;
+    for (const quoteForm of quoteForms) {
+      for (const count of [1, 2, 3]) {
+        const repeatedArgs = Array.from(
+          { length: count },
+          () => quoteForm,
+        ).join("   ");
+        const entry = parseSingleCommand(`  cmd   ${repeatedArgs}  `);
+        expect(entry.program).toBe("cmd");
+        expect(entry.optionNames).toEqual([]);
+        expect(entry.argumentCount).toBe(count);
+      }
+    }
+  });
+});
