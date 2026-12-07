@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
 import { basename, join } from "node:path";
 import { repositoryRoot } from "@repo/test-support";
 import { packageRoot } from "./support/fake-remctl.ts";
@@ -30,10 +31,39 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function addCandidateUsername(
+  candidates: Set<string>,
+  value: string | undefined,
+): void {
+  if (value !== undefined && value.length > 1 && value !== "unknown") {
+    candidates.add(value);
+  }
+}
+
+function collectRunnerUsernames(
+  env: Readonly<Record<string, string | undefined>>,
+  homeDir: string,
+): readonly string[] {
+  const candidates = new Set<string>();
+  addCandidateUsername(candidates, env.USER);
+  addCandidateUsername(candidates, env.LOGNAME);
+  try {
+    addCandidateUsername(candidates, userInfo().username);
+  } catch {
+    void 0;
+  }
+  const usersPrefix = ["", "Users", ""].join("/");
+  const homePrefix = ["", "home", ""].join("/");
+  if (homeDir.startsWith(usersPrefix) || homeDir.startsWith(homePrefix)) {
+    addCandidateUsername(candidates, basename(homeDir));
+  }
+  return [...candidates];
+}
+
 function scanTextForLeaks(
   content: string,
   runnerHome: string | undefined,
-  runnerUser: string | undefined,
+  runnerUsers: readonly string[],
 ): string[] {
   const leaks: string[] = [];
   const forbiddenPatterns: readonly (readonly [string, RegExp])[] = [
@@ -48,12 +78,21 @@ function scanTextForLeaks(
   if (runnerHome !== undefined && runnerHome.length > 1) {
     if (content.includes(runnerHome)) leaks.push("runner-home");
   }
-  if (runnerUser !== undefined && runnerUser.length > 1) {
+  for (const runnerUser of runnerUsers) {
+    if (runnerUser.length <= 1) continue;
     const escapedUser = escapeRegExp(runnerUser);
     const identityPattern = new RegExp(
-      `(?:\\/(?:Users|home)\\/${escapedUser}(?:\\/|$)|~${escapedUser}(?:\\/|$)|\\b(?:USER|LOGNAME|HOME)=${escapedUser}\\b|${escapedUser}@[a-zA-Z0-9.-]+)`,
+      `(?:\\/(?:Users|home)\\/${escapedUser}(?:\\/|[\\s"'` +
+        "`" +
+        `.,:;!?)\\]}]|$)|~${escapedUser}(?:\\/|[\\s"'` +
+        "`" +
+        `.,:;!?)\\]}]|$)|\\b(?:USER|LOGNAME|HOME)=${escapedUser}\\b|${escapedUser}@[a-zA-Z0-9.-]+)`,
+      "m",
     );
-    if (identityPattern.test(content)) leaks.push("runner-user-identity");
+    if (identityPattern.test(content)) {
+      leaks.push("runner-user-identity");
+      break;
+    }
   }
   return leaks;
 }
@@ -128,10 +167,32 @@ describe("B6: manifests, READMEs, SKILL.md walkthrough, and privacy scan", () =>
   });
 
   test("whole-package privacy scan finds no host paths or runner identity leaks, and catches a planted leak", () => {
+    const runnerHome = process.env.HOME ?? homedir();
+    const runnerUsers = collectRunnerUsernames(process.env, runnerHome);
+    expect(runnerHome.length).toBeGreaterThan(1);
+    expect(runnerUsers.length).toBeGreaterThan(0);
+
+    const primaryUser = runnerUsers[0] ?? "";
     const plantedSample = `path: ${["", "Users", "example", "file"].join("/")}`;
+    expect(scanTextForLeaks(plantedSample, runnerHome, runnerUsers)).toContain(
+      "users-root",
+    );
     expect(
-      scanTextForLeaks(plantedSample, process.env.HOME, process.env.USER),
-    ).toContain("users-root");
+      scanTextForLeaks(`home: ${runnerHome}`, runnerHome, runnerUsers),
+    ).toContain("runner-home");
+    expect(
+      scanTextForLeaks(
+        `See ~${primaryUser} in prose.`,
+        runnerHome,
+        runnerUsers,
+      ),
+    ).toContain("runner-user-identity");
+    expect(
+      scanTextForLeaks(`Check ~${primaryUser}.`, runnerHome, runnerUsers),
+    ).toContain("runner-user-identity");
+    expect(
+      scanTextForLeaks(`Open ~${primaryUser}/notes`, runnerHome, runnerUsers),
+    ).toContain("runner-user-identity");
 
     const files = walkPackageFiles(packageRoot);
     expect(files.length).toBeGreaterThan(0);
@@ -142,11 +203,7 @@ describe("B6: manifests, READMEs, SKILL.md walkthrough, and privacy scan", () =>
     for (const file of files) {
       if (basename(file) === "b6-packaging-skill-privacy.test.ts") continue;
       const content = readFileSync(file, "utf8");
-      const leaks = scanTextForLeaks(
-        content,
-        process.env.HOME,
-        process.env.USER,
-      );
+      const leaks = scanTextForLeaks(content, runnerHome, runnerUsers);
       if (leaks.length > 0) {
         findings.push({ file: basename(file), leaks });
       }
