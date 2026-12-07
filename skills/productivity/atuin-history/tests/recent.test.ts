@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   createFakeAtuinHarness,
   makeFixtureEntry,
@@ -348,6 +350,46 @@ describe("A3: session route and env isolation", () => {
       expect(logs[0]?.atuinQuery).toBeNull();
       expect(logs[0]?.atuinSession).not.toBe(plantedSession);
       expect(logs[0]?.atuinSession ?? "").toMatch(UUID_PATTERN);
+      expect(logs[0]?.path).toBe(harness.closedEnv().PATH);
+    } finally {
+      harness.cleanup();
+    }
+  });
+
+  test("planted .env PATH pointing at a decoy atuin is ignored when PATH is absent", () => {
+    const harness = createFakeAtuinHarness({
+      requireSession: true,
+      entries: [makeFixtureEntry()],
+    });
+    try {
+      const decoyBin = join(harness.root, "decoy-bin");
+      const decoyMarker = join(harness.root, "decoy.marker");
+      const decoyAtuin = join(decoyBin, "atuin");
+      mkdirSync(decoyBin, { recursive: true });
+      writeFileSync(
+        decoyAtuin,
+        [
+          "#!/bin/sh",
+          `printf 'decoy\\n' > "${decoyMarker}"`,
+          "exit 0",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      chmodSync(decoyAtuin, 0o755);
+
+      const envExecutable = Bun.which("env");
+      const envDir = envExecutable !== null ? dirname(envExecutable) : "";
+      const decoyPath = envDir !== "" ? `${decoyBin}:${envDir}` : decoyBin;
+      harness.writeDotEnv(`PATH=${decoyPath}\n`);
+      const run = harness.runBundle(["recent", "--json"], {
+        envOverrides: { PATH: undefined },
+      });
+      expect(existsSync(decoyMarker)).toBe(false);
+      expect(harness.hasSpawned()).toBe(false);
+      expect(run.exitCode).toBe(3);
+      const envelope = parseEnvelope(run.stdout);
+      expect(envelope.causeCode).toBe("DOMAIN_ATUIN_HISTORY_ATUIN_NOT_FOUND");
     } finally {
       harness.cleanup();
     }
