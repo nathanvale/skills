@@ -77,7 +77,7 @@ const KNOWN_SHELLS: ReadonlyMap<string, HistoryShell> = new Map([
 
 const ENV_ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=.*/;
 const PROGRAM_ALLOW_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
-const LONG_OPTION_PATTERN = /^(--[A-Za-z0-9][A-Za-z0-9-]*)(?:=.*)?$/;
+const LONG_OPTION_PATTERN = /^(--[A-Za-z0-9][A-Za-z0-9-]*)(?:=|$)/;
 const SHORT_OPTION_PATTERN = /^-[A-Za-z]$/;
 
 type TokenizeState = {

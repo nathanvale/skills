@@ -197,6 +197,15 @@ describe("A6: tokeniser parity with atuin-agent-history.sh and entry fields", ()
         },
       },
       {
+        label: "long option with multiline =value preserves option name",
+        command: 'git commit --message="a\nb"',
+        expected: {
+          program: "git",
+          optionNames: ["--message"],
+          argumentCount: 2,
+        },
+      },
+      {
         label:
           "combined short flags like -la are not extracted as single-letter options",
         command: "ls -la -h --all",
