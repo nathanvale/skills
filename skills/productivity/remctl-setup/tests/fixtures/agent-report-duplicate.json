@@ -1,0 +1,40 @@
+{
+  "ok": true,
+  "warnings": 1,
+  "failures": 0,
+  "access": {
+    "requestedMode": "capability-host",
+    "direct": {
+      "ready": false
+    },
+    "effective": {
+      "route": "capability-host",
+      "ready": true
+    }
+  },
+  "capabilityHost": {
+    "fullReady": true,
+    "app": {
+      "installed": true,
+      "signature": {
+        "valid": true,
+        "identifier": "net.macstories.remctl.capability-host",
+        "teamID": "4W35M4UN6R"
+      }
+    }
+  },
+  "checks": [
+    {
+      "name": "effective_access",
+      "status": "ok",
+      "detail": "route=capability-host; ready=yes",
+      "fix": null
+    },
+    {
+      "name": "mcp_clients",
+      "status": "warn",
+      "detail": "MCP connection duplicates the connection the RemCTL plugin already provides: Claude Code",
+      "fix": "Run `remctl mcp install` to update the connected apps."
+    }
+  ]
+}

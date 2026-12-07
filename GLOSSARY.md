@@ -206,7 +206,6 @@ _Avoid_: score, grade, pass rate
 **Redundant case**:
 An **Eval case** whose `no-skill` trials pass 5 of 5: `verdict()` labels it `"redundant: the model already applies this rule"`, marking it as a candidate for deletion. It takes precedence over `false-alarm` so it never counts as one.
 _Avoid_: trivial case, baseline pass
-
 **History entry**:
 One redacted Atuin shell history row returned by `atuin-history`: time, exit status, semantic outcome, duration in milliseconds, author kind, shell, **Location marker**, and **Shape**. Raw commands, arguments, paths, hosts, users, and sessions never appear.
 _Avoid_: Command record, history item
@@ -224,5 +223,17 @@ The Atuin version recorded under `[tools]` in `skills/productivity/atuin-history
 _Avoid_: Pin (bare), version lock
 
 **Worst status**:
-The highest-severity status across a run's **Doctor finding**s (`fail` > `warn` > `ok` > `skipped`, with `skipped` lowest, below `ok`), reported by `atuin-history doctor` instead of **Verdict**.
+The highest-severity status across a run's **Doctor finding**s (`fail` > `warn` > `ok` > `skipped`, with `skipped` lowest, below `ok`), reported by a skill's `doctor` instead of **Verdict**.
 _Avoid_: Verdict, overall grade
+
+**RemCTL agent report**:
+RemCTL's `doctor --for-agent --json` output, parsed in one module (`src/agent-report/rules.ts`) into readiness, host team ID and check rows.
+_Avoid_: remctl doctor JSON, raw doctor output
+
+**Readiness gate**:
+`access.effective.ready` in a **RemCTL agent report**, paired with `capabilityHost.fullReady` to decide whether RemCTL is ready for agents.
+_Avoid_: ready flag, effective flag
+
+**Attended step**:
+A setup step only the person at the Mac can do, because macOS reserves it for them, such as the password prompt, Gatekeeper's Open, a Reminders or Automation Allow, adding the host in Full Disk Access, or clicking Install in Raycast; an agent names it and waits.
+_Avoid_: manual step, human step, interactive prompt
