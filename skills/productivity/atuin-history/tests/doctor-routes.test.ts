@@ -12,59 +12,52 @@ import {
 
 type RouteCase = {
   readonly route: AtuinInstallRoute;
-  readonly binaryRelPath: readonly string[];
+  readonly binaryRelPath: string;
   readonly useCustomBrew?: boolean;
   readonly useManagedConfig?: boolean;
   readonly expectedRepairFragment: string;
   readonly forbiddenRepairFragment?: string;
 };
 
+const MISE_BIN_REL = join(
+  "user-home",
+  ".local",
+  "share",
+  "mise",
+  "installs",
+  "atuin",
+  "18.26.0",
+  "atuin",
+);
+
 const ROUTE_CASES: readonly RouteCase[] = [
   {
     route: "installer",
-    binaryRelPath: ["user-home", ".atuin", "bin", "atuin"],
+    binaryRelPath: join("user-home", ".atuin", "bin", "atuin"),
     expectedRepairFragment: "atuin update --version 18.26.0",
   },
   {
     route: "mise-managed",
-    binaryRelPath: [
-      "user-home",
-      ".local",
-      "share",
-      "mise",
-      "installs",
-      "atuin",
-      "18.26.0",
-      "atuin",
-    ],
+    binaryRelPath: MISE_BIN_REL,
     useManagedConfig: true,
     expectedRepairFragment: "~/.config/mise/config.toml",
     forbiddenRepairFragment: "mise use -g",
   },
   {
     route: "mise",
-    binaryRelPath: [
-      "user-home",
-      ".local",
-      "share",
-      "mise",
-      "installs",
-      "atuin",
-      "18.26.0",
-      "atuin",
-    ],
+    binaryRelPath: MISE_BIN_REL,
     expectedRepairFragment: "mise use -g atuin@18.26.0",
     forbiddenRepairFragment: "Install mise",
   },
   {
     route: "homebrew",
-    binaryRelPath: ["opt-homebrew", "Cellar", "atuin", "18.26.0", "atuin"],
+    binaryRelPath: join("opt-homebrew", "Cellar", "atuin", "18.26.0", "atuin"),
     useCustomBrew: true,
     expectedRepairFragment: "brew upgrade atuin",
   },
   {
     route: "other",
-    binaryRelPath: ["standalone", "bin", "atuin"],
+    binaryRelPath: join("standalone", "bin", "atuin"),
     expectedRepairFragment: "Install mise, then run: mise use -g atuin@18.26.0",
   },
 ];
@@ -100,7 +93,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
         const pinFile = join(scratch, "mise.toml");
         writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
 
-        const realBinary = join(scratch, ...spec.binaryRelPath);
+        const realBinary = join(scratch, spec.binaryRelPath);
         const linkDir = join(scratch, "symlink-bin");
         mkdirSync(linkDir, { recursive: true });
         writeFakeVersionAtuin(realBinary, {
