@@ -9,7 +9,6 @@ function parseSingleCommand(
     readonly duration_ns?: unknown;
     readonly author_kind?: unknown;
     readonly shell?: unknown;
-    readonly requestedAuthor?: string;
   } = {},
 ): HistoryEntry {
   const row = JSON.stringify({
@@ -21,9 +20,7 @@ function parseSingleCommand(
     author_kind: "author_kind" in overrides ? overrides.author_kind : "user",
     shell: "shell" in overrides ? overrides.shell : "zsh",
   });
-  const outcome = parseNdjsonEntries(`${row}\n`, {
-    requestedAuthor: overrides.requestedAuthor ?? "user",
-  });
+  const outcome = parseNdjsonEntries(`${row}\n`);
   expect(outcome.ok).toBe(true);
   if (!outcome.ok) {
     throw new Error("Expected valid ndjson row");
@@ -321,17 +318,11 @@ describe("A6: tokeniser parity with atuin-agent-history.sh and entry fields", ()
     expect(
       parseSingleCommand("git status", { author_kind: "agent" }).author,
     ).toBe("agent");
+    expect(parseSingleCommand("git status", { author_kind: null }).author).toBe(
+      "unknown",
+    );
     expect(
-      parseSingleCommand("git status", {
-        author_kind: null,
-        requestedAuthor: "user",
-      }).author,
-    ).toBe("user");
-    expect(
-      parseSingleCommand("git status", {
-        author_kind: null,
-        requestedAuthor: "agent",
-      }).author,
+      parseSingleCommand("git status", { author_kind: undefined }).author,
     ).toBe("unknown");
     expect(
       parseSingleCommand("git status", { author_kind: "robot" }).author,

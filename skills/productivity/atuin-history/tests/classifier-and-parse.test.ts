@@ -309,67 +309,55 @@ describe("A4: session scope refusal, exit classifier, and malformed NDJSON", () 
 
   test("classifier enforces strict precedence order across simultaneous failure signals", () => {
     expect(
-      classifyAtuinOutput(
-        {
-          exitCode: null,
-          terminationConfirmed: false,
-          stdout: "",
-          stderr: "",
-          timedOut: true,
-          signal: "SIGKILL",
-          stdoutTruncated: true,
-          stderrTruncated: true,
-        },
-        { requestedAuthor: "user" },
-      ),
+      classifyAtuinOutput({
+        exitCode: null,
+        terminationConfirmed: false,
+        stdout: "",
+        stderr: "",
+        timedOut: true,
+        signal: "SIGKILL",
+        stdoutTruncated: true,
+        stderrTruncated: true,
+      }),
     ).toEqual({ ok: false, kind: "timeout" });
 
     expect(
-      classifyAtuinOutput(
-        {
-          exitCode: null,
-          terminationConfirmed: false,
-          stdout: "",
-          stderr: "",
-          timedOut: false,
-          signal: "SIGTERM",
-          stdoutTruncated: true,
-          stderrTruncated: false,
-        },
-        { requestedAuthor: "user" },
-      ),
+      classifyAtuinOutput({
+        exitCode: null,
+        terminationConfirmed: false,
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        signal: "SIGTERM",
+        stdoutTruncated: true,
+        stderrTruncated: false,
+      }),
     ).toEqual({ ok: false, kind: "signal", signal: "SIGTERM" });
 
     expect(
-      classifyAtuinOutput(
-        {
-          exitCode: 0,
-          terminationConfirmed: false,
-          stdout: "",
-          stderr: "",
-          timedOut: false,
-          signal: null,
-          stdoutTruncated: true,
-          stderrTruncated: false,
-        },
-        { requestedAuthor: "user" },
-      ),
+      classifyAtuinOutput({
+        exitCode: 0,
+        terminationConfirmed: false,
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        signal: null,
+        stdoutTruncated: true,
+        stderrTruncated: false,
+      }),
     ).toEqual({ ok: false, kind: "unconfirmed" });
 
     expect(
-      classifyAtuinOutput(
-        {
-          exitCode: 0,
-          terminationConfirmed: true,
-          stdout: "",
-          stderr: "",
-          timedOut: false,
-          signal: null,
-          stdoutTruncated: false,
-          stderrTruncated: true,
-        },
-        { requestedAuthor: "user" },
-      ),
+      classifyAtuinOutput({
+        exitCode: 0,
+        terminationConfirmed: true,
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        signal: null,
+        stdoutTruncated: false,
+        stderrTruncated: true,
+      }),
     ).toEqual({ ok: false, kind: "output-truncated" });
   });
 });

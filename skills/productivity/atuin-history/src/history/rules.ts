@@ -234,18 +234,12 @@ function normalizeDurationMs(
   return rounded === 0 ? 0 : rounded;
 }
 
-function normalizeAuthor(
-  rawAuthorKind: unknown,
-  requestedAuthor: string,
-): HistoryAuthor {
+function normalizeAuthor(rawAuthorKind: unknown): HistoryAuthor {
   if (rawAuthorKind === "user") {
     return "user";
   }
   if (rawAuthorKind === "agent") {
     return "agent";
-  }
-  if (rawAuthorKind === null && requestedAuthor === "user") {
-    return "user";
   }
   return "unknown";
 }
@@ -316,12 +310,7 @@ type ParseNdjsonOutcome =
   | { readonly ok: true; readonly entries: readonly HistoryEntry[] }
   | { readonly ok: false };
 
-export function parseNdjsonEntries(
-  stdout: string,
-  options: {
-    readonly requestedAuthor: string;
-  },
-): ParseNdjsonOutcome {
+export function parseNdjsonEntries(stdout: string): ParseNdjsonOutcome {
   if (stdout.length === 0) {
     return { ok: true, entries: [] };
   }
@@ -362,7 +351,7 @@ export function parseNdjsonEntries(
       exit,
       outcome,
       durationMs: normalizeDurationMs(rawDurationNs, exit),
-      author: normalizeAuthor(rawAuthorKind, options.requestedAuthor),
+      author: normalizeAuthor(rawAuthorKind),
       shell: normalizeShell(rawShell),
       location: "unknown",
       program: shape.program,
@@ -376,7 +365,6 @@ export function parseNdjsonEntries(
 
 export function classifyAtuinOutput(
   observation: AtuinProgramObservation,
-  options: { readonly requestedAuthor: string },
 ): AtuinClassificationOutcome {
   if (observation.timedOut) {
     return { ok: false, kind: "timeout" };
@@ -391,7 +379,7 @@ export function classifyAtuinOutput(
     return { ok: false, kind: "output-truncated" };
   }
   if (observation.exitCode === 0) {
-    const parsed = parseNdjsonEntries(observation.stdout, options);
+    const parsed = parseNdjsonEntries(observation.stdout);
     if (!parsed.ok) {
       return { ok: false, kind: "malformed-output" };
     }

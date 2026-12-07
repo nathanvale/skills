@@ -110,17 +110,14 @@ export async function readHistory(
       ? String(details.signal)
       : null;
 
-  return classifyAtuinOutput(
-    {
-      exitCode: result.exitCode,
-      terminationConfirmed: result.terminationConfirmed,
-      stdout: result.stdout,
-      stderr: result.stderr,
-      timedOut: details?.timedOut === true,
-      signal: signalName,
-      stdoutTruncated: details?.stdoutTruncated === true,
-      stderrTruncated: details?.stderrTruncated === true,
-    },
-    { requestedAuthor: "user" },
-  );
+  return classifyAtuinOutput({
+    exitCode: result.exitCode,
+    terminationConfirmed: result.terminationConfirmed,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    timedOut: details?.timedOut === true,
+    signal: signalName,
+    stdoutTruncated: details?.stdoutTruncated === true,
+    stderrTruncated: details?.stderrTruncated === true,
+  });
 }
