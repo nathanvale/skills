@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { classifyLocation } from "../src/history/rules.ts";
+import type { ProgramsCapability } from "agent-cli-kernel";
+import { createAtuinHistoryCli } from "../src/cli.ts";
+import { readHistory } from "../src/history/read.ts";
+import { parseNdjsonEntries } from "../src/history/rules.ts";
 import {
   createFakeAtuinHarness,
   makeFixtureEntry,
@@ -137,7 +140,138 @@ describe("A11: scope forwarding and path-free location classification", () => {
     }
   });
 
-  test("recognizes .jj workspace marker alone and .git worktree file", () => {
+  test("classifies symlinked entry.cwd without PWD when running from realSub or aliasSub", () => {
+    const harness = createFakeAtuinHarness({ requireSession: true });
+    try {
+      const realBase = join(harness.root, "private-base");
+      const realRepo = join(realBase, "app");
+      const realSub = join(realRepo, "packages", "cli");
+      const aliasBase = join(harness.root, "alias-base");
+      const aliasRepo = join(aliasBase, "app");
+      const aliasSub = join(aliasRepo, "packages", "cli");
+
+      mkdirSync(join(realRepo, ".git"), { recursive: true });
+      mkdirSync(realSub, { recursive: true });
+      mkdirSync(aliasBase, { recursive: true });
+      symlinkSync(realRepo, aliasRepo);
+
+      harness.setScenario({
+        requireSession: true,
+        entries: [
+          makeFixtureEntry({ id: "1", cwd: aliasSub }),
+          makeFixtureEntry({ id: "2", cwd: aliasRepo }),
+          makeFixtureEntry({
+            id: "3",
+            cwd: join(aliasRepo, "packages", "lib"),
+          }),
+        ],
+      });
+
+      const fromRealRun = harness.runBundle(["recent", "--json"], {
+        cwd: realSub,
+      });
+      expect({
+        exitCode: fromRealRun.exitCode,
+        stderr: fromRealRun.stderr,
+      }).toEqual({
+        exitCode: 0,
+        stderr: "",
+      });
+      expect(extractLocations(parseEnvelope(fromRealRun.stdout).data)).toEqual([
+        "directory",
+        "workspace",
+        "workspace",
+      ]);
+
+      const fromAliasRun = harness.runBundle(["recent", "--json"], {
+        cwd: aliasSub,
+      });
+      expect({
+        exitCode: fromAliasRun.exitCode,
+        stderr: fromAliasRun.stderr,
+      }).toEqual({
+        exitCode: 0,
+        stderr: "",
+      });
+      expect(extractLocations(parseEnvelope(fromAliasRun.stdout).data)).toEqual(
+        ["directory", "workspace", "workspace"],
+      );
+    } finally {
+      harness.cleanup();
+    }
+  });
+
+  test("checks realCwd workspace root even when an outer .git exists above a symlink", async () => {
+    const harness = createFakeAtuinHarness({ requireSession: true });
+    try {
+      const outerRepo = join(harness.root, "outer-repo");
+      const linkParent = join(outerRepo, "links");
+      const realTargetRepo = join(harness.root, "real-target-repo");
+      const realTargetSub = join(realTargetRepo, "packages", "cli");
+      const realTargetSibling = join(realTargetRepo, "packages", "lib");
+      const symlinkSub = join(linkParent, "cli");
+
+      mkdirSync(join(outerRepo, ".git"), { recursive: true });
+      mkdirSync(linkParent, { recursive: true });
+      mkdirSync(join(realTargetRepo, ".git"), { recursive: true });
+      mkdirSync(realTargetSub, { recursive: true });
+      mkdirSync(realTargetSibling, { recursive: true });
+      symlinkSync(realTargetSub, symlinkSub);
+
+      const ndjson = `${[
+        makeFixtureEntry({ id: "1", cwd: realTargetSub }),
+        makeFixtureEntry({ id: "2", cwd: realTargetSibling }),
+        makeFixtureEntry({ id: "3", cwd: join(harness.root, "outside") }),
+      ]
+        .map((entry) => JSON.stringify(entry))
+        .join("\n")}\n`;
+
+      const stubPrograms: Pick<ProgramsCapability, "inspect"> = {
+        inspect: () =>
+          Promise.resolve({
+            exitCode: 0,
+            terminationConfirmed: true,
+            stdout: ndjson,
+            stderr: "",
+            outputTruncated: false,
+          }),
+      };
+
+      const runtime = createAtuinHistoryCli({
+        env: harness.closedEnv(),
+        cwd: symlinkSub,
+        execArgv: ["--no-env-file"],
+        now: () => new Date("2026-12-08T00:00:00.000Z"),
+        pinFile: "/workspace/mise.toml",
+        latestReleaseUrl: "https://example.invalid/latest",
+        deadlines: { atuin: 1_000, lookup: 5_000 },
+      });
+
+      const outcome = await readHistory(
+        { kind: "recent", limit: 5 },
+        {
+          programs: stubPrograms,
+          boundary: runtime.contract.boundary,
+          env: harness.closedEnv(),
+          cwd: symlinkSub,
+          execArgv: ["--no-env-file"],
+          deadlines: { atuin: 1_000 },
+        },
+      );
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.entries.map((entry) => entry.location)).toEqual([
+          "directory",
+          "workspace",
+          "elsewhere",
+        ]);
+      }
+    } finally {
+      harness.cleanup();
+    }
+  });
+
+  test("recognizes .jj workspace marker alone", () => {
     const harness = createFakeAtuinHarness({ requireSession: true });
     try {
       const jjRoot = join(harness.root, "jj-workspace");
@@ -166,7 +300,14 @@ describe("A11: scope forwarding and path-free location classification", () => {
         "workspace",
         "elsewhere",
       ]);
+    } finally {
+      harness.cleanup();
+    }
+  });
 
+  test("recognizes .git worktree file as workspace marker", () => {
+    const harness = createFakeAtuinHarness({ requireSession: true });
+    try {
       const wtRoot = join(harness.root, "git-worktree");
       const wtSub = join(wtRoot, "pkg");
       mkdirSync(wtSub, { recursive: true });
@@ -193,25 +334,55 @@ describe("A11: scope forwarding and path-free location classification", () => {
     }
   });
 
-  test("pure classifyLocation handles /private spellings, trailing slashes, sibling prefixes, and absent cwd", () => {
-    const givenRoot = ["", "var", "folders", "aa", "app"].join("/");
+  test("normalizes POSIX path segments (.., ., //) and relative cwds via parseNdjsonEntries", () => {
+    const repoRoot = ["", "var", "folders", "aa", "app"].join("/");
     const realRoot = ["", "private", "var", "folders", "aa", "app"].join("/");
-    const givenCwd = `${givenRoot}/sub`;
-    const realCwd = `${realRoot}/sub`;
-    const siblingSub = `${givenRoot}2/sub`;
+    const subDir = `${repoRoot}/packages/cli`;
+    const realSubDir = `${realRoot}/packages/cli`;
     const context = {
-      cwdSpellings: [givenCwd, realCwd],
-      workspaceRootSpellings: [givenRoot, realRoot],
+      cwdSpellings: [subDir, realSubDir],
+      workspaceRootSpellings: [repoRoot, realRoot],
     } as const;
 
-    expect(classifyLocation(givenCwd, context)).toBe("directory");
-    expect(classifyLocation(`${realCwd}/`, context)).toBe("directory");
-    expect(classifyLocation(givenRoot, context)).toBe("workspace");
-    expect(classifyLocation(`${realRoot}/other`, context)).toBe("workspace");
-    expect(classifyLocation(siblingSub, context)).toBe("elsewhere");
-    expect(classifyLocation("/workspace/unrelated", context)).toBe("elsewhere");
-    expect(classifyLocation("", context)).toBe("unknown");
-    expect(classifyLocation(null, context)).toBe("unknown");
-    expect(classifyLocation(undefined, context)).toBe("unknown");
+    const cases = [
+      { cwd: subDir, expected: "directory" },
+      { cwd: `${realSubDir}/`, expected: "directory" },
+      { cwd: `${subDir}/.`, expected: "directory" },
+      { cwd: `${repoRoot}//packages/cli`, expected: "directory" },
+      { cwd: `${subDir}/../cli`, expected: "directory" },
+      { cwd: `${subDir}/nested`, expected: "workspace" },
+      { cwd: repoRoot, expected: "workspace" },
+      { cwd: `${realRoot}/other`, expected: "workspace" },
+      { cwd: `${repoRoot}/../app2/packages/cli`, expected: "elsewhere" },
+      { cwd: `${repoRoot}2/packages/cli`, expected: "elsewhere" },
+      { cwd: "packages/cli", expected: "elsewhere" },
+      { cwd: "/workspace/unrelated", expected: "elsewhere" },
+      { cwd: "", expected: "unknown" },
+      { cwd: null, expected: "unknown" },
+      { cwd: undefined, expected: "unknown" },
+    ] as const;
+
+    const ndjson = `${cases
+      .map((item, index) =>
+        JSON.stringify({
+          id: String(index),
+          timestamp: "2026-12-08T00:00:00Z",
+          command: "git status",
+          exit: 0,
+          duration_ns: 1_000_000,
+          author_kind: "user",
+          shell: "zsh",
+          ...(item.cwd === undefined ? {} : { cwd: item.cwd }),
+        }),
+      )
+      .join("\n")}\n`;
+
+    const parsed = parseNdjsonEntries(ndjson, context);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.entries.map((entry) => entry.location)).toEqual(
+        cases.map((item) => item.expected),
+      );
+    }
   });
 });

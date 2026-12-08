@@ -200,7 +200,7 @@ describe("A1: --failed, --author, --offset, and exact argv order", () => {
 });
 
 describe("A2: --offset, --scope, and --author input guards", () => {
-  test("--offset accepts boundaries 0 and 500 and refuses -1, 501, 1.5, and x without spawning", () => {
+  test("--offset accepts boundary values 0 and 500 on recent and search", () => {
     const harness = createFakeAtuinHarness({
       requireSession: true,
       entries: [makeFixtureEntry()],
@@ -222,8 +222,18 @@ describe("A2: --offset, --scope, and --author input guards", () => {
           ]).exitCode,
         ).toBe(0);
       }
+      expect(harness.readLogs()).toHaveLength(4);
+    } finally {
+      harness.cleanup();
+    }
+  });
 
-      const logsBeforeRefusals = harness.readLogs().length;
+  test("--offset refuses -1, 501, 1.5, and x without spawning", () => {
+    const harness = createFakeAtuinHarness({
+      requireSession: true,
+      entries: [makeFixtureEntry()],
+    });
+    try {
       const invalidOffsets = [
         {
           value: "-1",
@@ -268,7 +278,7 @@ describe("A2: --offset, --scope, and --author input guards", () => {
         expect(searchEnvelope.causeCode).toBe("USAGE_INVALID_INVOCATION");
         expect(searchEnvelope.message).toBe(item.expectedMessage);
       }
-      expect(harness.readLogs()).toHaveLength(logsBeforeRefusals);
+      expect(harness.hasSpawned()).toBe(false);
     } finally {
       harness.cleanup();
     }
@@ -312,7 +322,7 @@ describe("A2: --offset, --scope, and --author input guards", () => {
     }
   });
 
-  test("invalid --author values (-x, empty, UPPER, spaces) are refused without spawning", () => {
+  test("invalid --author values (-x, empty, UPPER, spaces, 1abc, $all-agent) are refused without spawning", () => {
     const harness = createFakeAtuinHarness({
       requireSession: true,
       entries: [makeFixtureEntry()],
@@ -336,6 +346,16 @@ describe("A2: --offset, --scope, and --author input guards", () => {
         },
         {
           value: "two words",
+          expectedMessage:
+            "The option --author must match the pattern ^[a-z][a-z0-9-]*$.",
+        },
+        {
+          value: "1abc",
+          expectedMessage:
+            "The option --author must match the pattern ^[a-z][a-z0-9-]*$.",
+        },
+        {
+          value: "$all-agent",
           expectedMessage:
             "The option --author must match the pattern ^[a-z][a-z0-9-]*$.",
         },

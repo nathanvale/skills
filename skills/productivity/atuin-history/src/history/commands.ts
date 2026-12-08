@@ -4,6 +4,7 @@ import { readHistory } from "./read.ts";
 import type { PathBoundary, ReadHistoryDeadlines } from "./read.ts";
 import type {
   HistoryEntry,
+  HistoryReadBase,
   HistoryReadRequest,
   HistoryScope,
 } from "./rules.ts";
@@ -133,7 +134,7 @@ function parseScope(raw: string | undefined): HistoryScope | undefined {
     case "session":
       return raw;
     default:
-      return undefined;
+      throw new Error(`Unexpected scope value: ${raw}.`);
   }
 }
 
@@ -148,7 +149,7 @@ type BaseHistoryInput = {
   readonly "--shell"?: string | undefined;
 };
 
-function baseRequestFromInput(input: BaseHistoryInput) {
+function baseRequestFromInput(input: BaseHistoryInput): HistoryReadBase {
   return {
     scope: parseScope(input["--scope"]),
     author: input["--author"],

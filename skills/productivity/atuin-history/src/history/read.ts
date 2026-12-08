@@ -6,6 +6,7 @@ import type {
   contractFor,
 } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
+import { resolveRealPathWithAncestors } from "../doctor/paths.ts";
 import {
   buildHistoryArgv,
   classifyAtuinOutput,
@@ -104,14 +105,14 @@ function addUniquePath(list: string[], candidate: string | null): void {
   }
 }
 
-async function resolveLocationContext(
-  cwd: string,
-  envPwd: string | undefined,
-): Promise<LocationContext> {
-  if (cwd.length === 0) {
+async function resolveLocationContext(options: {
+  readonly cwd: string;
+  readonly envPwd: string | undefined;
+}): Promise<LocationContext> {
+  if (options.cwd.length === 0) {
     return { cwdSpellings: [], workspaceRootSpellings: [] };
   }
-  const givenCwd = resolve(cwd);
+  const givenCwd = resolve(options.cwd);
   const realCwd = await tryRealpath(givenCwd);
   const cwdSpellings: string[] = [];
   addUniquePath(cwdSpellings, givenCwd);
@@ -119,12 +120,12 @@ async function resolveLocationContext(
 
   let verifiedPwd: string | null = null;
   if (
-    envPwd !== undefined &&
-    envPwd.length > 0 &&
-    isAbsolute(envPwd) &&
+    options.envPwd !== undefined &&
+    options.envPwd.length > 0 &&
+    isAbsolute(options.envPwd) &&
     realCwd !== null
   ) {
-    const candidatePwd = resolve(envPwd);
+    const candidatePwd = resolve(options.envPwd);
     const realPwd = await tryRealpath(candidatePwd);
     if (realPwd === realCwd) {
       verifiedPwd = candidatePwd;
@@ -137,7 +138,8 @@ async function resolveLocationContext(
   if (givenRoot !== null) {
     addUniquePath(workspaceRootSpellings, givenRoot);
     addUniquePath(workspaceRootSpellings, await tryRealpath(givenRoot));
-  } else if (realCwd !== null && realCwd !== givenCwd) {
+  }
+  if (realCwd !== null && realCwd !== givenCwd) {
     const realRoot = await findNearestWorkspaceRoot(realCwd);
     if (realRoot !== null) {
       addUniquePath(workspaceRootSpellings, realRoot);
@@ -152,6 +154,50 @@ async function resolveLocationContext(
   }
 
   return { cwdSpellings, workspaceRootSpellings };
+}
+
+function extractUniqueAbsoluteCwds(stdout: string): readonly string[] {
+  if (stdout.length === 0) {
+    return [];
+  }
+  const seen = new Set<string>();
+  for (const line of stdout.split("\n")) {
+    if (line.length === 0) {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed) ||
+      !Object.hasOwn(parsed, "cwd")
+    ) {
+      continue;
+    }
+    const rawCwd: unknown = Reflect.get(parsed, "cwd");
+    if (typeof rawCwd === "string" && rawCwd.length > 0 && isAbsolute(rawCwd)) {
+      seen.add(rawCwd);
+    }
+  }
+  return [...seen];
+}
+
+async function resolveEntryRealPaths(
+  stdout: string,
+  cwd: string,
+): Promise<ReadonlyMap<string, string>> {
+  const uniqueCwds = extractUniqueAbsoluteCwds(stdout);
+  const resolvedPaths = new Map<string, string>();
+  for (const entryCwd of uniqueCwds) {
+    const resolved = await resolveRealPathWithAncestors(entryCwd, cwd);
+    resolvedPaths.set(entryCwd, resolved);
+  }
+  return resolvedPaths;
 }
 
 export async function readHistory(
@@ -185,7 +231,10 @@ export async function readHistory(
     return { ok: false, kind: "env-not-found" };
   }
 
-  const locationContext = await resolveLocationContext(deps.cwd, deps.env.PWD);
+  const locationContext = await resolveLocationContext({
+    cwd: deps.cwd,
+    envPwd: deps.env.PWD,
+  });
   const searchArgv = buildHistoryArgv(request);
 
   const result = await deps.programs.inspect({
@@ -207,18 +256,27 @@ export async function readHistory(
     details?.signal !== undefined && details.signal !== null
       ? String(details.signal)
       : null;
+  const timedOut = details?.timedOut === true;
+  const outputTruncated =
+    result.outputTruncated ||
+    details?.stdoutTruncated === true ||
+    details?.stderrTruncated === true;
+  const entryRealPaths =
+    result.exitCode === 0 && !timedOut && !outputTruncated
+      ? await resolveEntryRealPaths(result.stdout, deps.cwd)
+      : undefined;
 
   return classifyAtuinOutput({
     exitCode: result.exitCode,
     terminationConfirmed: result.terminationConfirmed,
     stdout: result.stdout,
     stderr: result.stderr,
-    timedOut: details?.timedOut === true,
+    timedOut,
     signal: signalName,
-    outputTruncated:
-      result.outputTruncated ||
-      details?.stdoutTruncated === true ||
-      details?.stderrTruncated === true,
-    locationContext,
+    outputTruncated,
+    locationContext:
+      entryRealPaths !== undefined
+        ? { ...locationContext, entryRealPaths }
+        : locationContext,
   });
 }
