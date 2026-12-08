@@ -13,8 +13,12 @@ import {
   parseRemctlVersion,
   resolveRemctlExecutable,
 } from "./rules.ts";
+import type { LatestReleaseFact } from "./version.ts";
+import { parseLatestReleaseVersion } from "./version.ts";
 
 const SHEBANG_PROBE_BYTES = 256;
+
+const LATEST_RELEASE_MAX_BYTES = 262_144;
 
 export type DoctorDeadlines = {
   readonly version: number;
@@ -29,6 +33,7 @@ type RunDoctorOptions = {
   readonly deadlines: DoctorDeadlines;
   readonly programs: Pick<ProgramsCapability, "inspect">;
   readonly envProgram: ParsedPath;
+  readonly signal: AbortSignal;
 };
 
 type RunDoctorResult = {
@@ -100,6 +105,102 @@ async function checkIdentity(
   }
 }
 
+async function readBoundedResponseText(
+  response: Response,
+  maxBytes: number,
+): Promise<string | null> {
+  const contentLengthHeader = response.headers.get("content-length");
+  if (contentLengthHeader !== null) {
+    const trimmed = contentLengthHeader.trim();
+    if (/^\d+$/.test(trimmed) && Number(trimmed) > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+  }
+  if (response.body === null) {
+    return null;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let decoded = "";
+  let totalBytes = 0;
+  let finished = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        finished = true;
+        break;
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        return null;
+      }
+      decoded += decoder.decode(value, { stream: true });
+    }
+    decoded += decoder.decode();
+    return decoded;
+  } finally {
+    if (!finished) {
+      await reader.cancel().catch(() => undefined);
+    }
+    reader.releaseLock();
+  }
+}
+
+async function fetchLatestRelease(
+  url: string,
+  timeoutMilliseconds: number,
+  parentSignal: AbortSignal,
+): Promise<LatestReleaseFact> {
+  try {
+    const signal = AbortSignal.any([
+      parentSignal,
+      AbortSignal.timeout(timeoutMilliseconds),
+    ]);
+    const response = await fetch(url, {
+      signal,
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (response.status !== 200) {
+      await response.body?.cancel().catch(() => undefined);
+      return { kind: "unknown" };
+    }
+    const bodyText = await readBoundedResponseText(
+      response,
+      LATEST_RELEASE_MAX_BYTES,
+    );
+    if (bodyText === null) {
+      return { kind: "unknown" };
+    }
+    const version = parseLatestReleaseVersion(bodyText);
+    if (version === null) {
+      return { kind: "unknown" };
+    }
+    return { kind: "ok", version };
+  } catch {
+    return { kind: "unknown" };
+  }
+}
+
+async function readAgentReportSafely(
+  options: RunDoctorOptions,
+  executablePath: string,
+): Promise<DoctorFacts["agentReport"]> {
+  try {
+    return await readAgentReport({
+      programs: options.programs,
+      envProgram: options.envProgram,
+      env: options.env,
+      executablePath,
+      timeoutMilliseconds: options.deadlines.doctor,
+      shutdownMilliseconds: options.deadlines.shutdown,
+    });
+  } catch {
+    return { kind: "crashed" };
+  }
+}
+
 export async function runDoctor(
   options: RunDoctorOptions,
 ): Promise<RunDoctorResult> {
@@ -116,6 +217,7 @@ export async function runDoctor(
     const checks = assembleFindings({
       installed,
       identity: null,
+      latestRelease: null,
       agentReport: null,
     });
     return { worst: worstStatus(checks), checks };
@@ -126,28 +228,25 @@ export async function runDoctor(
     const checks = assembleFindings({
       installed,
       identity,
+      latestRelease: null,
       agentReport: null,
     });
     return { worst: worstStatus(checks), checks };
   }
 
-  let agentReport: DoctorFacts["agentReport"];
-  try {
-    agentReport = await readAgentReport({
-      programs: options.programs,
-      envProgram: options.envProgram,
-      env: options.env,
-      executablePath: installed.path,
-      timeoutMilliseconds: options.deadlines.doctor,
-      shutdownMilliseconds: options.deadlines.shutdown,
-    });
-  } catch {
-    agentReport = { kind: "crashed" };
-  }
+  const [agentReport, latestRelease] = await Promise.all([
+    readAgentReportSafely(options, installed.path),
+    fetchLatestRelease(
+      options.latestReleaseUrl,
+      options.deadlines.lookup,
+      options.signal,
+    ),
+  ]);
 
   const checks = assembleFindings({
     installed,
     identity,
+    latestRelease,
     agentReport,
   });
   return { worst: worstStatus(checks), checks };

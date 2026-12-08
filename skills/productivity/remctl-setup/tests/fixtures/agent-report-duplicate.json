@@ -2,39 +2,259 @@
   "ok": true,
   "warnings": 1,
   "failures": 0,
+  "context": {
+    "python": "/Library/RemCTL/Python/e27e0d8bcdbb16307db2bbb23927944a10af7f4c3096544b8004c48840223a34/bin/python3.13",
+    "pid": 78343,
+    "parent_process": {
+      "pid": 78339,
+      "ppid": 35579,
+      "name": "python3.11",
+      "command": "/opt/example-home/.local/share/mise/installs/python/3.11.9/bin/python3 -"
+    },
+    "terminal_app": null,
+    "host_app": "Antigravity.app",
+    "host_app_path": "/Applications/Antigravity.app",
+    "host_bundle_id": "com.google.antigravity",
+    "host_app_source": "process_command",
+    "effective_context": "Antigravity"
+  },
   "access": {
-    "requestedMode": "capability-host",
+    "requestedMode": "auto",
     "direct": {
-      "ready": false
+      "ready": true
     },
     "effective": {
-      "route": "capability-host",
+      "route": "capabilityHost",
       "ready": true
     }
   },
   "capabilityHost": {
+    "status": "ok",
+    "installed": true,
+    "available": true,
+    "ready": true,
     "fullReady": true,
-    "app": {
+    "protocolVersion": 2,
+    "expectedProtocolVersion": 2,
+    "scope": "complete-protected-cli",
+    "supportsStdin": true,
+    "supportsTTYStdin": true,
+    "supportsWorkingDirectory": false,
+    "socket": {
+      "path": "/opt/example-home/Library/Application Support/RemCTL/capability-host.sock",
+      "exists": true,
+      "isSocket": true,
+      "ownerUid": 501,
+      "mode": "0600",
+      "secure": true,
+      "error": null
+    },
+    "launchAgent": {
+      "path": "/opt/example-home/Library/LaunchAgents/net.macstories.remctl.capability-host.plist",
       "installed": true,
+      "loaded": true,
+      "contractValid": true
+    },
+    "app": {
+      "path": "/opt/example-home/Applications/RemCTL Capability Host.app",
+      "installed": true,
+      "executable": "/opt/example-home/Applications/RemCTL Capability Host.app/Contents/MacOS/RemCTL Capability Host",
+      "bundleIdentifier": "net.macstories.remctl.capability-host",
       "signature": {
         "valid": true,
         "identifier": "net.macstories.remctl.capability-host",
-        "teamID": "4W35M4UN6R"
+        "teamID": "4W35M4UN6R",
+        "cdhash": "f3dd30d435579f98af1b832d97a8f528a78fa2c3",
+        "designatedRequirement": "identifier \"net.macstories.remctl.capability-host\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"4W35M4UN6R\"",
+        "error": null
       }
-    }
+    },
+    "permissions": {
+      "automation": "authorized",
+      "automationTarget": "com.apple.reminders",
+      "contacts": "notDetermined",
+      "fullDiskAccess": "authorized",
+      "reminders": "authorized",
+      "status": "ok"
+    },
+    "privateProtocol": {
+      "compatible": true,
+      "version": 5
+    },
+    "commandScope": {
+      "local": [
+        "completion",
+        "doctor",
+        "list-symbols",
+        "mcp",
+        "onboard",
+        "permissions",
+        "setup"
+      ],
+      "hosted": [
+        "add",
+        "delete",
+        "deleted",
+        "done",
+        "edit",
+        "export",
+        "flag",
+        "flagged",
+        "group-create",
+        "group-delete",
+        "group-edit",
+        "group-info",
+        "groups",
+        "import",
+        "info",
+        "link",
+        "list-create",
+        "list-delete",
+        "list-edit",
+        "list-info",
+        "list-pin",
+        "list-rename",
+        "list-unpin",
+        "lists",
+        "location-lookup",
+        "open",
+        "overdue",
+        "reminder-move",
+        "restore",
+        "search",
+        "section-create",
+        "section-delete",
+        "section-rename",
+        "sections",
+        "sharees",
+        "show",
+        "smart-list-create",
+        "smart-list-delete",
+        "smart-list-edit",
+        "smart-lists",
+        "stats",
+        "subtasks",
+        "tags",
+        "template-apply",
+        "template-create",
+        "template-delete",
+        "template-info",
+        "templates",
+        "today",
+        "undone",
+        "unflag",
+        "upcoming",
+        "urgent",
+        "workspace"
+      ]
+    },
+    "error": null
   },
   "checks": [
     {
-      "name": "effective_access",
+      "name": "platform",
       "status": "ok",
-      "detail": "route=capability-host; ready=yes",
+      "detail": "Darwin 27.2.1",
+      "fix": null
+    },
+    {
+      "name": "python",
+      "status": "ok",
+      "detail": "3.13.15",
+      "fix": null
+    },
+    {
+      "name": "store_dir",
+      "status": "ok",
+      "detail": "/opt/example-home/Library/Group Containers/group.com.apple.reminders/Container_v1/Stores",
+      "fix": null,
+      "direct": true
+    },
+    {
+      "name": "database",
+      "status": "ok",
+      "detail": "/opt/example-home/Library/Group Containers/group.com.apple.reminders/Container_v1/Stores/Data-F1980480-0D4B-4745-B06E-A6FA78755B39.sqlite",
+      "fix": null,
+      "direct": true
+    },
+    {
+      "name": "cli",
+      "status": "ok",
+      "detail": "/opt/example-home/Library/Application Support/RemCTL/Client/remctl",
+      "fix": null
+    },
+    {
+      "name": "bridge",
+      "status": "ok",
+      "detail": "Sealed EventKit bridge in the signed Capability Host.",
+      "fix": null
+    },
+    {
+      "name": "eventkit",
+      "status": "ok",
+      "detail": "Capability Host Reminders access: authorized",
+      "fix": null
+    },
+    {
+      "name": "automation",
+      "status": "ok",
+      "detail": "Capability Host Automation access: authorized",
+      "fix": null
+    },
+    {
+      "name": "contacts",
+      "status": "ok",
+      "detail": "Capability Host Contacts access: notDetermined (optional: only --messaging-contact with a name needs it; `remctl permissions contacts` asks for it)",
+      "fix": null
+    },
+    {
+      "name": "private_helper",
+      "status": "ok",
+      "detail": "Sealed private ReminderKit helper in the signed Capability Host.",
+      "fix": null
+    },
+    {
+      "name": "permissions_helper",
+      "status": "ok",
+      "detail": "/opt/example-home/Library/Application Support/RemCTL/Client/remctl-permissions",
+      "fix": null
+    },
+    {
+      "name": "config_dir",
+      "status": "ok",
+      "detail": "/opt/example-home/.config/remctl",
+      "fix": null
+    },
+    {
+      "name": "completion",
+      "status": "ok",
+      "detail": "zsh: /opt/example-home/.zsh/completions/_remctl",
+      "fix": null
+    },
+    {
+      "name": "completion_fpath",
+      "status": "ok",
+      "detail": "zsh completions directory is on fpath",
       "fix": null
     },
     {
       "name": "mcp_clients",
       "status": "warn",
-      "detail": "MCP connection duplicates the connection the RemCTL plugin already provides: Claude Code",
-      "fix": "Run `remctl mcp install` to update the connected apps."
+      "detail": "Claude Code MCP entry duplicates the connection the RemCTL plugin already provides",
+      "fix": "Run: remctl mcp remove --client claude-code"
+    },
+    {
+      "name": "capability_host",
+      "status": "ok",
+      "detail": "Signed Capability Host is ready for full RemCTL execution.",
+      "fix": null
+    },
+    {
+      "name": "effective_access",
+      "status": "ok",
+      "detail": "route=capabilityHost; ready=yes",
+      "fix": null
     }
-  ]
+  ],
+  "agent_note": "Use `access.effective` as the authoritative readiness result. A caller such as Hermes may show blocked direct access while the signed Capability Host provides full effective access."
 }

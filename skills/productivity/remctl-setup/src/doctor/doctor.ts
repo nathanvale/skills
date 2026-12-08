@@ -82,6 +82,7 @@ function buildDoctorCommand(deps: DoctorCommandDeps) {
         deadlines: deps.deadlines,
         programs: context.programs,
         envProgram: deps.getEnvProgram(),
+        signal: context.signal,
       });
       return context.result(
         {

@@ -171,6 +171,15 @@ describe("B6: manifests, READMEs, SKILL.md walkthrough, and privacy scan", () =>
     expect(skillMd).toContain("never reads reminders");
   });
 
+  test("PROVENANCE.md marks fixtures as recorded from real RemCTL v2.8.0 and not unrecorded", () => {
+    const provenance = readFileSync(
+      join(packageRoot, "tests", "fixtures", "PROVENANCE.md"),
+      "utf8",
+    );
+    expect(provenance).toContain("recorded from real RemCTL v2.8.0");
+    expect(provenance.toLowerCase()).not.toContain("unrecorded");
+  });
+
   test("whole-package privacy scan finds no host paths or runner identity leaks, and catches a planted leak", () => {
     const runnerHome = process.env.HOME ?? homedir();
     const runnerUsers = collectRunnerUsernames(process.env, runnerHome);
@@ -208,7 +217,8 @@ describe("B6: manifests, READMEs, SKILL.md walkthrough, and privacy scan", () =>
     ).toContain("runner-user-identity");
 
     const files = walkPackageFiles(packageRoot);
-    expect(files.length).toBeGreaterThan(0);
+    expect(files.length).toBe(29);
+    expect(files.some((file) => file.endsWith("dist/cli.mjs"))).toBe(true);
     const findings: {
       readonly file: string;
       readonly leaks: readonly string[];

@@ -1,10 +1,10 @@
-# RemCTL v2.8.0 source fixtures (from source, unrecorded)
+# RemCTL v2.8.0 recorded fixtures
 
-Status: from source, unrecorded (RemCTL is not yet installed on this Mac; real recorded replies replace these in ticket #90).
-Upstream: `https://github.com/viticci/remctl` tag `v2.8.0` (tag object `6ee88cb`, commit `b183f01`).
+Status: recorded from real RemCTL v2.8.0 on macOS (arm64) on 8 December 2026; every personal path, username, host, and machine identifier replaced with fictional values.
+Upstream: `https://github.com/viticci/remctl` release `v2.8.0` (tag object `6ee88cb`, commit `b183f01`).
 
-- `version.stdout`: bare semver `2.8.0` (`remctl` line 71 `VERSION = "2.8.0"`, line 15397 `p.add_argument("--version", action="version", version=VERSION)`).
-- `agent-report-ok.json`: fictional healthy `remctl doctor --for-agent --json` shape (`remctl` lines 14355 to 14394: `ok`, `warnings`, `failures`, `access.effective.ready`, `capabilityHost.fullReady`, `capabilityHost.app.signature.teamID`, `checks[{ name, status, detail, fix }]`).
-- `agent-report-duplicate.json`: fictional `remctl doctor --for-agent --json` report with a duplicate Claude Code MCP connection (`remctl` line 14255, line 14781 `MCP_STALE_REASONS["duplicate"]`).
-- `duplicate-phrase.txt`: exact reason phrase `duplicates the connection the RemCTL plugin already provides` (`remctl` line 14781).
-- `signer-team-id.txt`: release Developer ID `4W35M4UN6R` (`install.sh` line 214 `certificate leaf[subject.OU] = "4W35M4UN6R"`, surfaced as `capabilityHost.app.signature.teamID` or `capabilityHost.signature.teamID` per `remctl_broker.py` line 1113 and `remctl` line 14432).
+- `version.stdout`: recorded from `remctl --version` (bare semver `2.8.0`).
+- `agent-report-ok.json`: recorded from `remctl doctor --for-agent --json` (all 17 checks, `access`, `capabilityHost` with `app.signature.teamID = "4W35M4UN6R"`, `context`, `agent_note`), with personal paths replaced by `/opt/example-home` and `completion_fpath` normalized to `ok` for the all-ok baseline.
+- `agent-report-duplicate.json`: recorded `remctl doctor --for-agent --json` shape with `mcp_clients` set to the duplicate Claude Code MCP connection warning (`remctl` v2.8.0 `MCP_STALE_REASONS["duplicate"]`).
+- `duplicate-phrase.txt`: exact reason phrase `duplicates the connection the RemCTL plugin already provides` (`remctl` v2.8.0 line 14781).
+- `signer-team-id.txt`: observed real Developer ID `4W35M4UN6R` from `capabilityHost.app.signature.teamID`.
