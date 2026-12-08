@@ -38,27 +38,30 @@ npx skills@latest add nathanvale/skills
 
 #### User-invoked
 
-- **[hello-world](./skills/engineering/hello-world/SKILL.md)**: Portable reference skill backed by a bundled `agent-cli-kernel` CLI (`dist/cli.mjs`) that runs with zero `node_modules`.
+- **[ci-reproduce](./skills/engineering/ci-reproduce/SKILL.md)**: Diagnose failing CI builds, tests or deployments when local checks pass, build inputs differ, or remote logs are unavailable. Reproduce the failing stage and verify the correction in CI.
+- **[frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md)**: Design, extend or audit front matter for Markdown notes in a wiki, vault or docs site.
+- **[hello-world](./skills/engineering/hello-world/SKILL.md)**: Portable reference skill backed by a bundled agent-cli-kernel CLI that runs with zero node_modules.
 - **[skills-retro](./skills/engineering/skills-retro/SKILL.md)**: Look back over the use records that test-design, typescript-design and node-design wrote: what went wrong, what repeats in one skill and across skills, and which rules the skills lack.
-- **[weekly-hardening](./skills/engineering/weekly-hardening/SKILL.md)**: Weekly 7-day determinism pass turning recent mistakes, CI flakes, suppressions, and loop friction into verified structural gates.
+- **[weekly-hardening](./skills/engineering/weekly-hardening/SKILL.md)**: Weekly 7-day determinism pass turning recent mistakes, CI flakes, suppressions, and loop friction into verified structural gates (0 to 3 PRs, or a dry-run report).
+- **[xdg](./skills/engineering/xdg/SKILL.md)**: XDG Base Directory v0.8 rules for CLI config, data, state, cache, and runtime directories. Use when placing tool files under $XDG_*_HOME or $XDG_RUNTIME_DIR, naming app or suite subdirectories, creating 0700 directories, or resolving XDG env vars and relative paths.
 
 #### Model-invoked
 
-- **[ci-reproduce](./skills/engineering/ci-reproduce/SKILL.md)**: Diagnose failing CI builds, tests or deployments when local checks pass, build inputs differ, or remote logs are unavailable. Reproduce the failing stage and verify the correction in CI.
 - **[codebase-design](./skills/engineering/codebase-design/SKILL.md)**: Shared vocabulary for designing deep modules: Matt Pocock's codebase-design text with rule ids and use recording.
-- **[frontmatter-design](./skills/engineering/frontmatter-design/SKILL.md)**: Design, extend or audit front matter for Markdown notes in a wiki, vault or docs site.
-- **[taxonomy-design](./skills/engineering/taxonomy-design/SKILL.md)**: Structure glossary vocabulary, audit terms across contexts, and compare naming metaphors alongside domain-modeling.
-- **[test-design](./skills/engineering/test-design/SKILL.md)**: Design or change tests, fixtures, mocks, snapshots, helpers, or harnesses; audit test-writing anti-patterns; select a proportional brief or read-only verdict.
-- **[xdg](./skills/engineering/xdg/SKILL.md)**: XDG Base Directory v0.8 rules for CLI config, data, state, cache, and runtime directories.
+- **[taxonomy-design](./skills/engineering/taxonomy-design/SKILL.md)**: Structure a glossary's vocabulary. Use when creating, renaming, auditing, or extending a glossary, or comparing naming metaphors.
+- **[test-design](./skills/engineering/test-design/SKILL.md)**: Design or change tests, fixtures, test doubles or harnesses, or review existing tests. Use before editing any repository test artifact, or when asked to review test design.
 
 ### Productivity
+
+#### User-invoked
+
+- **[cv-tailor](./skills/productivity/cv-tailor/SKILL.md)**: Tailor a CV to one job ad from confirmed evidence and prove it with parse, recruiter-search, and blind reader tests through the cv-tailor CLI.
+- **[imessage-reader](./skills/productivity/imessage-reader/SKILL.md)**: Read, search, watch, or explicitly send Apple Messages on macOS through imsg when the user names iMessage, SMS, Messages.app, or Mac message history.
 
 #### Model-invoked
 
 - **[atuin-history](./skills/productivity/atuin-history/SKILL.md)**: Read recent or matching local shell history from Atuin as redacted command shapes through the bundled `atuin-history` CLI (`bun --no-env-file skills/productivity/atuin-history/dist/cli.mjs`).
-- **[cv-tailor](./skills/productivity/cv-tailor/SKILL.md)**: Tailor a candidate's CV to one job ad from confirmed evidence and prove it with parse, recruiter-search, and blind reader tests through the bundled `cv-tailor` CLI.
-- **[imessage-reader](./skills/productivity/imessage-reader/SKILL.md)**: Read, search, watch, or explicitly send Apple Messages on macOS through imsg when the user names iMessage, SMS, Messages.app, or Mac message history.
-- **[linear-intake](./skills/productivity/linear-intake/SKILL.md)**: Capture a sourced idea in a Linear project's Triage, or triage existing intake into research, decisions or deferred work.
+- **[linear-intake](./skills/productivity/linear-intake/SKILL.md)**: Capture a sourced idea in a Linear project's Triage, or triage existing intake into research, decisions or deferred work. Use when asked to save an idea to Linear or review its intake. Execution and tracker migration need separate scope.
 - **[remctl-setup](./skills/productivity/remctl-setup/SKILL.md)**: Install, verify, connect, or upgrade RemCTL for Apple Reminders on macOS using the bundled `remctl-setup` doctor CLI and guided attended steps.
 
 ### Experimental
@@ -73,7 +76,7 @@ Experimental skills that load with the plugin but are not yet stable.
 - **[node-design](./skills/experimental/node-design/SKILL.md)**: Write, change or review Node-style TypeScript on Node or Bun: apply the runtime and architecture decisions agents skip by default (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a lint or test gate over prose, and teach the ideas to a person who asks.
 - **[swift-design](./skills/experimental/swift-design/SKILL.md)**: Write, change or review Swift for macOS apps and CLIs: Accessibility observers, CGEventTap, hotkeys, permissions, SMAppService login items, Developer ID signing and notarisation, Swift 6 concurrency, SwiftPM and Swift Testing; prefer a compiler, lint or test gate over prose, and teach when asked.
 - **[test-runner](./skills/experimental/test-runner/SKILL.md)**: Run Bun tests: pass/fail gates, coverage, repair of failures in files you are editing, and triage of broader suite failures. Also proves and benchmarks the runner itself.
-- **[typescript-design](./skills/experimental/typescript-design/SKILL.md)**: Write, refactor, or review TypeScript: strict compiler contracts, domain type modelling, untrusted boundaries, typed errors and async, module structure, restrained type-level code, and diff anti-pattern checks.
+- **[typescript-design](./skills/experimental/typescript-design/SKILL.md)**: Design, write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsing at trust boundaries, result unions, unions over flags), prefer a compiler or lint gate over a decision kept in prose, and teach the ideas to a person who asks.
 
 ## Hooks
 

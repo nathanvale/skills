@@ -16,7 +16,7 @@ export const expectedPromotedSkills = [
   {
     name: "frontmatter-design",
     bucket: "engineering",
-    invocation: "model-invoked",
+    invocation: "user-invoked",
     promoted: true,
     portableCli: null,
   },
@@ -118,7 +118,7 @@ export const expectedPromotedSkills = [
   {
     name: "cv-tailor",
     bucket: "productivity",
-    invocation: "model-invoked",
+    invocation: "user-invoked",
     promoted: true,
     portableCli: "skills/productivity/cv-tailor/dist/cli.mjs",
   },

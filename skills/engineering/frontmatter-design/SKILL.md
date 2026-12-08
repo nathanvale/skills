@@ -1,6 +1,7 @@
 ---
 name: frontmatter-design
 description: Design, extend or audit front matter for Markdown notes in a wiki, vault or docs site.
+disable-model-invocation: true
 ---
 
 # Frontmatter Design
