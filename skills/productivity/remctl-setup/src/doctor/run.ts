@@ -160,7 +160,10 @@ async function fetchLatestRelease(
     ]);
     const response = await fetch(url, {
       signal,
-      headers: { Accept: "application/vnd.github+json" },
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "remctl-setup-doctor",
+      },
     });
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined);

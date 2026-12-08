@@ -40,12 +40,15 @@ async function runWithServer(
 ): Promise<{
   readonly data: unknown;
   readonly requestCount: number;
+  readonly headers: Headers | null;
 }> {
   let requestCount = 0;
+  let headers: Headers | null = null;
   const server = Bun.serve({
     port: 0,
     fetch(req) {
       requestCount += 1;
+      headers = req.headers;
       return handler(req);
     },
   });
@@ -77,7 +80,7 @@ async function runWithServer(
     });
     expect(res.exitCode).toBe(0);
     await options.beforeStop?.();
-    return { data: res.data, requestCount };
+    return { data: res.data, requestCount, headers };
   } finally {
     await server.stop(true);
     rmSync(home, { recursive: true, force: true });
@@ -341,6 +344,15 @@ describe("B4: version check, upgrade route, lookup bounds, and known repairs", (
       { check: "ready", status: "ok", cause: null, repair: null },
     ],
   };
+
+  test("live lookup sends explicit User-Agent and Accept headers", async () => {
+    const okRun = await runWithServer(
+      () => new Response('{"tag_name":"v2.8.0"}', { status: 200 }),
+    );
+    expect(okRun.requestCount).toBe(1);
+    expect(okRun.headers?.get("user-agent")).toBe("remctl-setup-doctor");
+    expect(okRun.headers?.get("accept")).toBe("application/vnd.github+json");
+  });
 
   test("live lookup accepts an exact 256 KiB release response", async () => {
     const okRun = await runWithServer(
