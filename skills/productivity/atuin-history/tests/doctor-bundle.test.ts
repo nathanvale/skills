@@ -117,6 +117,7 @@ describe("doctor bundle offline and invocation tests", () => {
 
       const stdout = proc.stdout.toString();
       const stderr = proc.stderr.toString();
+      expect(proc.exitedDueToTimeout).toBe(false);
       expect(proc.exitCode).toBe(0);
       expect(stderr).toBe("");
       const combined = `${stdout}\n${stderr}`;
@@ -194,6 +195,7 @@ describe("doctor bundle offline and invocation tests", () => {
           timeout: 10_000,
         },
       );
+      expect(proc.exitedDueToTimeout).toBe(false);
       expect(proc.exitCode).toBe(3);
       const envelope = parseEnvelope(proc.stdout.toString());
       expect(envelope.commandIdentity).toBe("atuin-history.doctor");

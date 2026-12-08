@@ -303,10 +303,9 @@ const KNOWN_SEARCH_FILTERS: ReadonlySet<string> = new Set([
   "session-preload",
 ]);
 
-const FILTER_TOKEN_PATTERN = /^[a-z][a-z0-9_-]*$/;
 const CLIENT_DB_PATH_LINE_PATTERN = /^\s*client db path\s*:\s*(.+)$/i;
 
-export const DATABASE_FRESH_WINDOW_MS = 24 * 60 * 60 * 1_000;
+const DATABASE_FRESH_WINDOW_MS = 24 * 60 * 60 * 1_000;
 
 export function parseSupportedShell(
   rawShell: string | undefined,
@@ -365,9 +364,14 @@ function parseBracketedFilters(trimmed: string): readonly string[] | null {
     if (
       typeof parsed === "object" &&
       parsed !== null &&
-      !Array.isArray(parsed)
+      !Array.isArray(parsed) &&
+      Object.keys(parsed).length === 1
     ) {
-      return extractStringArray(Reflect.get(parsed, "filters"));
+      const items = extractStringArray(Reflect.get(parsed, "filters"));
+      return items !== null &&
+        items.every((item) => KNOWN_SEARCH_FILTERS.has(item))
+        ? items
+        : null;
     }
     return null;
   } catch {
@@ -379,9 +383,7 @@ function parseBracketedFilters(trimmed: string): readonly string[] | null {
       return [];
     }
     const items = inner.split(",").map((item) => item.trim());
-    return items.every((item) => FILTER_TOKEN_PATTERN.test(item))
-      ? items
-      : null;
+    return items.every((item) => KNOWN_SEARCH_FILTERS.has(item)) ? items : null;
   }
 }
 
@@ -448,8 +450,11 @@ export function parseAtuinInfoDbPath(stdout: string): string | null {
   return null;
 }
 
-export function isDatabaseFresh(nowMs: number, newestMtimeMs: number): boolean {
-  return nowMs - newestMtimeMs <= DATABASE_FRESH_WINDOW_MS;
+export function isDatabaseFresh(input: {
+  readonly nowMs: number;
+  readonly newestMtimeMs: number;
+}): boolean {
+  return input.nowMs - input.newestMtimeMs <= DATABASE_FRESH_WINDOW_MS;
 }
 
 const AGENT_READ_CAUSES: Record<

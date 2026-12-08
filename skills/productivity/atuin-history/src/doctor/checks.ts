@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
@@ -225,18 +225,52 @@ function defaultRcLabel(shell: SupportedShell): string {
   }
 }
 
+function isMissingFileError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const code: unknown = Reflect.get(error, "code");
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
 async function readBoundedTextFile(
   filePath: string,
   maxBytes: number,
 ): Promise<string | null> {
+  let handle;
   try {
-    const info = await stat(filePath);
-    if (!info.isFile() || info.size > maxBytes) {
+    handle = await open(filePath, "r");
+  } catch (error) {
+    if (isMissingFileError(error)) {
       return null;
     }
-    return await readFile(filePath, "utf8");
-  } catch {
-    return null;
+    throw error;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) {
+      return null;
+    }
+    const buffer = new Uint8Array(maxBytes + 1);
+    let totalBytes = 0;
+    while (totalBytes <= maxBytes) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        totalBytes,
+        buffer.byteLength - totalBytes,
+        null,
+      );
+      if (bytesRead === 0) {
+        break;
+      }
+      totalBytes += bytesRead;
+    }
+    if (totalBytes > maxBytes) {
+      return null;
+    }
+    return new TextDecoder().decode(buffer.subarray(0, totalBytes));
+  } finally {
+    await handle.close();
   }
 }
 
@@ -350,8 +384,11 @@ async function statMtimeIfFile(filePath: string): Promise<number | null> {
   try {
     const info = await stat(filePath);
     return info.isFile() ? info.mtimeMs : null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return null;
+    }
+    throw error;
   }
 }
 
@@ -385,7 +422,12 @@ export async function checkDatabase(
   const newestMtimeMs =
     walMtimeMs !== null ? Math.max(dbMtimeMs, walMtimeMs) : dbMtimeMs;
 
-  if (isDatabaseFresh(deps.now().getTime(), newestMtimeMs)) {
+  if (
+    isDatabaseFresh({
+      nowMs: deps.now().getTime(),
+      newestMtimeMs,
+    })
+  ) {
     return {
       check: "database",
       status: "ok",

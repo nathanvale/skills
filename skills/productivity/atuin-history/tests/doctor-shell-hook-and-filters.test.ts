@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
   extractDoctorData,
@@ -16,6 +16,8 @@ type ShellHookCase = {
   readonly useZdotdir?: boolean;
   readonly rcRelPath?: string;
   readonly rcContent?: string;
+  readonly fallbackRcRelPath?: string;
+  readonly fallbackRcContent?: string;
   readonly expectedStatus: "ok" | "warn";
   readonly expectedCause: string;
   readonly expectedRepairFragment?: string;
@@ -69,6 +71,8 @@ const SHELL_HOOK_CASES: readonly ShellHookCase[] = [
     label: "zsh-zdotdir-absent",
     shell: "/virtual/bin/zsh",
     useZdotdir: true,
+    fallbackRcRelPath: ".zshrc",
+    fallbackRcContent: 'eval "$(atuin init zsh)"\n',
     expectedStatus: "warn",
     expectedCause: "shell-hook-missing",
     expectedRepairFragment: "~/.config/zsh/.zshrc",
@@ -161,6 +165,14 @@ describe("A8: doctor shell-hook check", () => {
           mkdirSync(dirname(rcPath), { recursive: true });
           writeFileSync(rcPath, spec.rcContent, "utf8");
         }
+        if (
+          spec.fallbackRcRelPath !== undefined &&
+          spec.fallbackRcContent !== undefined
+        ) {
+          const fallbackPath = join(home, spec.fallbackRcRelPath);
+          mkdirSync(dirname(fallbackPath), { recursive: true });
+          writeFileSync(fallbackPath, spec.fallbackRcContent, "utf8");
+        }
         const pinFile = join(scratch, "mise.toml");
         writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
 
@@ -211,30 +223,59 @@ describe("A8: doctor shell-hook check", () => {
     try {
       const home = join(scratch, "user-home");
       mkdirSync(home, { recursive: true });
+      const hookLine = '\neval "$(atuin init zsh)"\n';
+      const maxBytes = 262_144;
       writeFileSync(
         join(home, ".zshrc"),
-        `${"#".repeat(270_000)}\neval "$(atuin init zsh)"\n`,
+        `${"#".repeat(maxBytes - hookLine.length)}${hookLine}`,
         "utf8",
       );
       const pinFile = join(scratch, "mise.toml");
       writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
 
-      const run = await runDoctorInProcess({
+      const exactCapRun = await runDoctorInProcess({
+        env: { HOME: home, PATH: "", SHELL: "/bin/zsh" },
+        cwd: scratch,
+        pinFile,
+        latestReleaseUrl: server.url,
+      });
+      const exactCapCheck = extractDoctorData(exactCapRun.data).checks.find(
+        (c) => c.check === "shell-hook",
+      );
+      expect(exactCapCheck?.status).toBe("ok");
+      expect(exactCapCheck?.cause).toBe("shell-hook-ok");
+
+      writeFileSync(
+        join(home, ".zshrc"),
+        `${"#".repeat(maxBytes + 1 - hookLine.length)}${hookLine}`,
+        "utf8",
+      );
+
+      const overCapRun = await runDoctorInProcess({
         env: { HOME: home, PATH: "", SHELL: "/bin/zsh" },
         cwd: scratch,
         pinFile,
         latestReleaseUrl: server.url,
       });
 
-      const hookCheck = extractDoctorData(run.data).checks.find(
+      const overCapCheck = extractDoctorData(overCapRun.data).checks.find(
         (c) => c.check === "shell-hook",
       );
-      expect(hookCheck?.status).toBe("warn");
-      expect(hookCheck?.cause).toBe("shell-hook-missing");
+      expect(overCapCheck?.status).toBe("warn");
+      expect(overCapCheck?.cause).toBe("shell-hook-missing");
     } finally {
       await server.stop();
       rmSync(scratch, { recursive: true, force: true });
     }
+  });
+
+  test("src/doctor/checks.ts does not import or call uncapped readFile", () => {
+    const checksSource = readFileSync(
+      resolve(import.meta.dir, "..", "src", "doctor", "checks.ts"),
+      "utf8",
+    );
+    expect(checksSource).not.toMatch(/\breadFile\b/);
+    expect(checksSource).toMatch(/\bopen\b/);
   });
 });
 
@@ -286,8 +327,10 @@ describe("A12: doctor filters check", () => {
       try {
         const home = join(scratch, "user-home");
         const binDir = join(scratch, "bin");
+        const logFile = join(scratch, "invocations.ndjson");
         writeFakeDoctorAtuin(join(binDir, "atuin"), {
           filters: { stdout: spec.stdout, exitCode: spec.exitCode },
+          logFile,
         });
         const pinFile = join(scratch, "mise.toml");
         writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
@@ -312,6 +355,9 @@ describe("A12: doctor filters check", () => {
           expect(filtersCheck?.repair).toContain(spec.expectedRepairFragment);
         }
         expect(run.serialized).not.toContain("RAW_FILTER_LEAK_TOKEN_7712");
+        expect(
+          readFakeDoctorInvocations(logFile).map((entry) => entry.argv),
+        ).toContainEqual(["config", "get", "--resolved", "search.filters"]);
       } finally {
         await server.stop();
         rmSync(scratch, { recursive: true, force: true });

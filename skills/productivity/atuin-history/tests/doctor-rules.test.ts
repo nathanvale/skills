@@ -13,7 +13,6 @@ import type { DoctorFinding, DoctorStatus } from "../src/doctor/finding.ts";
 import { worstStatus } from "../src/doctor/finding.ts";
 import { resolveRealPathWithAncestors } from "../src/doctor/paths.ts";
 import {
-  DATABASE_FRESH_WINDOW_MS,
   classifyInstallRoute,
   compareSemver,
   displayPath,
@@ -324,6 +323,14 @@ describe("doctor shell-hook, filters, and database pure rules", () => {
     ).toEqual(["global", "host", "session", "directory", "workspace"]);
     expect(parseSearchFiltersOutput("not valid output\n")).toBeNull();
     expect(parseSearchFiltersOutput("")).toBeNull();
+    expect(
+      parseSearchFiltersOutput('["global"]\nextra = "garbage"\n'),
+    ).toBeNull();
+    expect(
+      parseSearchFiltersOutput('["not a valid scope", "???"]\n'),
+    ).toBeNull();
+    expect(parseSearchFiltersOutput('["global", 123]\n')).toBeNull();
+    expect(parseSearchFiltersOutput("[not-a-valid-scope]\n")).toBeNull();
   });
 
   test("parseAtuinInfoDbPath and isDatabaseFresh parse bare/quoted paths and enforce 24h boundary", () => {
@@ -337,8 +344,11 @@ describe("doctor shell-hook, filters, and database pure rules", () => {
     expect(parseAtuinInfoDbPath("no db path here\n")).toBeNull();
 
     const nowMs = 1_700_000_000_000;
-    expect(isDatabaseFresh(nowMs, nowMs - DATABASE_FRESH_WINDOW_MS)).toBe(true);
-    expect(isDatabaseFresh(nowMs, nowMs - DATABASE_FRESH_WINDOW_MS - 1)).toBe(
+    const DAY_MS = 24 * 60 * 60 * 1_000;
+    expect(isDatabaseFresh({ nowMs, newestMtimeMs: nowMs - DAY_MS })).toBe(
+      true,
+    );
+    expect(isDatabaseFresh({ nowMs, newestMtimeMs: nowMs - DAY_MS - 1 })).toBe(
       false,
     );
   });

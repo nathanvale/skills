@@ -200,7 +200,7 @@ describe("A10: manifests, READMEs, SKILL.md, and privacy scan", () => {
       packageRoot,
       forbiddenPrivacyTokens(),
     );
-    expect(scan.fileCount).toBe(33);
+    expect(scan.fileCount).toBe(34);
     expect(scan.files).toContain("dist/cli.mjs");
     expect(scan.files).toContain("src/main.ts");
     expect(scan.files).toContain("SKILL.md");

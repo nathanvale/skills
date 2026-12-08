@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import type { AtuinInstallRoute } from "../src/doctor/finding.ts";
@@ -20,15 +26,10 @@ type RouteCase = {
   readonly forbiddenRepairFragment?: string;
 };
 
+const FIXED_NOW_ISO = "2026-12-08T12:00:00.000Z";
+const FIXED_NOW_MS = Date.parse(FIXED_NOW_ISO);
 const MISE_BIN_REL = join(
-  "user-home",
-  ".local",
-  "share",
-  "mise",
-  "installs",
-  "atuin",
-  "18.26.0",
-  "atuin",
+  "user-home/.local/share/mise/installs/atuin/18.26.0/atuin",
 );
 
 const ROUTE_CASES: readonly RouteCase[] = [
@@ -98,6 +99,8 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
         const dbPath = join(home, ".local", "share", "atuin", "history.db");
         mkdirSync(dirname(dbPath), { recursive: true });
         writeFileSync(dbPath, "sqlite", "utf8");
+        const dbMtime = new Date(FIXED_NOW_MS - 60_000);
+        utimesSync(dbPath, dbMtime, dbMtime);
 
         const pinFile = join(scratch, "mise.toml");
         writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
@@ -125,7 +128,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
           cwd: scratch,
           pinFile,
           latestReleaseUrl: server.url,
-          now: () => new Date(),
+          now: () => new Date(FIXED_NOW_ISO),
         });
         expect(okRun.exitCode).toBe(0);
         expect(okRun.causeCode).toBe("SUCCESS_UNCHANGED");
@@ -147,7 +150,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
           cwd: scratch,
           pinFile,
           latestReleaseUrl: server.url,
-          now: () => new Date(),
+          now: () => new Date(FIXED_NOW_ISO),
         });
         const newerData = extractDoctorData(newerRun.data);
         expect(newerData.worst).toBe("warn");
@@ -171,6 +174,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
           cwd: scratch,
           pinFile: higherPinFile,
           latestReleaseUrl: server.url,
+          now: () => new Date(FIXED_NOW_ISO),
         });
         const olderData = extractDoctorData(olderInstalledRun.data);
         expect(olderData.checks[1]?.status).toBe("warn");
@@ -200,13 +204,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
     try {
       const home = join(scratch, "user-home");
       const customMiseDataDir = join(scratch, "custom-mise-data");
-      const miseBin = join(
-        customMiseDataDir,
-        "installs",
-        "atuin",
-        "18.26.0",
-        "atuin",
-      );
+      const miseBin = join(customMiseDataDir, "installs/atuin/18.26.0/atuin");
       writeFakeVersionAtuin(miseBin, { stdout: "atuin 18.26.0 (NO_GIT)\n" });
       const pinFile = join(scratch, "mise.toml");
       writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
