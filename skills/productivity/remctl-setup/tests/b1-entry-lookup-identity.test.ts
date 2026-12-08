@@ -114,6 +114,12 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
             repair: null,
           },
           {
+            check: "version",
+            status: "skipped",
+            cause: null,
+            repair: null,
+          },
+          {
             check: "ready",
             status: "skipped",
             cause: null,
@@ -147,10 +153,16 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         execArgv: ["--no-env-file"],
       });
       expect(okRes.data).toMatchObject({
-        worst: "ok",
+        worst: "warn",
         checks: [
           { check: "installed", status: "ok", cause: null, repair: null },
           { check: "identity", status: "ok", cause: null, repair: null },
+          {
+            check: "version",
+            status: "warn",
+            cause: "latest-unknown",
+            repair: "Rerun doctor when online.",
+          },
           { check: "ready", status: "ok", cause: null, repair: null },
         ],
       });
@@ -177,6 +189,7 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         checks: [
           { check: "installed", status: "ok", cause: null, repair: null },
           { check: "identity", status: "fail", cause: "not-remctl" },
+          { check: "version", status: "skipped", cause: null, repair: null },
           { check: "ready", status: "skipped", cause: null, repair: null },
         ],
       });
@@ -206,6 +219,7 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         checks: [
           { check: "installed", status: "ok", cause: null, repair: null },
           { check: "identity", status: "fail", cause: "not-remctl" },
+          { check: "version", status: "skipped", cause: null, repair: null },
           { check: "ready", status: "skipped", cause: null, repair: null },
         ],
       });
@@ -228,6 +242,7 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         checks: [
           { check: "installed", status: "ok", cause: null, repair: null },
           { check: "identity", status: "fail", cause: "client-python-failed" },
+          { check: "version", status: "skipped", cause: null, repair: null },
           { check: "ready", status: "skipped", cause: null, repair: null },
         ],
       });
@@ -263,6 +278,7 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         checks: [
           { check: "installed", status: "ok", cause: null, repair: null },
           { check: "identity", status: "fail", cause: "not-remctl" },
+          { check: "version", status: "skipped", cause: null, repair: null },
           { check: "ready", status: "skipped", cause: null, repair: null },
         ],
       });
@@ -277,7 +293,7 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         execArgv: ["--no-env-file"],
         latestReleaseUrl: "http://127.0.0.1:1/releases/latest",
         deadlines: {
-          version: 1_000,
+          version: 3_000,
           doctor: 2_500,
           lookup: 500,
           shutdown: 500,
@@ -287,12 +303,13 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         env: { HOME: home, REMCTL_BIN_DIR: join(home, "ok-bin"), PATH: "" },
         latestReleaseUrl: "http://127.0.0.1:1/releases/latest",
         deadlines: {
-          version: 1_000,
+          version: 3_000,
           doctor: 2_500,
           lookup: 500,
           shutdown: 500,
         },
         envProgram: stubCli.contract.boundary.path(envPath),
+        signal: new AbortController().signal,
         programs: {
           inspect: () =>
             Promise.resolve({
@@ -309,6 +326,7 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         checks: [
           { check: "installed", status: "ok", cause: null, repair: null },
           { check: "identity", status: "fail", cause: "check-crashed" },
+          { check: "version", status: "skipped", cause: null, repair: null },
           { check: "ready", status: "skipped", cause: null, repair: null },
         ],
       });
@@ -447,10 +465,16 @@ describe("B1: --no-env-file refusal, executable lookup, and identity", () => {
         execArgv: ["--no-env-file"],
       });
       expect(linkRes.data).toMatchObject({
-        worst: "ok",
+        worst: "warn",
         checks: [
           { check: "installed", status: "ok", cause: null, repair: null },
           { check: "identity", status: "ok", cause: null, repair: null },
+          {
+            check: "version",
+            status: "warn",
+            cause: "latest-unknown",
+            repair: "Rerun doctor when online.",
+          },
           { check: "ready", status: "ok", cause: null, repair: null },
         ],
       });

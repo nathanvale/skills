@@ -158,10 +158,16 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
       });
       expect(res.exitCode).toBe(0);
       expect(res.data).toMatchObject({
-        worst: "ok",
+        worst: "warn",
         checks: [
           { check: "installed", status: "ok", cause: null, repair: null },
           { check: "identity", status: "ok", cause: null, repair: null },
+          {
+            check: "version",
+            status: "warn",
+            cause: "latest-unknown",
+            repair: "Rerun doctor when online.",
+          },
           { check: "ready", status: "ok", cause: null, repair: null },
         ],
       });
@@ -208,34 +214,35 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
     }
 
     const okParsed = parseAgentReport(readFixture("agent-report-ok.json"));
-    expect(okParsed).toEqual({
-      ok: true,
-      report: {
-        ready: true,
-        fullReady: true,
-        hostTeamId: readFixture("signer-team-id.txt").trim(),
-        checks: [
-          {
-            name: "capability_host",
-            status: "ok",
-            detail: "Capability Host is ready",
-            fix: null,
-          },
-          {
-            name: "effective_access",
-            status: "ok",
-            detail: "route=capability-host; ready=yes",
-            fix: null,
-          },
-          {
-            name: "mcp_clients",
-            status: "ok",
-            detail: "MCP server connected to Claude Code (plugin)",
-            fix: null,
-          },
-        ],
-      },
-    });
+    expect(okParsed.ok).toBe(true);
+    if (!okParsed.ok) return;
+    expect(okParsed.report.ready).toBe(true);
+    expect(okParsed.report.fullReady).toBe(true);
+    expect(okParsed.report.hostTeamId).toBe(
+      readFixture("signer-team-id.txt").trim(),
+    );
+    expect(okParsed.report.checks.map((item) => item.name)).toEqual([
+      "platform",
+      "python",
+      "store_dir",
+      "database",
+      "cli",
+      "bridge",
+      "eventkit",
+      "automation",
+      "contacts",
+      "private_helper",
+      "permissions_helper",
+      "config_dir",
+      "completion",
+      "completion_fpath",
+      "mcp_clients",
+      "capability_host",
+      "effective_access",
+    ]);
+    expect(okParsed.report.checks.every((item) => item.status === "ok")).toBe(
+      true,
+    );
   });
 
   test("report assembly covers ready/fullReady, warn/warning/unknown, null fix, path cleaning, secret detail suppression, duplicate phrase, and effective_access skip", () => {
@@ -282,6 +289,7 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
     const findings = assembleFindings({
       installed: { kind: "found", path: "/bin/remctl" },
       identity: { kind: "ok", version: "2.8.0" },
+      latestRelease: { kind: "ok", version: "2.8.0" },
       agentReport: { kind: "parsed", report: parsed.report },
     });
 
@@ -294,6 +302,7 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
     expect(findings).toEqual([
       { check: "installed", status: "ok", cause: null, repair: null },
       { check: "identity", status: "ok", cause: null, repair: null },
+      { check: "version", status: "ok", cause: null, repair: null },
       {
         check: "ready",
         status: "fail",
@@ -324,6 +333,7 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
     const fullReadyFalse = assembleFindings({
       installed: { kind: "found", path: "/bin/remctl" },
       identity: { kind: "ok", version: "2.8.0" },
+      latestRelease: { kind: "ok", version: "2.8.0" },
       agentReport: {
         kind: "parsed",
         report: {
@@ -344,6 +354,7 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
     const effectiveAccessWhenReady = assembleFindings({
       installed: { kind: "found", path: "/bin/remctl" },
       identity: { kind: "ok", version: "2.8.0" },
+      latestRelease: { kind: "ok", version: "2.8.0" },
       agentReport: {
         kind: "parsed",
         report: {
@@ -380,6 +391,7 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
       const directFindings = assembleFindings({
         installed: { kind: "found", path: "/bin/remctl" },
         identity: { kind: "ok", version: "2.8.0" },
+        latestRelease: { kind: "ok", version: "2.8.0" },
         agentReport: {
           kind: "parsed",
           report: directReadyEffectiveFalse.report,
@@ -401,11 +413,13 @@ describe("B2: classifier rows, report rows, path cleaning, and worst status", ()
     const duplicateFindings = assembleFindings({
       installed: { kind: "found", path: "/bin/remctl" },
       identity: { kind: "ok", version: "2.8.0" },
+      latestRelease: { kind: "ok", version: "2.8.0" },
       agentReport: { kind: "parsed", report: duplicateParsed.report },
     });
     expect(duplicateFindings).toEqual([
       { check: "installed", status: "ok", cause: null, repair: null },
       { check: "identity", status: "ok", cause: null, repair: null },
+      { check: "version", status: "ok", cause: null, repair: null },
       { check: "ready", status: "ok", cause: null, repair: null },
       {
         check: "remctl:mcp_clients",

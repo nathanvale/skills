@@ -180,6 +180,7 @@ describe("B2: path cleaning class table and property checks", () => {
         const findings = assembleFindings({
           installed: { kind: "found", path: "/bin/remctl" },
           identity: { kind: "ok", version: "2.8.0" },
+          latestRelease: { kind: "ok", version: "2.8.0" },
           agentReport: {
             kind: "parsed",
             report: {

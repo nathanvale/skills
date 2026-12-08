@@ -5,9 +5,15 @@ import type {
 } from "../agent-report/rules.ts";
 import { CRASH_REPAIR } from "../causes.ts";
 import type { DoctorFinding, DoctorStatus } from "./finding.ts";
+import type { LatestReleaseFact } from "./version.ts";
+import { assembleVersionFinding } from "./version.ts";
 
 const MCP_DUPLICATE_REASON_PHRASE =
   "duplicates the connection the RemCTL plugin already provides";
+
+const AUTOMATION_TARGET_NOT_RUNNING_TOKEN = "targetNotRunning";
+
+const AUTOMATION_TARGET_NOT_RUNNING_REPAIR = "open -g -a Reminders";
 
 const NOT_INSTALLED_REPAIR =
   "Download RemCTL-arm64.dmg from the latest release and open 'Install RemCTL' (Intel: clone viticci/remctl, run `xcode-select --install`, then `./install.sh --from-source --bootstrap`).";
@@ -40,6 +46,7 @@ export type DoctorFacts = {
     | { readonly kind: "missing" }
     | { readonly kind: "crashed" };
   readonly identity: IdentityFact | null;
+  readonly latestRelease: LatestReleaseFact | null;
   readonly agentReport:
     | AgentReportOutcome
     | { readonly kind: "crashed" }
@@ -258,6 +265,17 @@ function mapRemctlCheck(check: AgentReportCheck): DoctorFinding {
       repair: "remctl mcp remove --client claude-code",
     };
   }
+  if (
+    check.name === "automation" &&
+    check.detail.includes(AUTOMATION_TARGET_NOT_RUNNING_TOKEN)
+  ) {
+    return {
+      check: "remctl:automation",
+      status,
+      cause: check.name,
+      repair: AUTOMATION_TARGET_NOT_RUNNING_REPAIR,
+    };
+  }
   const repair =
     check.fix !== null && check.fix.trim().length > 0
       ? cleanPathsInText(check.fix)
@@ -276,6 +294,7 @@ function assembleIdentityAndLater(
   if (facts.identity === null || facts.identity.kind === "crashed") {
     return [
       failFinding("identity", "check-crashed", CRASH_REPAIR),
+      skippedFinding("version"),
       skippedFinding("ready"),
     ];
   }
@@ -283,16 +302,23 @@ function assembleIdentityAndLater(
     case "not-remctl":
       return [
         failFinding("identity", "not-remctl", NOT_REMCTL_REPAIR),
+        skippedFinding("version"),
         skippedFinding("ready"),
       ];
     case "client-python-failed":
       return [
         failFinding("identity", "client-python-failed", CLIENT_PYTHON_REPAIR),
+        skippedFinding("version"),
         skippedFinding("ready"),
       ];
     case "ok":
       return [
         okFinding("identity"),
+        assembleVersionFinding(
+          facts.identity.version,
+          facts.latestRelease,
+          facts.agentReport,
+        ),
         ...assembleReportFindings(facts.agentReport),
       ];
     default: {
@@ -337,12 +363,14 @@ export function assembleFindings(facts: DoctorFacts): readonly DoctorFinding[] {
       return [
         failFinding("installed", "not-installed", NOT_INSTALLED_REPAIR),
         skippedFinding("identity"),
+        skippedFinding("version"),
         skippedFinding("ready"),
       ];
     case "crashed":
       return [
         failFinding("installed", "check-crashed", CRASH_REPAIR),
         skippedFinding("identity"),
+        skippedFinding("version"),
         skippedFinding("ready"),
       ];
     case "found":

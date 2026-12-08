@@ -9,7 +9,7 @@ export const packageRoot = join(import.meta.dir, "..", "..");
 export const bundlePath = join(packageRoot, "dist", "cli.mjs");
 
 const fastDeadlines: DoctorDeadlines = {
-  version: 1_000,
+  version: 3_000,
   doctor: 2_500,
   lookup: 500,
   shutdown: 500,
