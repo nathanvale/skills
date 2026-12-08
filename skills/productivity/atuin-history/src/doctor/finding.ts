@@ -1,4 +1,11 @@
-export type DoctorCheckName = "installed" | "pin" | "version";
+export type DoctorCheckName =
+  | "installed"
+  | "pin"
+  | "version"
+  | "shell-hook"
+  | "filters"
+  | "database"
+  | "agent-read";
 
 export type DoctorStatus = "ok" | "warn" | "fail" | "skipped";
 
@@ -25,6 +32,27 @@ type DoctorCause =
   | "up-to-date"
   | "update-available"
   | "latest-unknown"
+  | "shell-hook-ok"
+  | "shell-unknown"
+  | "shell-hook-missing"
+  | "filters-ok"
+  | "filter-disabled"
+  | "filters-unparseable"
+  | "database-fresh"
+  | "database-stale"
+  | "database-missing"
+  | "info-unparseable"
+  | "agent-read-ok"
+  | "agent-read-no-env-file"
+  | "agent-read-session-required"
+  | "agent-read-atuin-not-found"
+  | "agent-read-env-not-found"
+  | "agent-read-timeout"
+  | "agent-read-signal"
+  | "agent-read-unconfirmed"
+  | "agent-read-output-truncated"
+  | "agent-read-failed"
+  | "agent-read-malformed-output"
   | "check-crashed";
 
 type DoctorFindingBase = {

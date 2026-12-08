@@ -1,4 +1,10 @@
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
 import { createAtuinHistoryCli } from "../../src/cli.ts";
@@ -14,23 +20,144 @@ type FakeVersionOptions = {
   readonly exitCode?: number;
 };
 
-export function writeFakeVersionAtuin(
+type FakeDoctorSubcommandResponse = {
+  readonly stdout?: string;
+  readonly stderr?: string;
+  readonly exitCode?: number;
+  readonly sleepMs?: number;
+};
+
+type FakeDoctorAtuinOptions = {
+  readonly version?: FakeDoctorSubcommandResponse;
+  readonly filters?: FakeDoctorSubcommandResponse;
+  readonly info?: FakeDoctorSubcommandResponse;
+  readonly search?: FakeDoctorSubcommandResponse & {
+    readonly requireSession?: boolean;
+  };
+  readonly logFile?: string;
+};
+
+type FakeDoctorInvocation = {
+  readonly argv: readonly string[];
+  readonly atuinSession: string | null;
+};
+
+function parseDoctorInvocationRow(line: string): FakeDoctorInvocation {
+  const parsed: unknown = JSON.parse(line);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("Expected JSON object in fake doctor invocation log.");
+  }
+  const rawArgv: unknown = Reflect.get(parsed, "argv");
+  const argv = Array.isArray(rawArgv)
+    ? rawArgv.filter((item) => typeof item === "string")
+    : [];
+  const rawSession: unknown = Reflect.get(parsed, "atuinSession");
+  return {
+    argv,
+    atuinSession: typeof rawSession === "string" ? rawSession : null,
+  };
+}
+
+export function readFakeDoctorInvocations(
+  logFile: string,
+): readonly FakeDoctorInvocation[] {
+  if (!existsSync(logFile)) {
+    return [];
+  }
+  const text = readFileSync(logFile, "utf8").trim();
+  return text.length === 0
+    ? []
+    : text.split("\n").map(parseDoctorInvocationRow);
+}
+
+function normalizeSubcommand(
+  response: FakeDoctorSubcommandResponse | undefined,
+  defaults: { readonly stdout: string; readonly exitCode: number },
+): {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+  readonly sleepMs: number;
+} {
+  return {
+    stdout: response?.stdout ?? defaults.stdout,
+    stderr: response?.stderr ?? "",
+    exitCode: response?.exitCode ?? defaults.exitCode,
+    sleepMs: response?.sleepMs ?? 0,
+  };
+}
+
+export function writeFakeDoctorAtuin(
   targetPath: string,
-  options: FakeVersionOptions = {},
+  options: FakeDoctorAtuinOptions = {},
 ): void {
   mkdirSync(dirname(targetPath), { recursive: true });
-  const stdout = options.stdout ?? "atuin 18.26.0 (NO_GIT)\n";
-  const stderr = options.stderr ?? "";
-  const exitCode = options.exitCode ?? 0;
+  const config = {
+    version: normalizeSubcommand(options.version, {
+      stdout: "atuin 18.26.0 (NO_GIT)\n",
+      exitCode: 0,
+    }),
+    filters: normalizeSubcommand(options.filters, {
+      stdout: '["global", "host", "session", "directory", "workspace"]\n',
+      exitCode: 0,
+    }),
+    info: normalizeSubcommand(options.info, { stdout: "", exitCode: 0 }),
+    search: {
+      ...normalizeSubcommand(options.search, { stdout: "", exitCode: 1 }),
+      requireSession: options.search?.requireSession ?? true,
+    },
+    logFile: options.logFile ?? null,
+  };
+
   const scriptPath = `${targetPath}.mjs`;
-  const script = [
-    `const out = ${JSON.stringify(stdout)};`,
-    `const err = ${JSON.stringify(stderr)};`,
-    "if (out.length > 0) { await Bun.write(Bun.stdout, out); }",
-    "if (err.length > 0) { await Bun.write(Bun.stderr, err); }",
-    `process.exitCode = ${String(exitCode)};`,
-    "",
-  ].join("\n");
+  const script = `
+import { appendFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+
+const config = ${JSON.stringify(config)};
+const argv = process.argv.slice(2);
+
+if (typeof config.logFile === "string") {
+  appendFileSync(
+    config.logFile,
+    JSON.stringify({
+      argv,
+      atuinSession: process.env.ATUIN_SESSION ?? null,
+      hasAtuinSession: Object.hasOwn(process.env, "ATUIN_SESSION"),
+    }) + "\\n",
+    "utf8",
+  );
+}
+
+let mode = config.version;
+if (argv[0] === "--version") {
+  mode = config.version;
+} else if (argv[0] === "config" && argv[1] === "get") {
+  mode = config.filters;
+} else if (argv[0] === "info") {
+  mode = config.info;
+} else if (argv[0] === "search") {
+  mode = config.search;
+  if (mode.requireSession && (!process.env.ATUIN_SESSION || process.env.ATUIN_SESSION === "")) {
+    await Bun.write(Bun.stderr, "Error: Failed to find $ATUIN_SESSION\\n");
+    process.exitCode = 1;
+    mode = null;
+  }
+}
+
+if (mode !== null) {
+  if (mode.sleepMs > 0) {
+    await delay(mode.sleepMs);
+  }
+  if (mode.stdout.length > 0) {
+    await Bun.write(Bun.stdout, mode.stdout);
+  }
+  if (mode.stderr.length > 0) {
+    await Bun.write(Bun.stderr, mode.stderr);
+  }
+  process.exitCode = mode.exitCode;
+}
+`;
   writeFileSync(scriptPath, script, "utf8");
   const wrapper = [
     "#!/bin/sh",
@@ -39,6 +166,15 @@ export function writeFakeVersionAtuin(
   ].join("\n");
   writeFileSync(targetPath, wrapper, "utf8");
   chmodSync(targetPath, 0o755);
+}
+
+export function writeFakeVersionAtuin(
+  targetPath: string,
+  options: FakeVersionOptions = {},
+): void {
+  writeFakeDoctorAtuin(targetPath, {
+    version: options,
+  });
 }
 
 type DoctorCheckRow = {
@@ -122,6 +258,7 @@ export async function runDoctorInProcess(options: {
   readonly cwd: string;
   readonly pinFile: string;
   readonly latestReleaseUrl: string;
+  readonly now?: () => Date;
   readonly execArgv?: readonly string[];
   readonly deadlines?: { readonly atuin: number; readonly lookup: number };
 }): Promise<{
@@ -134,7 +271,7 @@ export async function runDoctorInProcess(options: {
     env: options.env,
     cwd: options.cwd,
     execArgv: options.execArgv ?? ["--no-env-file"],
-    now: () => new Date("2026-12-07T00:00:00.000Z"),
+    now: options.now ?? (() => new Date("2026-12-07T00:00:00.000Z")),
     pinFile: options.pinFile,
     latestReleaseUrl: options.latestReleaseUrl,
     deadlines: options.deadlines ?? DOCTOR_DEADLINES,

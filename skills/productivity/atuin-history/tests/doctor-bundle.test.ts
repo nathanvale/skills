@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { testFolder } from "@repo/test-support";
-import { writeFakeVersionAtuin } from "./support/doctor-harness.ts";
+import { writeFakeDoctorAtuin } from "./support/doctor-harness.ts";
 
 const bundlePath = resolve(import.meta.dir, "..", "dist", "cli.mjs");
 
@@ -70,9 +76,20 @@ describe("doctor bundle offline and invocation tests", () => {
       const tmpDir = join(scratch, "tmp");
       const plantedSecret = "BUNDLE_PLANTED_SECRET_4412";
       mkdirSync(tmpDir, { recursive: true });
-      writeFakeVersionAtuin(join(binDir, "atuin"), {
-        stdout: "atuin 18.26.0 (NO_GIT)\n",
-        stderr: `diagnostic ${plantedSecret} ${realHome}\n`,
+      const dbPath = join(realHome, ".local", "share", "atuin", "history.db");
+      mkdirSync(dirname(dbPath), { recursive: true });
+      writeFileSync(dbPath, "sqlite", "utf8");
+      writeFileSync(
+        join(realHome, ".zshrc"),
+        'eval "$(atuin init zsh)"\n',
+        "utf8",
+      );
+      writeFakeDoctorAtuin(join(binDir, "atuin"), {
+        version: {
+          stdout: "atuin 18.26.0 (NO_GIT)\n",
+          stderr: `diagnostic ${plantedSecret} ${realHome}\n`,
+        },
+        info: { stdout: `client db path: "${dbPath}"\n` },
       });
       symlinkSync(realHome, linkedHome);
 
@@ -87,6 +104,7 @@ describe("doctor bundle offline and invocation tests", () => {
           env: {
             PATH: closedPath,
             HOME: linkedHome,
+            SHELL: "/bin/zsh",
             TMPDIR: tmpDir,
             HTTPS_PROXY: `http://127.0.0.1:${String(closedPort)}`,
             https_proxy: `http://127.0.0.1:${String(closedPort)}`,
@@ -99,6 +117,7 @@ describe("doctor bundle offline and invocation tests", () => {
 
       const stdout = proc.stdout.toString();
       const stderr = proc.stderr.toString();
+      expect(proc.exitedDueToTimeout).toBe(false);
       expect(proc.exitCode).toBe(0);
       expect(stderr).toBe("");
       const combined = `${stdout}\n${stderr}`;
@@ -136,6 +155,26 @@ describe("doctor bundle offline and invocation tests", () => {
             repair:
               "Check network connectivity or retry later to verify the latest Atuin release.",
           },
+          {
+            check: "shell-hook",
+            status: "ok",
+            cause: "shell-hook-ok",
+          },
+          {
+            check: "filters",
+            status: "ok",
+            cause: "filters-ok",
+          },
+          {
+            check: "database",
+            status: "ok",
+            cause: "database-fresh",
+          },
+          {
+            check: "agent-read",
+            status: "ok",
+            cause: "agent-read-ok",
+          },
         ],
       });
     } finally {
@@ -156,6 +195,7 @@ describe("doctor bundle offline and invocation tests", () => {
           timeout: 10_000,
         },
       );
+      expect(proc.exitedDueToTimeout).toBe(false);
       expect(proc.exitCode).toBe(3);
       const envelope = parseEnvelope(proc.stdout.toString());
       expect(envelope.commandIdentity).toBe("atuin-history.doctor");

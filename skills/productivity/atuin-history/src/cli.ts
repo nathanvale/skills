@@ -56,6 +56,7 @@ export function createAtuinHistoryCli(
     env: options.env,
     cwd: options.cwd,
     execArgv: options.execArgv,
+    now: options.now,
     pinFile: options.pinFile,
     latestReleaseUrl: options.latestReleaseUrl,
     deadlines: options.deadlines,
