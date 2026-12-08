@@ -341,6 +341,7 @@ describe("A7: doctor version lookup, refusal, and crash isolation", () => {
         env: { HOME: scratch, PATH: binDir },
         cwd: scratch,
         execArgv: ["--no-env-file"],
+        now: () => new Date("2026-12-07T00:00:00.000Z"),
         pinFile,
         latestReleaseUrl: "http://127.0.0.1:1/unused",
         deadlines: DOCTOR_DEADLINES,
@@ -417,6 +418,10 @@ describe("A5: doctor output privacy boundary", () => {
         "installed",
         "pin",
         "version",
+        "shell-hook",
+        "filters",
+        "database",
+        "agent-read",
       ]);
       expect(data.checks[0]).toEqual({
         check: "installed",

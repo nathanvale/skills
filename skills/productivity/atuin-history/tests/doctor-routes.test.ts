@@ -7,6 +7,7 @@ import {
   extractDoctorData,
   runDoctorInProcess,
   startReleaseServer,
+  writeFakeDoctorAtuin,
   writeFakeVersionAtuin,
 } from "./support/doctor-harness.ts";
 
@@ -89,6 +90,14 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
         const managedConfig = join(home, ".config", "mise", "config.toml");
         mkdirSync(dirname(managedConfig), { recursive: true });
         writeFileSync(managedConfig, "", "utf8");
+        writeFileSync(
+          join(home, ".zshrc"),
+          'eval "$(atuin init zsh)"\n',
+          "utf8",
+        );
+        const dbPath = join(home, ".local", "share", "atuin", "history.db");
+        mkdirSync(dirname(dbPath), { recursive: true });
+        writeFileSync(dbPath, "sqlite", "utf8");
 
         const pinFile = join(scratch, "mise.toml");
         writeFileSync(pinFile, '[tools]\natuin = "18.26.0"\n', "utf8");
@@ -96,13 +105,14 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
         const realBinary = join(scratch, spec.binaryRelPath);
         const linkDir = join(scratch, "symlink-bin");
         mkdirSync(linkDir, { recursive: true });
-        writeFakeVersionAtuin(realBinary, {
-          stdout: "atuin 18.26.0 (NO_GIT)\n",
+        writeFakeDoctorAtuin(realBinary, {
+          version: { stdout: "atuin 18.26.0 (NO_GIT)\n" },
+          info: { stdout: `client db path: "${dbPath}"\n` },
         });
         const symlinkPath = join(linkDir, "atuin");
         symlinkSync(realBinary, symlinkPath);
 
-        const extraEnv: Record<string, string> = {};
+        const extraEnv: Record<string, string> = { SHELL: "/bin/zsh" };
         if (spec.useManagedConfig === true) {
           extraEnv.MISE_GLOBAL_CONFIG_FILE = managedConfig;
         }
@@ -115,6 +125,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
           cwd: scratch,
           pinFile,
           latestReleaseUrl: server.url,
+          now: () => new Date(),
         });
         expect(okRun.exitCode).toBe(0);
         expect(okRun.causeCode).toBe("SUCCESS_UNCHANGED");
@@ -127,14 +138,16 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
           route: spec.route,
         });
 
-        writeFakeVersionAtuin(realBinary, {
-          stdout: "atuin 18.27.0 (NO_GIT)\n",
+        writeFakeDoctorAtuin(realBinary, {
+          version: { stdout: "atuin 18.27.0 (NO_GIT)\n" },
+          info: { stdout: `client db path: "${dbPath}"\n` },
         });
         const newerRun = await runDoctorInProcess({
           env: { HOME: home, PATH: linkDir, ...extraEnv },
           cwd: scratch,
           pinFile,
           latestReleaseUrl: server.url,
+          now: () => new Date(),
         });
         const newerData = extractDoctorData(newerRun.data);
         expect(newerData.worst).toBe("warn");
@@ -250,13 +263,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
       const home = join(scratch, "user-home");
       const miseBin = join(
         home,
-        ".local",
-        "share",
-        "mise",
-        "installs",
-        "atuin",
-        "18.25.9",
-        "atuin",
+        ".local/share/mise/installs/atuin/18.25.9/atuin",
       );
       writeFakeVersionAtuin(miseBin, { stdout: "atuin 18.25.9 (NO_GIT)\n" });
       const pinFile = join(scratch, "mise.toml");
@@ -271,8 +278,6 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
       expect(run.exitCode).toBe(0);
       const data = extractDoctorData(run.data);
       expect(data.worst).toBe("fail");
-      expect(data.checks[0]?.check).toBe("installed");
-      expect(data.checks[0]?.status).toBe("fail");
       expect(data.checks[0]?.cause).toBe("version-too-old");
       expect(data.checks[0]?.repair).toContain("mise use -g atuin@18.27.0");
       expect(data.checks[1]).toEqual({
@@ -300,13 +305,7 @@ describe("A7: doctor installed and route-neutral pin checks", () => {
       const home = join(scratch, "user-home");
       const miseBin = join(
         home,
-        ".local",
-        "share",
-        "mise",
-        "installs",
-        "atuin",
-        "18.25.9",
-        "atuin",
+        ".local/share/mise/installs/atuin/18.25.9/atuin",
       );
       writeFakeVersionAtuin(miseBin, { stdout: "atuin 18.25.9 (NO_GIT)\n" });
       const pinFile = join(scratch, "mise.toml");

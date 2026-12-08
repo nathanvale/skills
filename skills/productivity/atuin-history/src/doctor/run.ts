@@ -1,7 +1,14 @@
 import { readFile, stat } from "node:fs/promises";
-import type { ProgramsCapability } from "agent-cli-kernel";
+import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
 import type { PathBoundary } from "../history/read.ts";
+import {
+  checkAgentRead,
+  checkDatabase,
+  checkFilters,
+  checkShellHook,
+  checkVersion,
+} from "./checks.ts";
 import type {
   DoctorCheckName,
   DoctorFinding,
@@ -15,19 +22,16 @@ import {
   MINIMUM_ATUIN_VERSION,
   MINIMUM_ATUIN_VERSION_STRING,
   buildPinComparisonFinding,
-  buildVersionComparisonFinding,
   classifyInstallRoute,
   compareSemver,
   displayPath,
   parseAtuinVersionOutput,
   parsePinToml,
-  parseStrictSemver,
   repairForRoute,
 } from "./rules.ts";
 
 const OUTPUT_LIMIT_BYTES = 1_048_576;
 const SHUTDOWN_MILLISECONDS = 1_000;
-const LATEST_RELEASE_MAX_BYTES = 262_144;
 const PIN_FILE_MAX_BYTES = 16_384;
 
 export type DoctorDeadlines = {
@@ -42,6 +46,7 @@ type RunDoctorDeps = {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly cwd: string;
   readonly execArgv: readonly string[];
+  readonly now: () => Date;
   readonly pinFile: string;
   readonly latestReleaseUrl: string;
   readonly deadlines: DoctorDeadlines;
@@ -61,6 +66,7 @@ type InstalledOutcome =
       readonly finding: DoctorFinding;
       readonly version: SemverVersion;
       readonly realBinaryPath: string;
+      readonly executable: ParsedPath;
     }
   | {
       readonly ok: false;
@@ -260,6 +266,15 @@ async function checkInstalled(
     },
     version: parsedVersion,
     realBinaryPath,
+    executable,
+  };
+}
+
+function skippedAfterInstalledFailure(check: DoctorCheckName): DoctorFinding {
+  return {
+    check,
+    status: "skipped",
+    cause: "installed-failed",
   };
 }
 
@@ -269,11 +284,7 @@ function checkPin(
   resolvedPaths: ResolvedDoctorPaths,
 ): DoctorFinding {
   if (!installed.ok) {
-    return {
-      check: "pin",
-      status: "skipped",
-      cause: "installed-failed",
-    };
+    return skippedAfterInstalledFailure("pin");
   }
   if (!loadedPin.ok) {
     return pinFailureFinding(
@@ -290,141 +301,6 @@ function checkPin(
     route,
     home: resolvedPaths.home,
     miseGlobalConfigFile: resolvedPaths.miseGlobalConfigFile,
-  });
-}
-
-async function readBoundedResponseText(
-  response: Response,
-  maxBytes: number,
-  signal: AbortSignal,
-): Promise<string | null> {
-  const lengthHeader = response.headers.get("content-length");
-  if (lengthHeader !== null) {
-    const declared = Number.parseInt(lengthHeader, 10);
-    if (Number.isFinite(declared) && declared > maxBytes) {
-      await response.body?.cancel().catch(() => undefined);
-      return null;
-    }
-  }
-  if (response.body === null) {
-    return "";
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-  let completed = false;
-  try {
-    while (true) {
-      if (signal.aborted) {
-        return null;
-      }
-      const next = await reader.read();
-      if (next.done) {
-        completed = true;
-        break;
-      }
-      totalBytes += next.value.byteLength;
-      if (totalBytes > maxBytes) {
-        return null;
-      }
-      chunks.push(next.value);
-    }
-  } finally {
-    if (!completed) {
-      await reader.cancel().catch(() => undefined);
-    }
-    reader.releaseLock();
-  }
-  const combined = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(combined);
-}
-
-const LATEST_UNKNOWN_FINDING: DoctorFinding = {
-  check: "version",
-  status: "warn",
-  cause: "latest-unknown",
-  repair:
-    "Check network connectivity or retry later to verify the latest Atuin release.",
-};
-
-async function checkVersion(
-  loadedPin: LoadedPin,
-  deps: RunDoctorDeps,
-  resolvedPaths: ResolvedDoctorPaths,
-): Promise<DoctorFinding> {
-  if (!loadedPin.ok) {
-    return {
-      check: "version",
-      status: "skipped",
-      cause: "pin-failed",
-    };
-  }
-
-  const signal = AbortSignal.any([
-    deps.signal,
-    AbortSignal.timeout(deps.deadlines.lookup),
-  ]);
-
-  let response: Response;
-  try {
-    response = await fetch(deps.latestReleaseUrl, {
-      signal,
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "atuin-history-doctor",
-      },
-    });
-  } catch {
-    return LATEST_UNKNOWN_FINDING;
-  }
-
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    return LATEST_UNKNOWN_FINDING;
-  }
-
-  let bodyText: string | null;
-  try {
-    bodyText = await readBoundedResponseText(
-      response,
-      LATEST_RELEASE_MAX_BYTES,
-      signal,
-    );
-  } catch {
-    return LATEST_UNKNOWN_FINDING;
-  }
-  if (bodyText === null) {
-    return LATEST_UNKNOWN_FINDING;
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(bodyText);
-  } catch {
-    return LATEST_UNKNOWN_FINDING;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return LATEST_UNKNOWN_FINDING;
-  }
-  const tagName: unknown = Reflect.get(parsed, "tag_name");
-  if (typeof tagName !== "string") {
-    return LATEST_UNKNOWN_FINDING;
-  }
-  const latestVersion = parseStrictSemver(tagName);
-  if (latestVersion === null) {
-    return LATEST_UNKNOWN_FINDING;
-  }
-
-  return buildVersionComparisonFinding({
-    pinVersion: loadedPin.version,
-    latestVersion,
-    home: resolvedPaths.home,
-    pinFile: resolvedPaths.pinFile,
   });
 }
 
@@ -477,11 +353,31 @@ export async function runDoctor(
   const versionFinding = await runSafeCheck("version", () =>
     checkVersion(loadedPin, deps, resolvedPaths),
   );
+  const shellHookFinding = await runSafeCheck("shell-hook", () =>
+    checkShellHook(deps, resolvedPaths),
+  );
+  const filtersFinding = installedOutcome.ok
+    ? await runSafeCheck("filters", () =>
+        checkFilters(installedOutcome.executable, deps),
+      )
+    : skippedAfterInstalledFailure("filters");
+  const databaseFinding = installedOutcome.ok
+    ? await runSafeCheck("database", () =>
+        checkDatabase(installedOutcome.executable, deps, resolvedPaths),
+      )
+    : skippedAfterInstalledFailure("database");
+  const agentReadFinding = installedOutcome.ok
+    ? await runSafeCheck("agent-read", () => checkAgentRead(deps))
+    : skippedAfterInstalledFailure("agent-read");
 
   const checks: readonly DoctorFinding[] = [
     installedOutcome.finding,
     pinFinding,
     versionFinding,
+    shellHookFinding,
+    filtersFinding,
+    databaseFinding,
+    agentReadFinding,
   ];
   return {
     ok: true,

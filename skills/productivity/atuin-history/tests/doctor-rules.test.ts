@@ -13,12 +13,18 @@ import type { DoctorFinding, DoctorStatus } from "../src/doctor/finding.ts";
 import { worstStatus } from "../src/doctor/finding.ts";
 import { resolveRealPathWithAncestors } from "../src/doctor/paths.ts";
 import {
+  DATABASE_FRESH_WINDOW_MS,
   classifyInstallRoute,
   compareSemver,
   displayPath,
+  hasActiveShellHook,
+  isDatabaseFresh,
+  parseAtuinInfoDbPath,
   parseAtuinVersionOutput,
   parsePinToml,
+  parseSearchFiltersOutput,
   parseStrictSemver,
+  parseSupportedShell,
   repairForRoute,
 } from "../src/doctor/rules.ts";
 
@@ -285,5 +291,55 @@ describe("doctor async path resolution", () => {
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
+  });
+});
+
+describe("doctor shell-hook, filters, and database pure rules", () => {
+  test("parseSupportedShell and hasActiveShellHook distinguish active hooks from comments", () => {
+    expect(parseSupportedShell("/virtual/bin/zsh")).toBe("zsh");
+    expect(parseSupportedShell("/virtual/bin/bash")).toBe("bash");
+    expect(parseSupportedShell("/virtual/bin/fish")).toBe("fish");
+    expect(parseSupportedShell("/virtual/bin/tcsh")).toBeNull();
+    expect(parseSupportedShell("")).toBeNull();
+    expect(parseSupportedShell(undefined)).toBeNull();
+
+    expect(hasActiveShellHook('eval "$(atuin init zsh)"\n')).toBe(true);
+    expect(hasActiveShellHook('  eval "$(atuin init bash)"\n')).toBe(true);
+    expect(hasActiveShellHook('  # eval "$(atuin init zsh)"\n')).toBe(false);
+    expect(hasActiveShellHook("# atuin init fish | source\n")).toBe(false);
+    expect(hasActiveShellHook("export FOO=1\n")).toBe(false);
+  });
+
+  test("parseSearchFiltersOutput handles array, unquoted bracket, and line formats while rejecting garbage", () => {
+    expect(
+      parseSearchFiltersOutput(
+        '["global", "host", "session", "directory", "workspace"]\n',
+      ),
+    ).toEqual(["global", "host", "session", "directory", "workspace"]);
+    expect(
+      parseSearchFiltersOutput("[global, host, session, directory]\n"),
+    ).toEqual(["global", "host", "session", "directory"]);
+    expect(
+      parseSearchFiltersOutput("global\nhost\nsession\ndirectory\nworkspace\n"),
+    ).toEqual(["global", "host", "session", "directory", "workspace"]);
+    expect(parseSearchFiltersOutput("not valid output\n")).toBeNull();
+    expect(parseSearchFiltersOutput("")).toBeNull();
+  });
+
+  test("parseAtuinInfoDbPath and isDatabaseFresh parse bare/quoted paths and enforce 24h boundary", () => {
+    expect(parseAtuinInfoDbPath("client db path: /virtual/history.db\n")).toBe(
+      "/virtual/history.db",
+    );
+    expect(
+      parseAtuinInfoDbPath('  client db path: "/virtual/my history.db"\n'),
+    ).toBe("/virtual/my history.db");
+    expect(parseAtuinInfoDbPath("client db path: \n")).toBeNull();
+    expect(parseAtuinInfoDbPath("no db path here\n")).toBeNull();
+
+    const nowMs = 1_700_000_000_000;
+    expect(isDatabaseFresh(nowMs, nowMs - DATABASE_FRESH_WINDOW_MS)).toBe(true);
+    expect(isDatabaseFresh(nowMs, nowMs - DATABASE_FRESH_WINDOW_MS - 1)).toBe(
+      false,
+    );
   });
 });

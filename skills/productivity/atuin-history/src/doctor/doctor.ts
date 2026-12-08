@@ -14,6 +14,7 @@ type DoctorCommandDeps = {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly cwd: string;
   readonly execArgv: readonly string[];
+  readonly now: () => Date;
   readonly pinFile: string;
   readonly latestReleaseUrl: string;
   readonly deadlines: DoctorDeadlines;
@@ -79,7 +80,7 @@ function makeDoctorCommand(deps: DoctorCommandDeps) {
     identity: "atuin-history.doctor",
     route: ["doctor"],
     summary:
-      "Check Atuin installation, route-neutral pin match, and latest release.",
+      "Check Atuin installation, pin, latest release, shell hook, filters, database, and agent read.",
     input: {
       arguments: [],
       options: [],
@@ -122,6 +123,7 @@ function makeDoctorCommand(deps: DoctorCommandDeps) {
         env: deps.env,
         cwd: deps.cwd,
         execArgv: deps.execArgv,
+        now: deps.now,
         pinFile: deps.pinFile,
         latestReleaseUrl: deps.latestReleaseUrl,
         deadlines: deps.deadlines,
