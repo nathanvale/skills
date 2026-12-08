@@ -59,7 +59,7 @@ describe("A2: search and base input guards", () => {
             durationMs: 25,
             author: "user",
             shell: "zsh",
-            location: "unknown",
+            location: "elsewhere",
             program: "deploy",
             optionNames: ["--env", "--dry-run"],
             argumentCount: 2,

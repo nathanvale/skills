@@ -25,11 +25,25 @@ export type HistoryEntry = {
   readonly argumentCount: number;
 };
 
-type HistoryScope = "global" | "host" | "workspace" | "directory" | "session";
+export type HistoryScope =
+  | "global"
+  | "host"
+  | "workspace"
+  | "directory"
+  | "session";
 
-type HistoryReadBase = {
+export type LocationContext = {
+  readonly cwdSpellings: readonly string[];
+  readonly workspaceRootSpellings: readonly string[];
+  readonly entryRealPaths?: ReadonlyMap<string, string> | undefined;
+};
+
+export type HistoryReadBase = {
   readonly limit: number;
   readonly scope?: HistoryScope | undefined;
+  readonly author?: string | undefined;
+  readonly failed?: boolean | undefined;
+  readonly offset?: number | undefined;
   readonly after?: string | undefined;
   readonly before?: string | undefined;
   readonly shell?: string | undefined;
@@ -47,6 +61,7 @@ type AtuinProgramObservation = {
   readonly timedOut: boolean;
   readonly signal: string | null;
   readonly outputTruncated: boolean;
+  readonly locationContext?: LocationContext | undefined;
 };
 
 export type AtuinClassificationOutcome =
@@ -203,26 +218,23 @@ function normalizeExitAndOutcome(rawExit: unknown): {
   if (typeof rawExit !== "number" || !Number.isInteger(rawExit)) {
     return { exit: null, outcome: "unknown" };
   }
-  if (rawExit === 0) {
-    return { exit: 0, outcome: "success" };
-  }
-  if (rawExit === -1) {
-    return { exit: -1, outcome: "running" };
-  }
-  if (rawExit > 0) {
-    return { exit: rawExit, outcome: "failure" };
-  }
-  return { exit: rawExit, outcome: "unknown" };
+  const outcome: HistoryOutcome =
+    rawExit === 0
+      ? "success"
+      : rawExit === -1
+        ? "running"
+        : rawExit > 0
+          ? "failure"
+          : "unknown";
+  return { exit: rawExit, outcome };
 }
 
 function normalizeDurationMs(
   rawDurationNs: unknown,
   exit: number | null,
 ): number | null {
-  if (exit === -1) {
-    return null;
-  }
   if (
+    exit === -1 ||
     typeof rawDurationNs !== "number" ||
     !Number.isFinite(rawDurationNs) ||
     rawDurationNs < 0
@@ -234,20 +246,15 @@ function normalizeDurationMs(
 }
 
 function normalizeAuthor(rawAuthorKind: unknown): HistoryAuthor {
-  if (rawAuthorKind === "user") {
-    return "user";
-  }
-  if (rawAuthorKind === "agent") {
-    return "agent";
-  }
-  return "unknown";
+  return rawAuthorKind === "user" || rawAuthorKind === "agent"
+    ? rawAuthorKind
+    : "unknown";
 }
 
 function normalizeShell(rawShell: unknown): HistoryShell {
-  if (typeof rawShell !== "string") {
-    return "<other>";
-  }
-  return KNOWN_SHELLS.get(rawShell) ?? "<other>";
+  return typeof rawShell === "string"
+    ? (KNOWN_SHELLS.get(rawShell) ?? "<other>")
+    : "<other>";
 }
 
 type SessionResolution =
@@ -267,6 +274,93 @@ export function resolveSession(
   return { ok: true, sessionId: crypto.randomUUID() };
 }
 
+function normalizeLocationPath(rawPath: string): string {
+  const isAbsolute = rawPath.startsWith("/");
+  const stack: string[] = [];
+  for (const segment of rawPath.split("/")) {
+    if (segment.length === 0 || segment === ".") {
+      continue;
+    }
+    if (segment === "..") {
+      if (stack.length > 0 && stack[stack.length - 1] !== "..") {
+        stack.pop();
+      } else if (!isAbsolute) {
+        stack.push("..");
+      }
+    } else {
+      stack.push(segment);
+    }
+  }
+  return isAbsolute
+    ? `/${stack.join("/")}`
+    : stack.length === 0
+      ? "."
+      : stack.join("/");
+}
+
+function isInsideRoot(options: {
+  readonly entryPath: string;
+  readonly rootPath: string;
+}): boolean {
+  if (options.entryPath === options.rootPath) {
+    return true;
+  }
+  return options.rootPath === "/"
+    ? options.entryPath.startsWith("/")
+    : options.entryPath.startsWith(`${options.rootPath}/`);
+}
+
+function matchesAnyCwd(
+  candidates: readonly string[],
+  cwdSpellings: readonly string[],
+): boolean {
+  return cwdSpellings.some(
+    (spelling) =>
+      spelling.length > 0 &&
+      candidates.includes(normalizeLocationPath(spelling)),
+  );
+}
+
+function matchesAnyWorkspaceRoot(
+  candidates: readonly string[],
+  workspaceRootSpellings: readonly string[],
+): boolean {
+  return workspaceRootSpellings.some(
+    (spelling) =>
+      spelling.length > 0 &&
+      candidates.some((entryPath) =>
+        isInsideRoot({ entryPath, rootPath: normalizeLocationPath(spelling) }),
+      ),
+  );
+}
+
+function classifyLocation(
+  entryCwd: unknown,
+  context: LocationContext | undefined,
+): LocationMarker {
+  if (typeof entryCwd !== "string" || entryCwd.length === 0 || !context) {
+    return "unknown";
+  }
+  const resolved = context.entryRealPaths?.get(entryCwd);
+  const candidates =
+    resolved !== undefined && resolved.length > 0
+      ? [normalizeLocationPath(entryCwd), normalizeLocationPath(resolved)]
+      : [normalizeLocationPath(entryCwd)];
+  if (matchesAnyCwd(candidates, context.cwdSpellings)) {
+    return "directory";
+  }
+  return matchesAnyWorkspaceRoot(candidates, context.workspaceRootSpellings)
+    ? "workspace"
+    : "elsewhere";
+}
+
+function resolveAuthorArg(author: string | undefined): string {
+  if (author === undefined || author === "user") {
+    return "$all-user";
+  }
+  return author === "agent" ? "$all-agent" : author;
+}
+
 export function buildHistoryArgv(
   request: HistoryReadRequest,
 ): readonly string[] {
@@ -279,10 +373,16 @@ export function buildHistoryArgv(
     "--filter-mode",
     request.scope ?? "global",
     "--author",
-    "$all-user",
+    resolveAuthorArg(request.author),
     "--limit",
     String(request.limit),
   ];
+  if (request.offset !== undefined && request.offset > 0) {
+    argv.push("--offset", String(request.offset));
+  }
+  if (request.failed === true) {
+    argv.push("--exclude-exit=0", "--exclude-exit=-1");
+  }
   if (request.kind === "recent") {
     argv.push("--include-duplicates");
   }
@@ -309,17 +409,19 @@ type ParseNdjsonOutcome =
   | { readonly ok: true; readonly entries: readonly HistoryEntry[] }
   | { readonly ok: false };
 
-export function parseNdjsonEntries(stdout: string): ParseNdjsonOutcome {
+export function parseNdjsonEntries(
+  stdout: string,
+  locationContext?: LocationContext,
+): ParseNdjsonOutcome {
   if (stdout.length === 0) {
     return { ok: true, entries: [] };
   }
   if (!stdout.endsWith("\n")) {
     return { ok: false };
   }
-  const lines = stdout.slice(0, -1).split("\n");
   const entries: HistoryEntry[] = [];
 
-  for (const line of lines) {
+  for (const line of stdout.slice(0, -1).split("\n")) {
     let parsed: unknown;
     try {
       parsed = JSON.parse(line);
@@ -338,24 +440,21 @@ export function parseNdjsonEntries(stdout: string): ParseNdjsonOutcome {
     if (typeof rawCommand !== "string" || typeof rawTimestamp !== "string") {
       return { ok: false };
     }
-    const rawExit = readOwnField(parsed, "exit");
-    const rawDurationNs = readOwnField(parsed, "duration_ns");
-    const rawAuthorKind = readOwnField(parsed, "author_kind");
-    const rawShell = readOwnField(parsed, "shell");
-
-    const { exit, outcome } = normalizeExitAndOutcome(rawExit);
-    const shape = commandShape(rawCommand);
+    const { exit, outcome } = normalizeExitAndOutcome(
+      readOwnField(parsed, "exit"),
+    );
     entries.push({
       time: rawTimestamp,
       exit,
       outcome,
-      durationMs: normalizeDurationMs(rawDurationNs, exit),
-      author: normalizeAuthor(rawAuthorKind),
-      shell: normalizeShell(rawShell),
-      location: "unknown",
-      program: shape.program,
-      optionNames: shape.optionNames,
-      argumentCount: shape.argumentCount,
+      durationMs: normalizeDurationMs(
+        readOwnField(parsed, "duration_ns"),
+        exit,
+      ),
+      author: normalizeAuthor(readOwnField(parsed, "author_kind")),
+      shell: normalizeShell(readOwnField(parsed, "shell")),
+      location: classifyLocation(readOwnField(parsed, "cwd"), locationContext),
+      ...commandShape(rawCommand),
     });
   }
 
@@ -378,11 +477,13 @@ export function classifyAtuinOutput(
     return { ok: false, kind: "output-truncated" };
   }
   if (observation.exitCode === 0) {
-    const parsed = parseNdjsonEntries(observation.stdout);
-    if (!parsed.ok) {
-      return { ok: false, kind: "malformed-output" };
-    }
-    return { ok: true, entries: parsed.entries };
+    const parsed = parseNdjsonEntries(
+      observation.stdout,
+      observation.locationContext,
+    );
+    return parsed.ok
+      ? { ok: true, entries: parsed.entries }
+      : { ok: false, kind: "malformed-output" };
   }
   if (
     observation.exitCode === 1 &&
