@@ -64,7 +64,7 @@
         "valid": true,
         "identifier": "net.macstories.remctl.capability-host",
         "teamID": "4W35M4UN6R",
-        "cdhash": "f3dd30d435579f98af1b832d97a8f528a78fa2c3",
+        "cdhash": "0000000000000000000000000000000000000000",
         "designatedRequirement": "identifier \"net.macstories.remctl.capability-host\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"4W35M4UN6R\"",
         "error": null
       }
@@ -173,7 +173,7 @@
     {
       "name": "database",
       "status": "ok",
-      "detail": "/opt/example-home/Library/Group Containers/group.com.apple.reminders/Container_v1/Stores/Data-F1980480-0D4B-4745-B06E-A6FA78755B39.sqlite",
+      "detail": "/opt/example-home/Library/Group Containers/group.com.apple.reminders/Container_v1/Stores/Data-00000000-0000-4000-8000-000000000001.sqlite",
       "fix": null,
       "direct": true
     },

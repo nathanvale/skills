@@ -17,10 +17,7 @@ import {
   writeExecutable,
 } from "./support/fake-remctl.ts";
 
-function snapshotTree(
-  root: string,
-  ignoreRelative: ReadonlySet<string>,
-): readonly {
+function snapshotTree(root: string): readonly {
   readonly path: string;
   readonly kind: "dir" | "file";
   readonly size: number;
@@ -36,7 +33,6 @@ function snapshotTree(
     for (const name of readdirSync(dir).sort()) {
       const full = join(dir, name);
       const rel = relative(root, full);
-      if (ignoreRelative.has(rel)) continue;
       const info = statSync(full);
       if (info.isDirectory()) {
         entries.push({ path: rel, kind: "dir", size: 0, content: null });
@@ -90,7 +86,7 @@ describe("B5: whole reports, read-only home, privacy, and offline bundle", () =>
         }),
       );
       writeFileSync(join(home, "sentinel.txt"), "untouched-home\n", "utf8");
-      const before = snapshotTree(home, new Set());
+      const before = snapshotTree(home);
 
       const res = await runDoctorInProcess({
         env: { HOME: home, PATH: "" },
@@ -109,7 +105,7 @@ describe("B5: whole reports, read-only home, privacy, and offline bundle", () =>
           { check: "ready", status: "ok", cause: null, repair: null },
         ],
       });
-      expect(snapshotTree(home, new Set())).toEqual(before);
+      expect(snapshotTree(home)).toEqual(before);
     } finally {
       await server.stop(true);
       rmSync(home, { recursive: true, force: true });
@@ -171,7 +167,7 @@ describe("B5: whole reports, read-only home, privacy, and offline bundle", () =>
         join(home, "bin", "remctl"),
         fakeRemctlScript({ logFile, doctorStdout: mixedReport }),
       );
-      const before = snapshotTree(home, new Set());
+      const before = snapshotTree(home);
 
       const res = await runDoctorInProcess({
         env: { HOME: home, PATH: "" },
@@ -226,7 +222,7 @@ describe("B5: whole reports, read-only home, privacy, and offline bundle", () =>
       for (const spelling of homeSpellings(home)) {
         expect(serialized).not.toContain(spelling);
       }
-      expect(snapshotTree(home, new Set())).toEqual(before);
+      expect(snapshotTree(home)).toEqual(before);
     } finally {
       await server.stop(true);
       rmSync(home, { recursive: true, force: true });
@@ -238,7 +234,7 @@ describe("B5: whole reports, read-only home, privacy, and offline bundle", () =>
     const home = testFolder("skills-remctl-b5-missing-");
     try {
       writeFileSync(join(home, "sentinel.txt"), "empty-home\n", "utf8");
-      const before = snapshotTree(home, new Set());
+      const before = snapshotTree(home);
 
       const res = await runDoctorInProcess({
         env: { HOME: home, PATH: join(home, "no-such-bin") },
@@ -261,7 +257,7 @@ describe("B5: whole reports, read-only home, privacy, and offline bundle", () =>
           { check: "ready", status: "skipped", cause: null, repair: null },
         ],
       });
-      expect(snapshotTree(home, new Set())).toEqual(before);
+      expect(snapshotTree(home)).toEqual(before);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -280,7 +276,7 @@ describe("B5: whole reports, read-only home, privacy, and offline bundle", () =>
           doctorStdout: readFixture("agent-report-ok.json"),
         }),
       );
-      const before = snapshotTree(home, new Set());
+      const before = snapshotTree(home);
 
       const ran = Bun.spawnSync(
         [process.execPath, "--no-env-file", bundlePath, "doctor", "--json"],
@@ -332,7 +328,7 @@ describe("B5: whole reports, read-only home, privacy, and offline bundle", () =>
       for (const spelling of homeSpellings(home)) {
         expect(allOutput).not.toContain(spelling);
       }
-      expect(snapshotTree(home, new Set())).toEqual(before);
+      expect(snapshotTree(home)).toEqual(before);
     } finally {
       rmSync(home, { recursive: true, force: true });
       rmSync(logDir, { recursive: true, force: true });

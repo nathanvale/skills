@@ -35,11 +35,11 @@ async function runWithServer(
     readonly versionStdout?: string;
     readonly doctorStdout?: string;
     readonly lookupMs?: number;
+    readonly beforeStop?: () => Promise<void> | void;
   } = {},
 ): Promise<{
   readonly data: unknown;
   readonly requestCount: number;
-  readonly elapsedMs: number;
 }> {
   let requestCount = 0;
   const server = Bun.serve({
@@ -64,7 +64,6 @@ async function runWithServer(
           : {}),
       }),
     );
-    const start = performance.now();
     const res = await runDoctorInProcess({
       env: { HOME: home, PATH: "" },
       execArgv: ["--no-env-file"],
@@ -76,9 +75,9 @@ async function runWithServer(
         shutdown: 500,
       },
     });
-    const elapsedMs = performance.now() - start;
     expect(res.exitCode).toBe(0);
-    return { data: res.data, requestCount, elapsedMs };
+    await options.beforeStop?.();
+    return { data: res.data, requestCount };
   } finally {
     await server.stop(true);
     rmSync(home, { recursive: true, force: true });
@@ -200,16 +199,12 @@ describe("B4: version check, upgrade route, lookup bounds, and known repairs", (
         agentReport,
       }).find((item) => item.check === "version");
 
-    const download = buildBehind({
-      kind: "parsed",
-      report: {
-        ready: true,
-        fullReady: true,
-        hostTeamId: RELEASE_TEAM_ID,
-        checks: [],
-      },
+    const parsedReport = (hostTeamId: string | null) => ({
+      kind: "parsed" as const,
+      report: { ready: true, fullReady: true, hostTeamId, checks: [] },
     });
-    expect(download).toEqual({
+
+    expect(buildBehind(parsedReport(RELEASE_TEAM_ID))).toEqual({
       check: "version",
       status: "warn",
       cause: "behind-latest",
@@ -217,31 +212,14 @@ describe("B4: version check, upgrade route, lookup bounds, and known repairs", (
         "Download RemCTL-arm64.dmg from the latest release and open 'Install RemCTL'.",
     });
 
-    const source = buildBehind({
-      kind: "parsed",
-      report: {
-        ready: true,
-        fullReady: true,
-        hostTeamId: "ABC1234567",
-        checks: [],
-      },
-    });
-    expect(source).toEqual({
+    expect(buildBehind(parsedReport("ABC1234567"))).toEqual({
       check: "version",
       status: "warn",
       cause: "behind-latest",
       repair: "Run `git pull`, then `./install.sh --from-source`.",
     });
 
-    const nullTeam = buildBehind({
-      kind: "parsed",
-      report: {
-        ready: true,
-        fullReady: true,
-        hostTeamId: null,
-        checks: [],
-      },
-    });
+    const nullTeam = buildBehind(parsedReport(null));
     expect(nullTeam?.repair).toContain("RemCTL-arm64.dmg");
     expect(nullTeam?.repair).toContain("./install.sh --from-source");
 
@@ -349,7 +327,22 @@ describe("B4: version check, upgrade route, lookup bounds, and known repairs", (
     }
   });
 
-  test("live lookup handles HTTP 500, malformed JSON, invalid semver, exact 256 KiB boundary, chunked overflow, and mid-body stall", async () => {
+  const latestUnknownReport = {
+    worst: "warn",
+    checks: [
+      { check: "installed", status: "ok", cause: null, repair: null },
+      { check: "identity", status: "ok", cause: null, repair: null },
+      {
+        check: "version",
+        status: "warn",
+        cause: "latest-unknown",
+        repair: "Rerun doctor when online.",
+      },
+      { check: "ready", status: "ok", cause: null, repair: null },
+    ],
+  };
+
+  test("live lookup accepts an exact 256 KiB release response", async () => {
     const okRun = await runWithServer(
       () =>
         new Response(makePaddedReleaseJson("v2.8.0", MAX_RELEASE_BYTES), {
@@ -367,7 +360,9 @@ describe("B4: version check, upgrade route, lookup bounds, and known repairs", (
         { check: "ready", status: "ok", cause: null, repair: null },
       ],
     });
+  });
 
+  test("live lookup warns behind-latest when installed version trails latest release", async () => {
     const behindRun = await runWithServer(
       () =>
         new Response('{"tag_name":"v2.10.0"}', {
@@ -391,95 +386,98 @@ describe("B4: version check, upgrade route, lookup bounds, and known repairs", (
         { check: "ready", status: "ok", cause: null, repair: null },
       ],
     });
+  });
 
-    const failureCases: readonly {
-      readonly label: string;
-      readonly handler: () => Response;
-      readonly lookupMs?: number;
-    }[] = [
-      {
-        label: "HTTP 500",
-        handler: () => new Response("server error", { status: 500 }),
+  test.each([
+    {
+      label: "HTTP 500",
+      handler: () => new Response("server error", { status: 500 }),
+    },
+    {
+      label: "malformed JSON",
+      handler: () => new Response("{broken", { status: 200 }),
+    },
+    {
+      label: "invalid semver tag",
+      handler: () =>
+        new Response('{"tag_name":"release-2.8"}', { status: 200 }),
+    },
+    {
+      label: "262,145 bytes Content-Length overflow",
+      handler: () =>
+        new Response(makePaddedReleaseJson("v2.8.0", MAX_RELEASE_BYTES + 1), {
+          status: 200,
+        }),
+    },
+    {
+      label: "chunked ReadableStream > 262,144 bytes without Content-Length",
+      handler: () => {
+        const payload = new TextEncoder().encode(
+          makePaddedReleaseJson("v2.8.0", MAX_RELEASE_BYTES + 1),
+        );
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const chunkSize = 16_384;
+            for (
+              let offset = 0;
+              offset < payload.byteLength;
+              offset += chunkSize
+            ) {
+              controller.enqueue(payload.subarray(offset, offset + chunkSize));
+            }
+            controller.close();
+          },
+        });
+        return new Response(stream, { status: 200 });
+      },
+    },
+  ])("live lookup warns latest-unknown on $label", async ({ handler }) => {
+    const res = await runWithServer(handler);
+    expect(res.data).toEqual(latestUnknownReport);
+  });
+
+  test("live lookup cancels mid-body stall on lookup deadline and warns latest-unknown", async () => {
+    let serverObservedCancel = false;
+    let observedBeforeStop = false;
+    let resolveCancel: (() => void) | null = null;
+    const cancelObserved = new Promise<void>((resolve) => {
+      resolveCancel = resolve;
+    });
+    const markCancelled = (): void => {
+      serverObservedCancel = true;
+      resolveCancel?.();
+    };
+    const res = await runWithServer(
+      (req) => {
+        req.signal.addEventListener("abort", markCancelled, { once: true });
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"tag_name":"v2'));
+          },
+          cancel() {
+            markCancelled();
+          },
+        });
+        return new Response(stream, { status: 200 });
       },
       {
-        label: "malformed JSON",
-        handler: () => new Response("{broken", { status: 200 }),
-      },
-      {
-        label: "invalid semver tag",
-        handler: () =>
-          new Response('{"tag_name":"release-2.8"}', { status: 200 }),
-      },
-      {
-        label: "262,145 bytes Content-Length overflow",
-        handler: () =>
-          new Response(makePaddedReleaseJson("v2.8.0", MAX_RELEASE_BYTES + 1), {
-            status: 200,
-          }),
-      },
-      {
-        label: "chunked ReadableStream > 262,144 bytes without Content-Length",
-        handler: () => {
-          const payload = new TextEncoder().encode(
-            makePaddedReleaseJson("v2.8.0", MAX_RELEASE_BYTES + 1),
-          );
-          const stream = new ReadableStream<Uint8Array>({
-            start(controller) {
-              const chunkSize = 16_384;
-              for (
-                let offset = 0;
-                offset < payload.byteLength;
-                offset += chunkSize
-              ) {
-                controller.enqueue(
-                  payload.subarray(offset, offset + chunkSize),
-                );
-              }
-              controller.close();
-            },
-          });
-          return new Response(stream, { status: 200 });
-        },
-      },
-      {
-        label: "mid-body stall bounded by deadlines.lookup",
         lookupMs: 200,
-        handler: () => {
-          const stream = new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(new TextEncoder().encode('{"tag_name":"v2'));
-            },
-          });
-          return new Response(stream, { status: 200 });
+        async beforeStop() {
+          if (!serverObservedCancel) {
+            const waitGuard = setTimeout(() => {
+              resolveCancel?.();
+            }, 1_000);
+            try {
+              await cancelObserved;
+            } finally {
+              clearTimeout(waitGuard);
+            }
+          }
+          observedBeforeStop = serverObservedCancel;
         },
       },
-    ];
-
-    for (const item of failureCases) {
-      const res = await runWithServer(
-        item.handler,
-        item.lookupMs !== undefined ? { lookupMs: item.lookupMs } : {},
-      );
-      expect({ label: item.label, data: res.data }).toEqual({
-        label: item.label,
-        data: {
-          worst: "warn",
-          checks: [
-            { check: "installed", status: "ok", cause: null, repair: null },
-            { check: "identity", status: "ok", cause: null, repair: null },
-            {
-              check: "version",
-              status: "warn",
-              cause: "latest-unknown",
-              repair: "Rerun doctor when online.",
-            },
-            { check: "ready", status: "ok", cause: null, repair: null },
-          ],
-        },
-      });
-      if (item.lookupMs !== undefined) {
-        expect(res.elapsedMs).toBeLessThan(2_000);
-      }
-    }
+    );
+    expect(observedBeforeStop).toBe(true);
+    expect(res.data).toEqual(latestUnknownReport);
   });
 });
