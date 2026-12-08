@@ -17,9 +17,11 @@ import {
   everyCommandTask,
   googleContacts,
   helloWorld,
+  passThroughVariables,
   reground,
   repositoryChecksTest,
   skillsCliTest,
+  useRecordsDependents,
 } from "./support/task-ids.ts";
 
 type InputChange =
@@ -67,6 +69,11 @@ const sharedPackageInputs: readonly InputRow[] = [
     input: "@repo/test-support test-folder helper",
     change: { file: "packages/test-support/tests/support/test-folder.ts" },
     invalidates: everyCommandTask,
+  },
+  {
+    input: "@repo/use-records source",
+    change: { file: "packages/use-records/src/index.ts" },
+    invalidates: useRecordsDependents,
   },
   {
     input: "@repo/agent-evals source",
@@ -208,20 +215,17 @@ const packageInputs: readonly InputRow[] = [
     invalidates: [repositoryChecksTest],
   },
   {
+    input: "$TURBO_ROOT$ evals/**, which eval-pack.test.ts verifies",
+    change: {
+      file: "evals/skill-rules/bun-design--decide.isolate-env-and-entry--not-reached/case.ts",
+    },
+    invalidates: [repositoryChecksTest],
+  },
+  {
     input: "repository-checks tests",
     change: { file: "packages/repository-checks/tests/git-fixture.test.ts" },
     invalidates: [repositoryChecksTest],
   },
-];
-
-const passThroughVariables: readonly string[] = [
-  "TMPDIR",
-  "TMP",
-  "TEMP",
-  "STATE_TEST_DIR",
-  "TEST_RUN_FOLDER",
-  "TEST_RUN_PID",
-  "HOME",
 ];
 
 function withChange<T>(root: string, change: InputChange, run: () => T): T {

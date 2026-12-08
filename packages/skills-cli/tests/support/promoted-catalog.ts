@@ -7,6 +7,13 @@ export const expectedPromotedSkills = [
     portableCli: null,
   },
   {
+    name: "codebase-design",
+    bucket: "engineering",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/engineering/codebase-design/dist/cli.mjs",
+  },
+  {
     name: "frontmatter-design",
     bucket: "engineering",
     invocation: "user-invoked",
@@ -20,6 +27,12 @@ export const expectedPromotedSkills = [
     portableCli: "skills/engineering/hello-world/dist/cli.mjs",
   },
   {
+    name: "skills-retro",
+    bucket: "engineering",
+    promoted: true,
+    portableCli: "skills/engineering/skills-retro/dist/cli.mjs",
+  },
+  {
     name: "taxonomy-design",
     bucket: "engineering",
     invocation: "model-invoked",
@@ -31,7 +44,7 @@ export const expectedPromotedSkills = [
     bucket: "engineering",
     invocation: "model-invoked",
     promoted: true,
-    portableCli: null,
+    portableCli: "skills/engineering/test-design/dist/cli.mjs",
   },
   {
     name: "weekly-hardening",
@@ -47,6 +60,20 @@ export const expectedPromotedSkills = [
     portableCli: null,
   },
   {
+    name: "bun-design",
+    bucket: "experimental",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/experimental/bun-design/dist/cli.mjs",
+  },
+  {
+    name: "code-review",
+    bucket: "experimental",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: null,
+  },
+  {
     name: "delivery-slice",
     bucket: "experimental",
     invocation: "model-invoked",
@@ -55,6 +82,13 @@ export const expectedPromotedSkills = [
   },
   {
     name: "node-design",
+    bucket: "experimental",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/experimental/node-design/dist/cli.mjs",
+  },
+  {
+    name: "swift-design",
     bucket: "experimental",
     invocation: "model-invoked",
     promoted: true,
@@ -72,7 +106,14 @@ export const expectedPromotedSkills = [
     bucket: "experimental",
     invocation: "model-invoked",
     promoted: true,
-    portableCli: null,
+    portableCli: "skills/experimental/typescript-design/dist/cli.mjs",
+  },
+  {
+    name: "atuin-history",
+    bucket: "productivity",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/productivity/atuin-history/dist/cli.mjs",
   },
   {
     name: "cv-tailor",
@@ -95,4 +136,24 @@ export const expectedPromotedSkills = [
     promoted: true,
     portableCli: null,
   },
+  {
+    name: "remctl-setup",
+    bucket: "productivity",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: "skills/productivity/remctl-setup/dist/cli.mjs",
+  },
+] as const;
+
+export const lessonSkillFolders = [
+  "skills/engineering/test-design",
+  "skills/experimental/bun-design",
+  "skills/experimental/node-design",
+  "skills/experimental/swift-design",
+  "skills/experimental/typescript-design",
+] as const;
+
+export const sharedBlockSkillFolders = [
+  "skills/engineering/codebase-design",
+  ...lessonSkillFolders,
 ] as const;

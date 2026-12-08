@@ -57,7 +57,7 @@ Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nath
 _Avoid_: managed block, generated block, region, fence
 
 **Block marker**:
-Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nathanvale/agent-repo-template/blob/main/GLOSSARY.md#marked-blocks)); this entry only points there. Here, a shared skill text marker reads `<!-- BEGIN:skills-blocks-<block> -->` or `<!-- END:skills-blocks-<block> -->`, naming the block and `skills blocks`, the command that owns it.
+Owned by agent-repo-template's glossary ([Marked blocks](https://github.com/nathanvale/agent-repo-template/blob/main/GLOSSARY.md#marked-blocks)); this entry only points there. Here, a shared skill text marker reads `<!-- BEGIN:skills-blocks-<block> -->` or `<!-- END:skills-blocks-<block> -->`, naming the block and `skills blocks`, the command that owns it. A file that carries one source more than once names each copy `<source>@<place>`, such as `report-step@teach`.
 _Avoid_: anchor, fence, sentinel, delimiter, tag
 
 **Dependency advisory**:
@@ -120,5 +120,120 @@ A kind of **Fitness function** that blocks a change when it fails, such as a com
 _Avoid_: Guard (a check inside the code under test)
 
 **Finding**:
-One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding is part of a **Review mode** report; a Doctor finding such as **Dependency advisory** comes from the repository doctor.
+One problem a review reports: its file, line, the decision it breaks (or the lint rule) and the smallest fix. Here a finding is part of a **Review mode** report; for checks emitted by the repository doctor or the `atuin-history` doctor, see **Doctor finding**.
 _Avoid_: Issue; correction (for the smallest fix)
+
+**Doctor finding**:
+One check result reported by either the repository doctor (such as **Dependency advisory**) or the `atuin-history` doctor (`{ check, status, cause, repair }`).
+_Avoid_: Health check, diagnostic item
+
+**Rule id**:
+The short stable id, such as `decide.tag`, `check.masked-guard` or `row.child-process-cost`, that opens each Decide line, review checklist line and **Situations table** row of test-design, typescript-design, node-design and bun-design. Its first word is its family: `decide`, `check` or `row`. A **Use record** names rules by it.
+_Avoid_: rule number, anchor, rule key
+
+**Rule ledger**:
+A skill's `rule-ledger.json`: its active **Rule id**s, which its rule lines carry exactly once, and its retired ones, which never come back. The skill's tests refuse a duplicate, dangling, silently removed or malformed id. Removing a rule moves its id from active to retired.
+_Avoid_: rule registry, id list
+
+**Use record**:
+One format 2 JSON file a skill's `report add` writes about one use of that skill: the shared envelope (`format: 2`, `time`, `session`, `repository`, `skill`, `note`) plus its `kind` (`build`, `review` or `finding`). A `build` record carries the builder's fields (mode, task kind, **Rule id**s used, files opened, outcome as clean or a gap, pushback) and `commits` (a list of full 40-character first-parent commit SHAs stamped from git, or `"unknown"`). Format 1 files remain readable as `build` records with `commits: "unknown"`. See also **Review record** and **Finding record**. Records live one per file under `<state root>/<skill>/records/` (or `<state root>/none/records/` for a fix finding with `skill: "none"`), where the state root is `$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`. Only `report add` writes one.
+_Avoid_: feedback entry, log line, sighting
+
+**Review record**:
+A **Use record** of `kind: "review"`, written after a review report finishes. It holds `reviewed` (the full 40-character SHA of HEAD stamped from git, or `"unknown"`) and `cleanRules` (the **Rule id**s checked and found clean).
+_Avoid_: review log, audit record
+
+**Finding record**:
+A **Use record** of `kind: "finding"` for a P0 or P1 problem (`source: "review" | "fix"`). The agent supplies judgment only (`priority`, `rule` or `"none"`, `gap`, `why`, plus `finding`, `expected` and `actual` on a fix, and `file` and `line` on a review finding); the CLI stamps `introducedBy` (the **Introducing commit**), and on a fix also stamps `fixedIn`, `file` and `line`. An **Escape** is a finding record with `source: "fix"`, and may carry `skill: "none"` with `rule: "none"` when no design skill owns the cause. P2 and P3 findings are refused and never recorded.
+_Avoid_: bug record, defect entry
+
+**Introducing commit**:
+The full 40-character commit SHA stamped into a **Finding record**'s `introducedBy` field (or `"unknown"`), found by `git blame --first-parent`. For a review finding it is the commit that wrote the blamed line at HEAD; for a fix finding it is the newest commit by first-parent order among the lines the fix changed or removed in `HEAD^`, never the fix commit itself.
+_Avoid_: blame commit, culprit commit, origin commit
+
+**Origin**:
+The builder identity `skills-retro` charges a gap or **Finding record** to when counting toward a **Retro pattern**: the build session whose `commits` list holds the **Introducing commit**, or else the **Introducing commit** itself when no build record holds it. A record with neither a known session nor a known commit has no origin and never inflates a pattern.
+_Avoid_: source run, culprit session
+
+**Usage baseline**:
+The per-rule count (`used`, `clean`, `missed`) that `skills-retro` builds from clean and gap **Use record**s, **Review record**s and deduplicated **Finding record**s. Clean records never form a **Retro pattern**; they populate the baseline so a weak rule shows as used often and missed often.
+_Avoid_: denominator table, clean stats
+
+**Recording switch**:
+The shared `switch.json` file directly in the use-records state root (`$NATHANVALE_SKILLS_STATE_HOME`, else `$XDG_STATE_HOME/nathanvale-skills`, else `$HOME/.local/state/nathanvale-skills`), controlled through `report switch on [--until YYYY-MM-DD]`, `report switch off`, and `report switch status` on the test-design, typescript-design, node-design, and bun-design bundled CLIs, with `NATHANVALE_SKILLS_RECORDING=on|off` overriding the file. When off, past its inclusive Australia/Melbourne until date, missing, or unreadable, `report add` returns skipped with cause `RECORDING_OFF` and exit code 0 without writing anything.
+_Avoid_: trial toggle, recording flag
+
+**Record log**:
+The store behind **Use record**s in `@repo/use-records`: `recordLog({ root, format, parse, maxBytes, files })` gives `append`, which writes a temp file in the folder, renames it into place, and syncs the folder and any created ancestors (returning `appended`, `appended-unconfirmed` when the rename published the record but folder sync failed, or `failed` before rename), and `list`, which reads every record and counts the oversized, unparseable and unknown-format ones and the leftover temp files. It is shaped so it can move into agent-cli-kernel as an add-on.
+_Avoid_: ledger (the Google Contacts word), journal, state add-on
+
+**Signature**:
+`<skill>:<rule id>:<gap kind>`, built by `skills-retro` from each gap **Use record** when it reads, never stored; a `missing-rule` gap is keyed on its nearest rule. Old records regroup when the signature rule changes.
+_Avoid_: fingerprint, key
+
+**Candidate**:
+A **Signature** seen in at least one, but fewer than the threshold of, distinct known sessions. Repeats in one session count once, and records with an unknown session never count.
+_Avoid_: weak pattern, single
+
+**Retro pattern**:
+A **Signature** seen in the threshold (two unless `--threshold` says otherwise) or more distinct known sessions. `skills-retro` ranks them by sessions, then distinct repositories, then signature. The CLI's data calls them `patterns`.
+_Avoid_: trend, recurring gap
+
+**Cross-skill pattern**:
+One gap kind on rules of one family (`decide`, `check` or `row`) seen with known sessions in two or more skills. It points at the shared pattern words, such as a **Marked block**, rather than one skill.
+_Avoid_: suite pattern, global pattern
+
+**Report step**:
+The **Marked block** `skills/marked-blocks/report-step.md` that ends every mode of test-design, typescript-design, node-design and bun-design, one copy per mode (`report-step@steer`, `report-step@review`, `report-step@teach`). It points to the skill's `report.md` (synced from `skills/marked-blocks/report.md`), which tells the agent to run the skill's `report add` with this use's facts, and to finish on a confirmation or a refusal.
+_Avoid_: feedback step, self-report, closing survey
+
+**Eval case draft**:
+The folder `<skill>--<rule id>--<gap kind>` that `skills-retro draft-eval <signature> --pack <folder>` makes in an eval pack, holding `brief.md` (what the records say and the task still to write) and `answer-key.json` (the rule and gap kind a run must report). It never overwrites a case that exists. The case must go red on the current skill and green after the fix.
+_Avoid_: eval stub, test case
+
+**Eval case**:
+A complete case folder under `evals/skill-rules/` that holds `case.ts` (typed as `EvalCase` with a prompt, starter folder, non-empty argv checks and turn limit), `starter/`, `reference/` (passes every check), `mutant/` (fails at least one check), `sibling/` (a second case for the same rule with the same layout and no nested `sibling/`), and `results/`.
+_Avoid_: benchmark task, eval prompt
+
+**Trial**:
+One execution of an **Eval case** under one arm (`old` at a skill commit, `new` at a skill commit, or `no-skill`) with pinned `model`, `harness` and `turnLimit`, saved as one format 1 JSON file under `results/`. Comparisons run `k = 5` trials per arm.
+_Avoid_: attempt, sample run
+
+**Verdict**:
+The pure classification (`fixed`, `false-alarm`, `redundant`, `unproven`, or `unchecked`) returned inside `VerdictResult` by `verdict()` in `@repo/use-records`, the single owner of trial thresholds, `k = 5` completeness, pin equality, regression gating and precedence. Mixed pins are refused as `{ ok: false, kind: "mixed-pins" }`.
+_Avoid_: score, grade, pass rate
+
+**Redundant case**:
+An **Eval case** whose `no-skill` trials pass 5 of 5: `verdict()` labels it `"redundant: the model already applies this rule"`, marking it as a candidate for deletion. It takes precedence over `false-alarm` so it never counts as one.
+_Avoid_: trivial case, baseline pass
+**History entry**:
+One redacted Atuin shell history row returned by `atuin-history`: time, exit status, semantic outcome, duration in milliseconds, author kind, shell, **Location marker**, and **Shape**. Raw commands, arguments, paths, hosts, users, and sessions never appear.
+_Avoid_: Command record, history item
+
+**Shape**:
+The privacy-bounded summary of a shell command derived by the `atuin-history` tokeniser and allow-list: allow-listed program name (or `<other>`), de-duplicated option names, and argument count.
+_Avoid_: Redacted command, command signature
+
+**Location marker**:
+The relative relation between a **History entry**'s working directory and the caller's folder (`directory`, `workspace`, `elsewhere`, or `unknown`), emitted by `atuin-history` in place of any filesystem path.
+_Avoid_: Path tag, scope label
+
+**Atuin pin**:
+The Atuin version recorded under `[tools]` in `skills/productivity/atuin-history/mise.toml` (for example `atuin = "18.26.0"`), compared against the installed and latest Atuin by `atuin-history doctor`. Pin (the kernel glossary's term) stays the kernel pin.
+_Avoid_: Pin (bare), version lock
+
+**Worst status**:
+The highest-severity status across a run's **Doctor finding**s (`fail` > `warn` > `ok` > `skipped`, with `skipped` lowest, below `ok`), reported by a skill's `doctor` instead of **Verdict**.
+_Avoid_: Verdict, overall grade
+
+**RemCTL agent report**:
+RemCTL's `doctor --for-agent --json` output, parsed in one module (`src/agent-report/rules.ts`) into readiness, host team ID and check rows.
+_Avoid_: remctl doctor JSON, raw doctor output
+
+**Readiness gate**:
+`access.effective.ready` in a **RemCTL agent report**, paired with `capabilityHost.fullReady` to decide whether RemCTL is ready for agents.
+_Avoid_: ready flag, effective flag
+
+**Attended step**:
+A setup step only the person at the Mac can do, because macOS reserves it for them, such as the password prompt, Gatekeeper's Open, a Reminders or Automation Allow, adding the host in Full Disk Access, or clicking Install in Raycast; an agent names it and waits.
+_Avoid_: manual step, human step, interactive prompt

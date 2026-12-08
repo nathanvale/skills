@@ -1,21 +1,21 @@
 ---
 name: node-design
-description: "Write, change or review Node-style TypeScript on Node or Bun: apply the runtime and architecture decisions agents skip by default (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a lint or test gate over prose, and teach the ideas to a person who asks."
+description: "Write, change or review Node-style TypeScript on Node or Bun: apply runtime and architecture decisions agents skip (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a compiler, fallow or lint gate over prose, and teach when asked."
 ---
 
 # Node Design
 
-- **Situations:** scan [situations.md](situations.md) before a review, new code or tests, or when no decision below settles the case.
+- **Situations:** scan [situations.md](situations.md) before review, new code or tests, or when no decision below applies.
 - **Citing a book, chapter, item or section** (any mode): first follow [owned-copies.md](owned-copies.md).
-- **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate that would hold it.
+- **Gates:** after every finding, change or teach answer, name the [gates.md](gates.md) gate holding it.
 
 ## Steer (default)
 
-You were asked to design, write or change Node or Bun TypeScript.
+Design, write or change Node or Bun TypeScript.
 
-1. **Apply** every decision under Decide to the code, with the Bun note of each situations row you use.
-2. **Update** every reader of what you changed, tests included: search for the old names; list any you cannot see. Test edits follow test-design.
-3. **Check** your change against every line of [review-checklist.md](review-checklist.md); for a one-function change, its **Always** lines and each line the change touches.
+1. **Apply** every Decide decision, plus the Bun note on each situations row used.
+2. **Update** every reader of changed code, tests included: search old names; list unseen readers. Test edits follow test-design.
+3. **Check** against every line of [review-checklist.md](review-checklist.md); for a one-function change, check **Always** and touched lines.
 
 <!-- BEGIN:skills-blocks-steer-mode-done -->
 
@@ -23,9 +23,15 @@ Steer is done when your final reply gives the result of every line of Done and n
 
 <!-- END:skills-blocks-steer-mode-done -->
 
+<!-- BEGIN:skills-blocks-report-step@steer -->
+
+**Report.** Follow [report.md](report.md).
+
+<!-- END:skills-blocks-report-step@steer -->
+
 ## Review
 
-You were asked to review Node or Bun TypeScript.
+Review Node or Bun TypeScript.
 
 <!-- BEGIN:skills-blocks-review-mode -->
 
@@ -39,28 +45,40 @@ Review is done when your reply names every line of review-checklist.md as a find
 
 <!-- END:skills-blocks-review-mode -->
 
+<!-- BEGIN:skills-blocks-report-step@review -->
+
+**Report.** Follow [report.md](report.md).
+
+<!-- END:skills-blocks-report-step@review -->
+
 ## Teach
 
-A person asks to understand a decision or a term.
+Explain a decision or term.
 
 1. **Name** the decision and its situations row.
-2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it yourself; a row with no lesson has none.
+2. **Show** its lesson: open the row's Lesson path in their browser (`open <path>` on macOS) without reading it; skip if none.
 3. **Cite** the row's source.
-4. **Answer** their questions, with terms from [vocabulary.md](vocabulary.md). Teach is done when they decide; then return to Steer.
+4. **Answer** using [vocabulary.md](vocabulary.md) terms. Teach is done when they decide; then return to Steer.
+
+<!-- BEGIN:skills-blocks-report-step@teach -->
+
+**Report.** Follow [report.md](report.md).
+
+<!-- END:skills-blocks-report-step@teach -->
 
 ## Decide
 
-- **Timing: one timing per function (Zalgo).** Put sync or async in the return type, the same on every path, cache hits included. Treat foreign async values as thenables (`await` or `Promise.resolve`).
-- **Timing: one failure channel.** Use `return await` inside `try`. Await async callbacks (`for...of`, `Promise.all`); `forEach` and void callbacks drop rejections. Give every `void` promise a stated rejection policy. Surface stream and per-task errors as failures, distinct from clean EOF. Choose `Promise.all` or `Promise.allSettled` on purpose.
-- **Bound buffers; respect backpressure.** Cap child output, stdin and unknown-size files with a byte limit and a `truncated` flag; keep draining past the cap or children deadlock. Trim a text cut to a whole UTF-8 character; test with a multibyte character at the cap. Await `write()` callbacks or `drain`.
-- **Bound streams with `pipeline()`,** which destroys every stage on error. Decode with a streaming `TextDecoder` or joined bytes, flush held tails at EOF, and pass `end: false` when merging.
-- **Bound concurrency.** Set guards before the first `await`, or share the in-flight promise (single flight): never evict it, and delete it only while the map still holds it. Cache fulfilled values separately with a cap, never a rejection. Release "seen" keys on completion. Put fan-out under one shared queue with a stated failure policy.
-- **Bound readiness and channels.** Model readiness as explicit states; bound pre-init queues and reject waiters if init fails. Give duplex channels client-minted correlation IDs, a reply path that settles the waiter, timeouts and reject-all-on-close.
-- **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work without stopping it: aborting on timeout is not proof the work stopped, so observe settlement (or wait a bounded grace and state a policy for work that outlives the timeout) or keep and await the loser again; read the caller first. Pass an `AbortSignal`, check it at await boundaries, and give it to every sleep or timer helper. Share one bounded-wait helper that takes the signal; ban `Promise.race` outside it.
-- **Cancel needs a free event loop.** Keep sync I/O, unbounded regexes and whole-file parses off deadline or user-driven paths: slice rare loops with `setImmediate`, or offload to a `Worker` or detached child with an external timer.
-- **Release every keep-alive handle** in `finally`: listeners, timers and async iterators (`return()`). `unref` non-essential handles, set an `error` policy per emitter, and test that finished commands exit alone.
-- **Release on shutdown; fail fast on crashes.** Set `process.exitCode` after writes, not `process.exit`. Stop child groups in two stages (`SIGTERM`, bounded grace, `SIGKILL`), classify exits before respawn, and on uncaught errors do bounded cleanup then exit non-zero.
-- **Own state and seams.** Importing a module only defines things. Inject hosts (clock, `process`) from one wiring point, hide state in closures or `#private`, keep settle and kill with the owner, and wrap at one seam, never patch `process` or imports.
+- `decide.one-timing` **Timing: one timing per function (Zalgo).** Put sync or async in the return type, the same on every path, cache hits included. Treat foreign async values as thenables (`await` or `Promise.resolve`).
+- `decide.one-failure-channel` **Timing: one failure channel.** Use `return await` inside `try`. Await async callbacks (`for...of`, `Promise.all`); `forEach` and void callbacks drop rejections. Give every `void` promise a stated rejection policy. Surface stream and per-task errors as failures, distinct from clean EOF. Choose `Promise.all` or `Promise.allSettled` on purpose.
+- `decide.bound-buffers` **Bound buffers; respect backpressure.** Cap child output, stdin and unknown-size files with a byte limit and a `truncated` flag; keep draining past the cap or children deadlock. Trim a text cut to a whole UTF-8 character; test with a multibyte character at the cap. Await `write()` callbacks or `drain`.
+- `decide.bound-streams` **Bound streams with `pipeline()`,** which destroys every stage on error. Decode with a streaming `TextDecoder` or joined bytes, flush held tails at EOF, and pass `end: false` when merging.
+- `decide.bound-concurrency` **Bound concurrency.** Set guards before the first `await`, or share the in-flight promise (single flight): never evict it, and delete it only while the map still holds it. Cache fulfilled values separately with a cap, never a rejection. Release "seen" keys on completion. Put fan-out under one shared queue with a stated failure policy.
+- `decide.bound-readiness` **Bound readiness and channels.** Model readiness as explicit states; bound pre-init queues and reject waiters if init fails. Give duplex channels client-minted correlation IDs, a reply path that settles the waiter, timeouts and reject-all-on-close.
+- `decide.cancel-cooperatively` **Cancel cooperatively.** `Promise.race([work, timeout])` abandons work without stopping it: aborting on timeout is not proof the work stopped, so observe settlement (or wait a bounded grace and state a policy for work that outlives the timeout) or keep and await the loser again; read the caller first. Pass an `AbortSignal`, check it at await boundaries, and give it to every sleep or timer helper. Share one bounded-wait helper that takes the signal; ban `Promise.race` outside it.
+- `decide.free-event-loop` **Cancel needs a free event loop.** Keep sync I/O, unbounded regexes and whole-file parses off deadline or user-driven paths: slice rare loops with `setImmediate`, or offload to a `Worker` or detached child with an external timer.
+- `decide.release-handles` **Release every keep-alive handle** in `finally`: listeners, timers and async iterators (`return()`). `unref` non-essential handles, set an `error` policy per emitter, and test that finished commands exit alone.
+- `decide.release-on-shutdown` **Release on shutdown; fail fast on crashes.** Set `process.exitCode` after writes, not `process.exit`. Stop child groups in two stages (`SIGTERM`, bounded grace, `SIGKILL`), classify exits before respawn, and on uncaught errors do bounded cleanup then exit non-zero.
+- `decide.own-state` **Own state and seams.** Importing a module only defines things. Inject hosts (clock, `process`) from one wiring point, hide state in closures or `#private`, keep settle and kill with the owner, and wrap at one seam, never patch `process` or imports.
 
 ## Done
 

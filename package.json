@@ -10,7 +10,8 @@
       ".",
       "skills/*/*",
       "hooks/*/*",
-      "packages/*"
+      "packages/*",
+      "evals"
     ],
     "catalog": {
       "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#64e0faa68197d701c36444dc10335408684e6514",
@@ -20,26 +21,33 @@
   "devEngines": {
     "packageManager": {
       "name": "bun",
-      "version": "1.4.4",
+      "version": "1.4.5",
       "onFail": "error"
     }
   },
   "pi": {
     "skills": [
       "./skills/engineering/ci-reproduce",
+      "./skills/engineering/codebase-design",
       "./skills/engineering/frontmatter-design",
       "./skills/engineering/hello-world",
+      "./skills/engineering/skills-retro",
       "./skills/engineering/taxonomy-design",
       "./skills/engineering/test-design",
       "./skills/engineering/weekly-hardening",
       "./skills/engineering/xdg",
+      "./skills/experimental/bun-design",
+      "./skills/experimental/code-review",
       "./skills/experimental/delivery-slice",
       "./skills/experimental/node-design",
+      "./skills/experimental/swift-design",
       "./skills/experimental/test-runner",
       "./skills/experimental/typescript-design",
+      "./skills/productivity/atuin-history",
       "./skills/productivity/cv-tailor",
       "./skills/productivity/imessage-reader",
-      "./skills/productivity/linear-intake"
+      "./skills/productivity/linear-intake",
+      "./skills/productivity/remctl-setup"
     ],
     "extensions": [],
     "prompts": [],
@@ -84,7 +92,7 @@
     "@changesets/changelog-github": "2.0.0",
     "@changesets/cli": "3.0.3",
     "@eslint/js": "10.0.1",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "@typescript/native": "npm:typescript@7.1.0-beta",
     "agent-gates": "github:nathanvale/agent-gates#fa0db27320a8f77f2c71d7d558f489fae22f327f",
     "eslint": "10.15.0",

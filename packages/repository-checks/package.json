@@ -10,6 +10,7 @@
   "devDependencies": {
     "@repo/known-flaky": "workspace:*",
     "@repo/test-support": "workspace:*",
+    "@repo/use-records": "workspace:*",
     "@changesets/read": "1.0.1",
     "eslint": "10.15.0"
   }

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bun timers, event-loop probes and handle leaks</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Bun design, lesson 5 · Source: <a href="https://bun.com/docs/runtime/utils">Bun Utils docs</a>, <a href="https://bun.com/docs/runtime/nodejs-compat">Node.js compatibility</a>, and Bun 1.4.4 runs</p>
+  <h1>Bun timers, event-loop probes and handle leaks</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson your Bun sleep helpers cancel cleanly, your delays never overflow to 1 ms, and your event-loop and handle-leak checks actually fail when something regresses.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Build cancellable waits on <code>node:timers/promises</code> <code>setTimeout(ms, undefined, { signal })</code> with a <code>2,147,483,647</code> ms upper bound, never <code>Bun.sleep</code> or <code>Bun.sleepSync</code>, and ban <code>Bun.peek()</code> in libraries. Measure event-loop lag with self-rearming <code>setTimeout</code> plus <code>performance.now()</code> and prove handle cleanup via child-process self-exit, because Bun stubs out <code>eventLoopUtilization()</code> and <code>process.getActiveResourcesInfo()</code>.</p>
+
+<h2>Why it matters</h2>
+<p>On Bun 1.4.4, passing <code>{ signal }</code> to <code>Bun.sleep(5000, { signal })</code> is silently ignored and waits the full five seconds, while <code>setTimeout(fn, 2 ** 31 + 10)</code> prints <code>TimeoutOverflowWarning</code> and fires after about 1 ms. Using <code>Bun.peek()</code> to inspect a promise synchronously invites mixed sync/async timing (Zalgo) into library code.</p>
+<p>Node diagnostic helpers are also traps on Bun: <code>perf_hooks.eventLoopUtilization()</code> always returns zeros, <code>monitorEventLoopDelay()</code> changes semantics in Bun 1.5 (#46650), and both <code>process.getActiveResourcesInfo()</code> and <code>_getActiveHandles()</code> always return empty arrays, making handle-leak assertions built on them pass vacuously. Finally, remember Bun's own keep-alive handles: children, <code>Worker</code>, <code>FileSink</code> and <code>Terminal</code> keep the process alive until closed or <code>unref()</code>'d.</p>
+
+<h2>Before and after</h2>
+<p>Before: ignores cancellation via <code>Bun.sleep</code> and asserts zero leaked handles with a vacuous Bun stub.</p>
+<pre><code>async function waitForRetry(delayMs: number, signal: AbortSignal): Promise&lt;void&gt; {
+  await Bun.sleep(delayMs);
+  if (signal.aborted) throw signal.reason;
+}
+
+function assertNoLeakedHandles(): void {
+  if (process.getActiveResourcesInfo().length !== 0) {
+    throw new Error("leaked handle");
+  }
+}</code></pre>
+
+<p>After: cancels promptly via <code>node:timers/promises</code>, validates the 32-bit timer ceiling, and measures lag directly with <code>performance.now()</code>.</p>
+<pre><code>import { setTimeout as delay } from "node:timers/promises";
+
+const maxTimerMs = 2_147_483_647;
+
+async function waitForRetry(delayMs: number, signal: AbortSignal): Promise&lt;void&gt; {
+  if (!Number.isInteger(delayMs) || delayMs &lt; 0 || delayMs &gt; maxTimerMs) {
+    throw new RangeError(`delayMs out of range: ${String(delayMs)}`);
+  }
+  await delay(delayMs, undefined, { signal });
+}
+
+function startLagProbe(intervalMs: number, onSample: (lagMs: number) =&gt; void): () =&gt; void {
+  if (!Number.isInteger(intervalMs) || intervalMs &lt;= 0 || intervalMs &gt; maxTimerMs) {
+    throw new RangeError(`intervalMs out of range: ${String(intervalMs)}`);
+  }
+  let stopped = false;
+  let expected = performance.now() + intervalMs;
+  let timer: ReturnType&lt;typeof setTimeout&gt; | undefined;
+
+  const tick = (): void =&gt; {
+    if (stopped) return;
+    const now = performance.now();
+    onSample(Math.max(0, now - expected));
+    expected = now + intervalMs;
+    timer = setTimeout(tick, intervalMs);
+    timer.unref();
+  };
+
+  timer = setTimeout(tick, intervalMs);
+  timer.unref();
+  return () =&gt; {
+    stopped = true;
+    if (timer !== undefined) clearTimeout(timer);
+  };
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why not pass an <code>AbortSignal</code> to <code>Bun.sleep()</code>?</summary>
+  <p><code>Bun.sleep()</code> documents no signal parameter and ignored <code>{ signal }</code> on Bun 1.4.4, waiting the entire duration. Use <code>setTimeout</code> from <code>node:timers/promises</code> instead.</p>
+</details>
+<details>
+  <summary>Why does a handle-leak test calling <code>process.getActiveResourcesInfo()</code> pass even when a worker is leaked on Bun?</summary>
+  <p>On Bun, <code>process.getActiveResourcesInfo()</code> and <code>_getActiveHandles()</code> always return empty arrays. Spawn a child process that runs the unit and assert that it exits by itself within a bounded timeout.</p>
+</details>
+<details>
+  <summary>What happens if a config value computes a 30-day timeout and passes it to <code>setTimeout</code>?</summary>
+  <p>30 days exceeds <code>2,147,483,647</code> ms (about 24.8 days), so Bun logs <code>TimeoutOverflowWarning</code> and clamps the timer to fire after about 1 ms.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://bun.com/docs/runtime/utils">Bun Utils documentation</a> ("<code>Bun.sleep()</code>", "<code>Bun.sleepSync()</code>", "<code>Bun.peek()</code>"); <a href="https://bun.com/docs/runtime/nodejs-compat#node-perf-hooks">Node.js compatibility: <code>node:timers</code>, <code>node:perf_hooks</code> and <code>process</code></a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

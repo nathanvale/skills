@@ -14,8 +14,8 @@ set -euo pipefail
 # lists live.
 readonly default_git=2.56.1
 readonly default_git_sha256=f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f
-readonly default_bun=1.4.4
-readonly default_bun_sha256=c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510
+readonly default_bun=1.4.5
+readonly default_bun_sha256=b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
 readonly default_node=24.22.2
 readonly default_node_sha256=aa9549349e47dffaa42dcf95d6e06ade8c4bdafc980979883b88767670df385a
 

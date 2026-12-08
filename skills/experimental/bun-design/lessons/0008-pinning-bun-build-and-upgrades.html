@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinning Bun, bun build --compile and 1.5 upgrades</title>
+<style>
+:root {
+  --ink: #1d1d1f;
+  --muted: #5f5f66;
+  --rule: #d9d6cf;
+  --paper: #fbfaf7;
+  --accent: #8a3b12;
+  --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ecebe7;
+    --muted: #a9a8a2;
+    --rule: #3a3936;
+    --paper: #1b1a18;
+    --accent: #e3925f;
+    --code: #2a2926;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    18px / 1.6 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    Georgia,
+    serif;
+}
+main {
+  max-width: 38rem;
+  margin: 3rem auto 5rem;
+  padding: 0 1.25rem;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.95rem;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0.3rem 0 1.5rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 2.5rem 0 0.5rem;
+  letter-spacing: 0.01em;
+}
+p,
+li {
+  max-width: 36rem;
+}
+a {
+  color: var(--accent);
+}
+code,
+pre {
+  font:
+    0.88em / 1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  background: var(--code);
+}
+code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+}
+.win {
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  margin: 1.5rem 0;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media print {
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > *:not(summary) {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>Bun design, lesson 8 · Source: <a href="https://bun.com/docs/runtime/utils#bun-version">Bun.version docs</a>, <a href="https://bun.com/docs/bundler">Bundler docs</a>, and <a href="https://github.com/oven-sh/bun/issues/49571">Bun 1.5 breaking changes (#49571)</a></p>
+  <h1>Pinning Bun, <code>bun build --compile</code> and 1.5 upgrades</h1>
+</header>
+
+<p class="win"><strong>Your win:</strong> after this lesson Bun minor upgrades become routine checks rather than surprise breakages in TTY detection, error classification, <code>Intl</code> formatting, or compiled binaries.</p>
+
+<h2>The idea in two sentences</h2>
+<p>Pin an exact Bun version in <code>devEngines.packageManager</code>, verify <code>Bun.version</code> in your doctor command, and re-run every pinned-Bun empirical probe at each minor bump. Classify errors by <code>code</code> (never <code>name</code>), detect TTYs with <code>isTTY</code> (never <code>instanceof tty.WriteStream</code>), avoid brittle <code>process.versions.*</code> keys or backslash separators on POSIX, and verify <code>bun build --compile</code> flags and binary size on the pinned Bun.</p>
+
+<h2>Why it matters</h2>
+<p>Bun evolves quickly across minor releases. In Bun 1.5 (#49571), C libraries are replaced by Rust so <code>process.versions.libarchive</code>, <code>libdeflate</code>, <code>lshpack</code> and <code>picohttpparser</code> disappear while <code>.zlib</code>, <code>.zstd</code> and <code>.ares</code> change from commit hashes to version numbers; ICU moves from 78.3 to 79.1 (shifting some <code>Intl</code> output); POSIX backslashes become literal filename characters in JS APIs and <code>require()</code>; <code>tty.WriteStream</code> no longer matches piped <code>process.stdout</code>; <code>dns</code> errors are named <code>Error</code>; oversize <code>TextDecoder#decode()</code> throws instead of returning <code>""</code>; and <code>bun build --compile</code> executables grow larger (#45631, #48120).</p>
+<p>Treating undocumented or empirical Bun behaviour (like Bun 1.4.4's <code>detached: true</code> on <code>Bun.spawn</code> or <code>worker.terminate()</code>) as backed by pinned-Bun regression tests turns every Bun upgrade into a clear pass/fail report instead of silent drift.</p>
+
+<h2>Before and after</h2>
+<p>Before: inspects <code>instanceof tty.WriteStream</code>, branches on <code>error.name</code>, and ignores the running <code>Bun.version</code>.</p>
+<pre><code>import { WriteStream } from "node:tty";
+
+function supportsColor(): boolean {
+  return process.stdout instanceof WriteStream &amp;&amp; process.stdout.hasColors();
+}
+
+function isDnsFailure(err: Error): boolean {
+  return err.name === "DNSException";
+}</code></pre>
+
+<p>After: checks <code>isTTY</code> before asking <code>hasColors()</code>, classifies errors by <code>code</code>, and compares <code>Bun.version</code> against the pinned version at startup or doctor time.</p>
+<pre><code>function supportsColor(out: NodeJS.WriteStream): boolean {
+  return out.isTTY === true &amp;&amp; out.hasColors();
+}
+
+function errorCodeOf(err: unknown): string | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const code: unknown = Reflect.get(err, "code");
+  return typeof code === "string" ? code : undefined;
+}
+
+function isDnsLookupMiss(err: unknown): boolean {
+  return errorCodeOf(err) === "ENOTFOUND";
+}
+
+function assertPinnedBun(expectedVersion: string): void {
+  if (Bun.version !== expectedVersion) {
+    throw new Error(`Expected Bun ${expectedVersion}, running ${Bun.version}`);
+  }
+}</code></pre>
+
+<h2>Check yourself</h2>
+<p>Answer before you open each one.</p>
+<details>
+  <summary>Why check <code>process.stdout.isTTY</code> instead of <code>process.stdout instanceof tty.WriteStream</code>?</summary>
+  <p>In Bun 1.5 (#47395), piped <code>process.stdout</code> is no longer an instance of <code>tty.WriteStream</code>, so an <code>instanceof</code> gate changes behaviour across the upgrade. <code>isTTY</code> stays reliable, but only says the stream is a terminal: keep <code>hasColors()</code> behind it, because a terminal can have color off (<code>NO_COLOR</code>, <code>TERM=dumb</code>), and on Bun 1.4.4 and 1.4.5 piped <code>process.stdout</code> lacks <code>hasColors</code> until <code>tty.WriteStream.prototype</code> is read (then answers <code>true</code>), so an unguarded <code>hasColors()</code> on a pipe throws before that read and answers <code>true</code> after it, and checking <code>isTTY</code> first stops both the throw and the misleading <code>true</code>.</p>
+</details>
+<details>
+  <summary>What should you check before relying on a <code>bun build --compile</code> flag or binary size budget?</summary>
+  <p>Verify the exact flags with <code>bun build --help</code> and measure output size on the pinned Bun binary; Bun 1.5 increases compiled executable size (#45631, #48120).</p>
+</details>
+<details>
+  <summary>What is the single best safety net when bumping Bun from 1.4.x to 1.5.x?</summary>
+  <p>Pin <code>Bun.version</code> and keep automated pinned-Bun regression tests for every empirical behaviour (pipe flushing, spawn env and process groups, worker termination, timer overflow and <code>Intl</code> snapshots) so any runtime change fails immediately.</p>
+</details>
+
+<h2>Read next</h2>
+<p><a href="https://bun.com/docs/runtime/utils#bun-version">Bun Utils: <code>Bun.version</code></a>; <a href="https://bun.com/docs/bundler">Bun Bundler documentation</a>; <a href="https://github.com/oven-sh/bun/issues/49571">Bun 1.5 breaking changes (#49571)</a>.</p>
+
+<footer>
+  Stuck or curious? Ask your agent a follow-up question about this lesson; it is your teacher.
+  · Agents use <a href="../SKILL.md">SKILL.md</a>; these lessons are for people.
+</footer>
+</main>
+</body>
+</html>

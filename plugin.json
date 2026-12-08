@@ -5,19 +5,26 @@
   "name": "nathanvale-skills",
   "skills": [
     "./skills/engineering/ci-reproduce",
+    "./skills/engineering/codebase-design",
     "./skills/engineering/frontmatter-design",
     "./skills/engineering/hello-world",
+    "./skills/engineering/skills-retro",
     "./skills/engineering/taxonomy-design",
     "./skills/engineering/test-design",
     "./skills/engineering/weekly-hardening",
     "./skills/engineering/xdg",
+    "./skills/experimental/bun-design",
+    "./skills/experimental/code-review",
     "./skills/experimental/delivery-slice",
     "./skills/experimental/node-design",
+    "./skills/experimental/swift-design",
     "./skills/experimental/test-runner",
     "./skills/experimental/typescript-design",
+    "./skills/productivity/atuin-history",
     "./skills/productivity/cv-tailor",
     "./skills/productivity/imessage-reader",
-    "./skills/productivity/linear-intake"
+    "./skills/productivity/linear-intake",
+    "./skills/productivity/remctl-setup"
   ],
   "version": "0.1.0"
 }
