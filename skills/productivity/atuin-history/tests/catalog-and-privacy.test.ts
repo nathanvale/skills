@@ -182,12 +182,22 @@ describe("A10: manifests, READMEs, SKILL.md, and privacy scan", () => {
     expect(bucketReadme).toContain("atuin-history");
 
     expect(skillMarkdown).toContain("bun --no-env-file");
-    expect(skillMarkdown).toContain("atuin mcp");
-    expect(skillMarkdown).toContain("recent --scope workspace");
-    expect(skillMarkdown).toContain("recent --scope workspace --failed");
-    expect(skillMarkdown).toContain("search --scope workspace -- <program>");
     expect(skillMarkdown).toContain(
-      "recent --author agent --scope workspace --after <task start>",
+      "Use `recent` first. Run `doctor` once when a read refuses.",
+    );
+    expect(skillMarkdown).toContain("Privacy boundary:");
+    expect(skillMarkdown).toContain("`atuin mcp` is Atuin's unredacted route");
+    expect(skillMarkdown).toContain(
+      "| Start of task | `recent --scope workspace` |",
+    );
+    expect(skillMarkdown).toContain(
+      "| Debugging | `recent --scope workspace --failed`; `search --scope workspace -- <program>` |",
+    );
+    expect(skillMarkdown).toContain(
+      "| Review | `recent --author agent --scope workspace --after <task start>` |",
+    );
+    expect(skillMarkdown).toContain(
+      "| Handoff | The review read (repeated runs kept) |",
     );
   });
 
@@ -200,7 +210,7 @@ describe("A10: manifests, READMEs, SKILL.md, and privacy scan", () => {
       packageRoot,
       forbiddenPrivacyTokens(),
     );
-    expect(scan.fileCount).toBe(30);
+    expect(scan.fileCount).toBe(32);
     expect(scan.files).toContain("dist/cli.mjs");
     expect(scan.files).toContain("src/main.ts");
     expect(scan.files).toContain("SKILL.md");

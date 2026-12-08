@@ -25,11 +25,24 @@ export type HistoryEntry = {
   readonly argumentCount: number;
 };
 
-type HistoryScope = "global" | "host" | "workspace" | "directory" | "session";
+export type HistoryScope =
+  | "global"
+  | "host"
+  | "workspace"
+  | "directory"
+  | "session";
+
+export type LocationContext = {
+  readonly cwdSpellings: readonly string[];
+  readonly workspaceRootSpellings: readonly string[];
+};
 
 type HistoryReadBase = {
   readonly limit: number;
   readonly scope?: HistoryScope | undefined;
+  readonly author?: string | undefined;
+  readonly failed?: boolean | undefined;
+  readonly offset?: number | undefined;
   readonly after?: string | undefined;
   readonly before?: string | undefined;
   readonly shell?: string | undefined;
@@ -47,6 +60,7 @@ type AtuinProgramObservation = {
   readonly timedOut: boolean;
   readonly signal: string | null;
   readonly outputTruncated: boolean;
+  readonly locationContext?: LocationContext | undefined;
 };
 
 export type AtuinClassificationOutcome =
@@ -267,6 +281,64 @@ export function resolveSession(
   return { ok: true, sessionId: crypto.randomUUID() };
 }
 
+function normalizeLocationPath(rawPath: string): string {
+  let trimmed = rawPath;
+  while (trimmed.length > 1 && trimmed.endsWith("/")) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  return trimmed;
+}
+
+function isInsideRoot(entryPath: string, rootPath: string): boolean {
+  if (entryPath === rootPath) {
+    return true;
+  }
+  if (rootPath === "/") {
+    return entryPath.startsWith("/");
+  }
+  return entryPath.startsWith(`${rootPath}/`);
+}
+
+export function classifyLocation(
+  entryCwd: unknown,
+  context: LocationContext | undefined,
+): LocationMarker {
+  if (typeof entryCwd !== "string" || entryCwd.length === 0) {
+    return "unknown";
+  }
+  if (context === undefined) {
+    return "unknown";
+  }
+  const normalizedEntry = normalizeLocationPath(entryCwd);
+  for (const cwdSpelling of context.cwdSpellings) {
+    if (
+      cwdSpelling.length > 0 &&
+      normalizedEntry === normalizeLocationPath(cwdSpelling)
+    ) {
+      return "directory";
+    }
+  }
+  for (const rootSpelling of context.workspaceRootSpellings) {
+    if (
+      rootSpelling.length > 0 &&
+      isInsideRoot(normalizedEntry, normalizeLocationPath(rootSpelling))
+    ) {
+      return "workspace";
+    }
+  }
+  return "elsewhere";
+}
+
+function resolveAuthorArg(author: string | undefined): string {
+  if (author === undefined || author === "user") {
+    return "$all-user";
+  }
+  if (author === "agent") {
+    return "$all-agent";
+  }
+  return author;
+}
+
 export function buildHistoryArgv(
   request: HistoryReadRequest,
 ): readonly string[] {
@@ -279,10 +351,16 @@ export function buildHistoryArgv(
     "--filter-mode",
     request.scope ?? "global",
     "--author",
-    "$all-user",
+    resolveAuthorArg(request.author),
     "--limit",
     String(request.limit),
   ];
+  if (request.offset !== undefined && request.offset > 0) {
+    argv.push("--offset", String(request.offset));
+  }
+  if (request.failed === true) {
+    argv.push("--exclude-exit=0", "--exclude-exit=-1");
+  }
   if (request.kind === "recent") {
     argv.push("--include-duplicates");
   }
@@ -309,7 +387,10 @@ type ParseNdjsonOutcome =
   | { readonly ok: true; readonly entries: readonly HistoryEntry[] }
   | { readonly ok: false };
 
-export function parseNdjsonEntries(stdout: string): ParseNdjsonOutcome {
+export function parseNdjsonEntries(
+  stdout: string,
+  locationContext?: LocationContext,
+): ParseNdjsonOutcome {
   if (stdout.length === 0) {
     return { ok: true, entries: [] };
   }
@@ -342,6 +423,7 @@ export function parseNdjsonEntries(stdout: string): ParseNdjsonOutcome {
     const rawDurationNs = readOwnField(parsed, "duration_ns");
     const rawAuthorKind = readOwnField(parsed, "author_kind");
     const rawShell = readOwnField(parsed, "shell");
+    const rawCwd = readOwnField(parsed, "cwd");
 
     const { exit, outcome } = normalizeExitAndOutcome(rawExit);
     const shape = commandShape(rawCommand);
@@ -352,7 +434,7 @@ export function parseNdjsonEntries(stdout: string): ParseNdjsonOutcome {
       durationMs: normalizeDurationMs(rawDurationNs, exit),
       author: normalizeAuthor(rawAuthorKind),
       shell: normalizeShell(rawShell),
-      location: "unknown",
+      location: classifyLocation(rawCwd, locationContext),
       program: shape.program,
       optionNames: shape.optionNames,
       argumentCount: shape.argumentCount,
@@ -378,7 +460,10 @@ export function classifyAtuinOutput(
     return { ok: false, kind: "output-truncated" };
   }
   if (observation.exitCode === 0) {
-    const parsed = parseNdjsonEntries(observation.stdout);
+    const parsed = parseNdjsonEntries(
+      observation.stdout,
+      observation.locationContext,
+    );
     if (!parsed.ok) {
       return { ok: false, kind: "malformed-output" };
     }

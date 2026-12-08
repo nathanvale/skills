@@ -2,7 +2,11 @@ import { command } from "agent-cli-kernel";
 import { SUCCESS_UNCHANGED, readOnlyEffects } from "../causes.ts";
 import { readHistory } from "./read.ts";
 import type { PathBoundary, ReadHistoryDeadlines } from "./read.ts";
-import type { HistoryEntry, HistoryReadRequest } from "./rules.ts";
+import type {
+  HistoryEntry,
+  HistoryReadRequest,
+  HistoryScope,
+} from "./rules.ts";
 import {
   buildRecentStations,
   buildSearchStations,
@@ -28,7 +32,54 @@ const QUERY_ARGUMENT_VALUE = {
   pattern: null,
 } as const;
 
+const SCOPE_CHOICES = [
+  "global",
+  "host",
+  "workspace",
+  "directory",
+  "session",
+] as const satisfies readonly HistoryScope[];
+
+const AUTHOR_VALUE = {
+  kind: "string",
+  minLength: 1,
+  maxLength: 256,
+  choices: null,
+  pattern: "^[a-z][a-z0-9-]*$",
+} as const;
+
 const BASE_HISTORY_OPTIONS = [
+  {
+    name: "--scope",
+    aliases: [],
+    summary:
+      "Filter history scope (global, host, workspace, directory, session).",
+    required: false,
+    repeatable: false,
+    value: {
+      kind: "string",
+      minLength: 1,
+      maxLength: 16,
+      choices: SCOPE_CHOICES,
+      pattern: null,
+    },
+  },
+  {
+    name: "--author",
+    aliases: [],
+    summary: "Filter history entries by author (user, agent, or author name).",
+    required: false,
+    repeatable: false,
+    value: AUTHOR_VALUE,
+  },
+  {
+    name: "--failed",
+    aliases: [],
+    summary: "Return only commands that exited with a non-zero status.",
+    required: false,
+    repeatable: false,
+    value: null,
+  },
   {
     name: "--limit",
     aliases: [],
@@ -36,6 +87,14 @@ const BASE_HISTORY_OPTIONS = [
     required: false,
     repeatable: false,
     value: { kind: "integer", minimum: 1, maximum: 50 },
+  },
+  {
+    name: "--offset",
+    aliases: [],
+    summary: "Number of matching history entries to skip (0 to 500).",
+    required: false,
+    repeatable: false,
+    value: { kind: "integer", minimum: 0, maximum: 500 },
   },
   {
     name: "--after",
@@ -63,6 +122,45 @@ const BASE_HISTORY_OPTIONS = [
   },
 ] as const;
 
+function parseScope(raw: string | undefined): HistoryScope | undefined {
+  switch (raw) {
+    case undefined:
+      return undefined;
+    case "global":
+    case "host":
+    case "workspace":
+    case "directory":
+    case "session":
+      return raw;
+    default:
+      return undefined;
+  }
+}
+
+type BaseHistoryInput = {
+  readonly "--scope"?: string | undefined;
+  readonly "--author"?: string | undefined;
+  readonly "--failed"?: boolean | undefined;
+  readonly "--limit"?: number | undefined;
+  readonly "--offset"?: number | undefined;
+  readonly "--after"?: string | undefined;
+  readonly "--before"?: string | undefined;
+  readonly "--shell"?: string | undefined;
+};
+
+function baseRequestFromInput(input: BaseHistoryInput) {
+  return {
+    scope: parseScope(input["--scope"]),
+    author: input["--author"],
+    failed: input["--failed"] === true,
+    limit: input["--limit"] ?? DEFAULT_LIMIT,
+    offset: input["--offset"],
+    after: input["--after"],
+    before: input["--before"],
+    shell: input["--shell"],
+  };
+}
+
 function serializeEntries(entries: readonly HistoryEntry[]) {
   return entries.map((entry) => ({
     time: entry.time,
@@ -80,6 +178,7 @@ function serializeEntries(entries: readonly HistoryEntry[]) {
 
 type HistoryCommandDeps = {
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly cwd: string;
   readonly execArgv: readonly string[];
   readonly deadlines: ReadHistoryDeadlines;
   readonly getBoundary: () => PathBoundary;
@@ -111,6 +210,7 @@ async function executeHistoryCommand(
     programs,
     boundary: deps.getBoundary(),
     env: deps.env,
+    cwd: deps.cwd,
     execArgv: deps.execArgv,
     deadlines: deps.deadlines,
   });
@@ -151,13 +251,7 @@ function makeRecentCommand(deps: HistoryCommandDeps) {
     stations: buildRecentStations(),
     run: async (input, context) => {
       const formatted = await executeHistoryCommand(
-        {
-          kind: "recent",
-          limit: input["--limit"] ?? DEFAULT_LIMIT,
-          after: input["--after"],
-          before: input["--before"],
-          shell: input["--shell"],
-        },
+        { kind: "recent", ...baseRequestFromInput(input) },
         context.programs,
         deps,
       );
@@ -214,14 +308,7 @@ function makeSearchCommand(deps: HistoryCommandDeps) {
     stations: buildSearchStations(),
     run: async (input, context) => {
       const formatted = await executeHistoryCommand(
-        {
-          kind: "search",
-          query: input.query,
-          limit: input["--limit"] ?? DEFAULT_LIMIT,
-          after: input["--after"],
-          before: input["--before"],
-          shell: input["--shell"],
-        },
+        { kind: "search", query: input.query, ...baseRequestFromInput(input) },
         context.programs,
         deps,
       );

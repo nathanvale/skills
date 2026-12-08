@@ -44,6 +44,7 @@ export function createAtuinHistoryCli(
 
   const commandDeps = {
     env: options.env,
+    cwd: options.cwd,
     execArgv: options.execArgv,
     deadlines: options.deadlines,
     getBoundary,

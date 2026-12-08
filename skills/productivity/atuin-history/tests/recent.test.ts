@@ -82,7 +82,7 @@ describe("A1: recent rows and argv", () => {
             durationMs: 16,
             author: "unknown",
             shell: "zsh",
-            location: "unknown",
+            location: "elsewhere",
             program: "git",
             optionNames: ["--short", "-b"],
             argumentCount: 3,
@@ -94,7 +94,7 @@ describe("A1: recent rows and argv", () => {
     }
   });
 
-  test("entry run in the caller's own folder reports location unknown", () => {
+  test("entry run in the caller's own folder reports location directory", () => {
     const harness = createFakeAtuinHarness({
       requireSession: true,
       entries: [],
@@ -124,7 +124,7 @@ describe("A1: recent rows and argv", () => {
             durationMs: 42,
             author: "unknown",
             shell: "zsh",
-            location: "unknown",
+            location: "directory",
             program: "git",
             optionNames: ["--short", "-b"],
             argumentCount: 3,
