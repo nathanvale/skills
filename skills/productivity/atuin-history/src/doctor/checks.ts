@@ -463,6 +463,7 @@ export async function checkAgentRead(
       programs: deps.programs,
       boundary: deps.boundary,
       env: envWithoutAtuinSession(deps.env),
+      cwd: deps.cwd,
       execArgv: deps.execArgv,
       deadlines: { atuin: deps.deadlines.atuin },
     },
