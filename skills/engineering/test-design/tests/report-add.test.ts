@@ -90,7 +90,7 @@ describe("report add stores one validated version 2 build record", () => {
         envelope: envelopeOf(ran),
       }).toMatchObject({
         exitCode: 0,
-        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+        envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
       });
       const [stored, ...others] = recordsIn(records);
       expect(others).toEqual([]);
@@ -446,7 +446,7 @@ describe("report add refuses each field condition broken alone, and writes nothi
     });
   });
 
-  test("a records folder that cannot be made is refused, and no record is added", () => {
+  test("a records folder that cannot be made fails the write, and no record is added", () => {
     inState((state, records) => {
       writeFileSync(join(state, "test-design"), "not a folder\n");
       const ran = runCli(cli, argsOf(gapUse), {
@@ -468,7 +468,7 @@ describe("report add refuses each field condition broken alone, and writes nothi
           },
         },
       });
-      expect(entriesIn(state)).toEqual(["test-design"]);
+      expect(entriesIn(state)).toEqual(["switch-state", "test-design"]);
       expect(entriesIn(records)).toEqual([]);
     });
   });

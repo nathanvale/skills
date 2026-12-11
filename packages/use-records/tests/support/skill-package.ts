@@ -125,7 +125,7 @@ function expectRecorded(ran: ReturnType<typeof runCli>): void {
     envelope: envelopeOf(ran),
   }).toMatchObject({
     exitCode: 0,
-    envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+    envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
   });
 }
 

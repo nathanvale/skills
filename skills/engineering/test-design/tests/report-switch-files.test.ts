@@ -170,7 +170,7 @@ describe("recording switch file safety and override messages", () => {
         envelope: envelopeOf(added),
       }).toMatchObject({
         exitCode: 0,
-        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+        envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
       });
       expect(folderMode(records)).toBe(0o700);
       expect(recordsIn(records)).toHaveLength(1);
@@ -247,7 +247,7 @@ describe("recording switch file safety and override messages", () => {
         envelope: envelopeOf(recorded),
       }).toMatchObject({
         exitCode: 0,
-        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+        envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
       });
       expect(recordsIn(records)).toHaveLength(1);
     });
@@ -285,6 +285,41 @@ describe("recording switch file safety and override messages", () => {
           },
         },
       });
+    });
+  });
+
+  test("a switch.json that cannot be replaced after the write starts is a failed, completed write with a handoff, never a refusal", () => {
+    inState((state) => {
+      mkdirSync(join(state, "switch.json", "inner"), { recursive: true });
+      const ran = runCli(testDesignCli, ["report", "switch", "off", "--json"], {
+        cwd: state,
+        env: switchEnv(state),
+      });
+      expect({
+        exitCode: ran.exitCode,
+        envelope: envelopeOf(ran),
+      }).toMatchObject({
+        exitCode: 3,
+        envelope: {
+          message: matching(
+            /^Could not write switch\.json in .+ \(EISDIR\); switch was not changed\. Repair: /,
+          ),
+          result: {
+            commandIdentity: "test-design.report.switch.off",
+            causeCode: "DOMAIN_REPORT_WRITE_FAILED",
+            outcome: "failed",
+            transactionState: "completed",
+            effects: {
+              completed: ["switch.write"],
+              remaining: [],
+              uncertain: [],
+              inventoryComplete: true,
+            },
+            handoff: { owner: "human" },
+          },
+        },
+      });
+      expect(entriesIn(join(state, "switch.json"))).toEqual(["inner"]);
     });
   });
 });

@@ -1,15 +1,16 @@
 import type { ParsedPath } from "agent-cli-kernel";
-import { command, station } from "agent-cli-kernel";
+import { changing, station } from "agent-cli-kernel";
 import {
   causes,
+  completed,
   noEffects,
   recordsFolder,
   runtimeStationWords,
   stationWords,
-  succeeded,
 } from "./cli-words.ts";
 import type { Host } from "./host.ts";
-import { recordLog } from "./record-log.ts";
+import { skipRecord, writeRecord } from "./record-write.ts";
+import { reportAddInput } from "./report-add-input.ts";
 import type { Refusal, SkillDefinition } from "./report-prepare.ts";
 import {
   checkSwitchGate,
@@ -17,247 +18,59 @@ import {
   prepareRecord,
   repairs,
 } from "./report-prepare.ts";
-import {
-  allPriorities,
-  findingSources,
-  formatUseRecord,
-  gapKinds,
-  maxLineNumber,
-  modes,
-  noteMaxBytes,
-  parseUseRecord,
-  pushbacks,
-  recordFile,
-  recordKinds,
-  recordMaxBytes,
-} from "./use-record.ts";
-
-function stringOption<
-  const Name extends string,
-  const Required extends boolean,
-  const Repeatable extends boolean,
->(
-  name: Name,
-  summary: string,
-  shape: {
-    readonly required: Required;
-    readonly repeatable: Repeatable;
-    readonly choices: readonly string[] | null;
-    readonly minLength?: number;
-    readonly maxLength?: number;
-  },
-) {
-  return {
-    name,
-    aliases: [],
-    summary,
-    required: shape.required,
-    repeatable: shape.repeatable,
-    value: {
-      kind: "string",
-      minLength: shape.minLength ?? 1,
-      maxLength: shape.maxLength ?? 64,
-      choices: shape.choices === null ? null : [...shape.choices],
-      pattern: null,
-    },
-  } as const;
-}
+import type { SwitchState } from "./report-switch-pending.ts";
+import { switchPendingIdentity } from "./report-switch-pending.ts";
+import { noteMaxBytes, recordFile, recordMaxBytes } from "./use-record.ts";
 
 function compactTime(time: string): string {
   return time.replaceAll(":", "-").replaceAll(".", "-");
+}
+
+function recordHandoff(skill: string, reason: string) {
+  return {
+    handoff: {
+      owner: "human",
+      reason,
+      inspect: [
+        { kind: "command", command: switchPendingIdentity(skill), args: [] },
+      ],
+    },
+  } as const;
 }
 
 export function reportAddCommand(
   definition: SkillDefinition,
   host: Host,
   parsePath: (value: string) => ParsedPath,
+  state: SwitchState,
 ): ReturnType<typeof makeReportAddCommand> {
-  return makeReportAddCommand(definition, host, parsePath);
+  return makeReportAddCommand(definition, host, parsePath, state);
 }
 
 function makeReportAddCommand(
   definition: SkillDefinition,
   host: Host,
   parsePath: (value: string) => ParsedPath,
+  state: SwitchState,
 ) {
   const { skill, rules } = definedSkill(definition);
   const identity = `${skill.value}.report.add`;
-  const ruleChoices = [...rules, "none"] as const;
-  return command({
+  return changing({
     identity,
     route: ["report", "add"],
     summary: `Record one ${skill.value} build, review or finding record. The CLI stamps time, session, repository, commits and blame.`,
-    input: {
-      arguments: [],
-      options: [
-        stringOption(
-          "--kind",
-          "Record kind: build (default), review or finding.",
-          { required: false, repeatable: false, choices: recordKinds },
-        ),
-        stringOption("--mode", "Build: the mode this use ran in.", {
-          required: false,
-          repeatable: false,
-          choices: modes,
-        }),
-        stringOption("--task-kind", "Build: what kind of work this use was.", {
-          required: false,
-          repeatable: false,
-          choices: definition.taskKinds,
-        }),
-        stringOption(
-          "--rule",
-          "Build: rule id applied (repeatable). Finding: the rule that should have caught it (or none with --skill none on a fix finding).",
-          { required: false, repeatable: true, choices: ruleChoices },
-        ),
-        stringOption(
-          "--file",
-          "Build: skill file opened (repeatable). Review finding: repository file path.",
-          {
-            required: false,
-            repeatable: true,
-            choices: null,
-            minLength: 1,
-            maxLength: 1024,
-          },
-        ),
-        stringOption(
-          "--outcome",
-          "Build: clean, or gap when the skill fell short.",
-          { required: false, repeatable: false, choices: ["clean", "gap"] },
-        ),
-        stringOption(
-          "--gap",
-          "Build (--outcome gap) or finding: how the skill fell short.",
-          { required: false, repeatable: false, choices: gapKinds },
-        ),
-        stringOption(
-          "--gap-rule",
-          "Build (--outcome gap): the rule the gap concerns; for missing-rule, the nearest rule.",
-          { required: false, repeatable: false, choices: rules },
-        ),
-        stringOption(
-          "--pushback",
-          "Build: disagreed when the person or reviewer disagreed with the skill's advice; otherwise none.",
-          { required: false, repeatable: false, choices: pushbacks },
-        ),
-        stringOption(
-          "--note",
-          `One plain sentence about this record, at most ${String(noteMaxBytes)} UTF-8 bytes; no code, secrets or paths.`,
-          {
-            required: false,
-            repeatable: false,
-            choices: null,
-            minLength: 0,
-            maxLength: noteMaxBytes * 4,
-          },
-        ),
-        stringOption(
-          "--base",
-          "Build: starting commit SHA (full or unambiguous short) for stamping commits; overrides NATHANVALE_SKILLS_BASE.",
-          {
-            required: false,
-            repeatable: false,
-            choices: null,
-            minLength: 1,
-            maxLength: 128,
-          },
-        ),
-        stringOption(
-          "--clean-rule",
-          "Review: a rule id checked and found clean; repeat it.",
-          { required: false, repeatable: true, choices: rules },
-        ),
-        stringOption(
-          "--source",
-          "Finding: review (from a review report) or fix (an escape fixed in HEAD).",
-          { required: false, repeatable: false, choices: findingSources },
-        ),
-        stringOption(
-          "--priority",
-          "Finding: P0 or P1 (P2 and P3 are refused as minor).",
-          { required: false, repeatable: false, choices: allPriorities },
-        ),
-        stringOption(
-          "--why",
-          `Finding: one plain line explaining why the rule should have caught it, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
-          {
-            required: false,
-            repeatable: false,
-            choices: null,
-            minLength: 1,
-            maxLength: noteMaxBytes * 4,
-          },
-        ),
-        {
-          name: "--line",
-          aliases: [],
-          summary: "Review finding: 1-based line number in --file at HEAD.",
-          required: false,
-          repeatable: false,
-          value: { kind: "integer", minimum: 1, maximum: maxLineNumber },
-        },
-        stringOption(
-          "--finding",
-          "Fix finding: http or https URL of the review thread or report this fix closes.",
-          {
-            required: false,
-            repeatable: false,
-            choices: null,
-            minLength: 1,
-            maxLength: 2048,
-          },
-        ),
-        stringOption(
-          "--expected",
-          `Fix finding: what should have happened, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
-          {
-            required: false,
-            repeatable: false,
-            choices: null,
-            minLength: 1,
-            maxLength: noteMaxBytes * 4,
-          },
-        ),
-        stringOption(
-          "--actual",
-          `Fix finding: what actually happened, at most ${String(noteMaxBytes)} UTF-8 bytes.`,
-          {
-            required: false,
-            repeatable: false,
-            choices: null,
-            minLength: 1,
-            maxLength: noteMaxBytes * 4,
-          },
-        ),
-        stringOption(
-          "--introduced-by",
-          "Fix finding: optional commit SHA when an add-only fix cannot be blamed.",
-          {
-            required: false,
-            repeatable: false,
-            choices: null,
-            minLength: 1,
-            maxLength: 128,
-          },
-        ),
-        stringOption(
-          "--skill",
-          "Fix finding: pass none with --rule none when no design skill owns the cause.",
-          { required: false, repeatable: false, choices: ["none"] },
-        ),
-      ],
-      constraints: [],
-      deadlineSupported: false,
-      additionalArguments: false,
-      additionalOptions: false,
-    },
+    input: reportAddInput(definition.taskKinds, rules),
     capabilities: { programs: true },
+    effectClass: "repository-local",
+    effects: ["record.write"],
+    ifNoResult: state.descriptor.ifNoResult,
+    heldLockCause: "DOMAIN_REPORT_HELD",
+    unresolvedCaseCause: "DOMAIN_REPORT_UNRESOLVED",
     stations: [
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
-        causeCode: succeeded,
+        causeCode: completed,
         trigger:
           "The use record was written and renamed into the records folder.",
         guidance: { next: { kind: "done" } },
@@ -272,7 +85,8 @@ function makeReportAddCommand(
           "Recording is off (by environment variable, switch file, expired until date, or a missing or unreadable switch file).",
         guidance: { next: { kind: "done" } },
         repairAction: null,
-        independentObservable: "No record file or records folder was created.",
+        independentObservable:
+          "No record file or records folder was created; the state journal marks record.write not needed.",
       }),
       station(causes, {
         ...stationWords,
@@ -364,10 +178,67 @@ function makeReportAddCommand(
         ...stationWords,
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_WRITE_FAILED",
-        trigger: "The records folder or the record file could not be written.",
-        guidance: { next: { kind: "instruction", text: repairs.write } },
+        trigger:
+          "The record write started, but the records folder or the record file could not be written.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "The record write started and failed.",
+            inspect: [{ kind: "instruction", text: repairs.write }],
+          },
+        },
         repairAction: `Repair: ${repairs.write}`,
         independentObservable: "The records folder gained no record file.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_UNCONFIRMED",
+        trigger:
+          "The record write started but its record file could not be confirmed on read-back.",
+        guidance: recordHandoff(
+          skill.value,
+          "The record file could not be confirmed on read-back.",
+        ),
+        repairAction: `Repair: ${repairs.unconfirmed}`,
+        independentObservable:
+          "Read-back did not confirm the record file holds the stamped record.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_HELD",
+        trigger: "Another report add run holds the lock for this record file.",
+        guidance: recordHandoff(
+          skill.value,
+          "Another report add run is writing this record file.",
+        ),
+        repairAction: `Repair: ${repairs.held}`,
+        independentObservable: "The state add-on refused with held-lock.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_UNRESOLVED",
+        trigger: "An earlier write of this record file never finished.",
+        guidance: recordHandoff(
+          skill.value,
+          "An earlier report add write never finished.",
+        ),
+        repairAction: `Repair: ${repairs.unresolved}`,
+        independentObservable: "The state add-on refused with unresolved-case.",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_REPORT_STATE_UNAVAILABLE",
+        trigger: "The state folder cannot take a record write.",
+        guidance: recordHandoff(
+          skill.value,
+          "The state folder cannot take a record write.",
+        ),
+        repairAction: `Repair: ${repairs.unavailable}`,
+        independentObservable: "The state add-on refused the transaction.",
       }),
       station(causes, { ...runtimeStationWords, commandIdentity: identity }),
     ],
@@ -379,15 +250,43 @@ function makeReportAddCommand(
         );
       const gate = checkSwitchGate(host);
       if (gate.kind === "refuse") return refuse(gate.refusal);
-      if (gate.kind === "skip")
+      if (gate.kind === "skip") {
+        if (!host.stateRoot.ok)
+          return refuse({
+            causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
+            message: `${host.stateRoot.variable}: ${host.stateRoot.detail} Nothing was recorded. Repair: ${repairs.state}`,
+          });
+        const skipped = await skipRecord(state, context.state, {
+          identity,
+          folder: recordsFolder(host.stateRoot.root, skill.value),
+          name: `${compactTime(host.now().toISOString())}-${host.newId()}`,
+        });
+        if (skipped.kind === "refused")
+          return context.result(
+            { commandIdentity: identity, causeCode: skipped.causeCode },
+            { message: skipped.message, data: null, effects: noEffects },
+          );
+        if (skipped.kind === "unconfirmed")
+          return context.result(
+            {
+              commandIdentity: identity,
+              causeCode: "DOMAIN_REPORT_UNCONFIRMED",
+            },
+            {
+              message: skipped.message,
+              data: null,
+              transaction: skipped.proof,
+            },
+          );
         return context.result(
           { commandIdentity: identity, causeCode: "SUCCESS_RECORDING_OFF" },
           {
             message: `Recording is off (${gate.reason}); skipped.`,
             data: { outcome: "skipped", cause: "SUCCESS_RECORDING_OFF" },
-            effects: noEffects,
+            transaction: skipped.proof,
           },
         );
+      }
       const prepared = await prepareRecord(
         input,
         definition,
@@ -398,42 +297,73 @@ function makeReportAddCommand(
       );
       if (!prepared.ok) return refuse(prepared.refusal);
       const { record, stateRoot } = prepared.value;
-      const folder = recordsFolder(stateRoot, record.skill.value);
-      const appended = recordLog({
-        root: folder,
-        format: formatUseRecord,
-        parse: parseUseRecord,
-        maxBytes: recordMaxBytes,
-        files: host.files,
-      }).append(record, `${compactTime(record.time.value)}-${host.newId()}`);
-      if (appended.kind === "failed")
-        return refuse({
-          causeCode: "DOMAIN_REPORT_WRITE_FAILED",
-          message: `Could not write a record in ${folder} (${appended.detail}); no record was added. Repair: ${repairs.write}`,
-        });
-      if (appended.kind === "appended-unconfirmed") {
-        const warning = `Directory sync failed (${appended.detail}); durability was not confirmed. Do not retry report add.`;
-        return context.result(
-          { commandIdentity: identity, causeCode: succeeded },
-          {
-            message: `Recorded this ${record.skill.value} use in ${appended.path}. Warning: ${warning}`,
-            data: {
-              path: appended.path,
-              record: recordFile(record),
-              warning,
-            },
-            effects: noEffects,
-          },
-        );
-      }
-      return context.result(
-        { commandIdentity: identity, causeCode: succeeded },
+      const written = await writeRecord(
+        state,
+        context.state,
         {
-          message: `Recorded this ${record.skill.value} use in ${appended.path}.`,
-          data: { path: appended.path, record: recordFile(record) },
-          effects: noEffects,
+          identity,
+          folder: recordsFolder(stateRoot, record.skill.value),
+          name: `${compactTime(record.time.value)}-${host.newId()}`,
         },
+        record,
+        host,
       );
+      switch (written.kind) {
+        case "refused":
+          return context.result(
+            { commandIdentity: identity, causeCode: written.causeCode },
+            { message: written.message, data: null, effects: noEffects },
+          );
+        case "unconfirmed":
+          return context.result(
+            {
+              commandIdentity: identity,
+              causeCode: "DOMAIN_REPORT_UNCONFIRMED",
+            },
+            {
+              message: written.message,
+              data: null,
+              transaction: written.proof,
+            },
+          );
+        case "write-failed":
+          return context.result(
+            {
+              commandIdentity: identity,
+              causeCode: "DOMAIN_REPORT_WRITE_FAILED",
+            },
+            {
+              message: written.message,
+              data: null,
+              transaction: written.proof,
+            },
+          );
+        case "written": {
+          const recorded = `Recorded this ${record.skill.value} use in ${written.path}.`;
+          return context.result(
+            { commandIdentity: identity, causeCode: completed },
+            written.warning === null
+              ? {
+                  message: recorded,
+                  data: { path: written.path, record: recordFile(record) },
+                  transaction: written.proof,
+                }
+              : {
+                  message: `${recorded} Warning: ${written.warning}`,
+                  data: {
+                    path: written.path,
+                    record: recordFile(record),
+                    warning: written.warning,
+                  },
+                  transaction: written.proof,
+                },
+          );
+        }
+        default: {
+          const unhandled: never = written;
+          return unhandled;
+        }
+      }
     },
   });
 }

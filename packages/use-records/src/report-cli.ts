@@ -49,7 +49,7 @@ export function reportCli(
     cli: definition.skill,
     causes,
     commands: [
-      reportAddCommand(definition, host, parsePath),
+      reportAddCommand(definition, host, parsePath, state),
       switchOnCommand(skill.value, state, host),
       switchOffCommand(skill.value, state, host),
       switchStatusCommand(skill.value, host),
