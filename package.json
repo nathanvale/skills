@@ -14,7 +14,7 @@
       "evals"
     ],
     "catalog": {
-      "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#64e0faa68197d701c36444dc10335408684e6514",
+      "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#b5efa3a43afad241574a3d3e5c77876109643025",
       "libphonenumber-js": "^1.13.17"
     }
   },
