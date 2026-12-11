@@ -22,7 +22,7 @@ const handoffRow = {
 
 export const causes = {
   ...commonCauses,
-  RECORDING_OFF: {
+  SUCCESS_RECORDING_OFF: {
     outcome: "success",
     transactionState: "unchanged",
     failureClass: null,

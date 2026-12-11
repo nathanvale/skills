@@ -24,7 +24,7 @@ testSkillPackage(skillDir, {
   taskKind: "spawn",
 });
 
-test("bun-design bundled CLI writes a record with recording on and skips with RECORDING_OFF when off", () => {
+test("bun-design bundled CLI writes a record with recording on and skips with SUCCESS_RECORDING_OFF when off", () => {
   const root = testFolder("skills-rt-67-bun-switch-");
   const stateOn = join(root, "state-on");
   const stateOff = join(root, "state-off");
@@ -89,10 +89,10 @@ test("bun-design bundled CLI writes a record with recording on and skips with RE
       exitCode: 0,
       envelope: {
         result: {
-          causeCode: "RECORDING_OFF",
+          causeCode: "SUCCESS_RECORDING_OFF",
           data: {
             outcome: "skipped",
-            cause: "RECORDING_OFF",
+            cause: "SUCCESS_RECORDING_OFF",
           },
         },
       },

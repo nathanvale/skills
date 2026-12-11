@@ -108,7 +108,7 @@ describe("recording switch until-date boundary in Australia/Melbourne", () => {
     });
   });
 
-  test("00:00 the next day in Melbourne is expired and report add skips with RECORDING_OFF", async () => {
+  test("00:00 the next day in Melbourne is expired and report add skips with SUCCESS_RECORDING_OFF", async () => {
     await inFolderAsync(async (folder) => {
       await invoke(folder, at2359Melbourne, [
         "report",
@@ -134,9 +134,9 @@ describe("recording switch until-date boundary in Australia/Melbourne", () => {
       const added = await invoke(folder, at0000NextDayMelbourne, addArgs);
       expect(added).toMatchObject({
         result: {
-          causeCode: "RECORDING_OFF",
+          causeCode: "SUCCESS_RECORDING_OFF",
           exitCode: 0,
-          data: { outcome: "skipped", cause: "RECORDING_OFF" },
+          data: { outcome: "skipped", cause: "SUCCESS_RECORDING_OFF" },
         },
       });
       expect(entriesIn(folder)).toEqual(["switch-state", "switch.json"]);

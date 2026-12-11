@@ -267,7 +267,7 @@ function makeReportAddCommand(
       station(causes, {
         ...stationWords,
         commandIdentity: identity,
-        causeCode: "RECORDING_OFF",
+        causeCode: "SUCCESS_RECORDING_OFF",
         trigger:
           "Recording is off (by environment variable, switch file, expired until date, or a missing or unreadable switch file).",
         guidance: { next: { kind: "done" } },
@@ -381,10 +381,10 @@ function makeReportAddCommand(
       if (gate.kind === "refuse") return refuse(gate.refusal);
       if (gate.kind === "skip")
         return context.result(
-          { commandIdentity: identity, causeCode: "RECORDING_OFF" },
+          { commandIdentity: identity, causeCode: "SUCCESS_RECORDING_OFF" },
           {
             message: `Recording is off (${gate.reason}); skipped.`,
-            data: { outcome: "skipped", cause: "RECORDING_OFF" },
+            data: { outcome: "skipped", cause: "SUCCESS_RECORDING_OFF" },
             effects: noEffects,
           },
         );

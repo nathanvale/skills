@@ -76,7 +76,7 @@ test("codebase-design ships Matt Pocock's MIT notice in LICENSE", () => {
   );
 });
 
-test("codebase-design bundled CLI writes a record with recording on and returns RECORDING_OFF with recording off", () => {
+test("codebase-design bundled CLI writes a record with recording on and returns SUCCESS_RECORDING_OFF with recording off", () => {
   const state = testFolder("skills-rt-68-r1-cli-");
   const cli = join(skillDir, "dist", "cli.mjs");
   try {
@@ -172,7 +172,7 @@ test("codebase-design bundled CLI writes a record with recording on and returns 
         exitCode: 0,
         envelope: {
           result: {
-            causeCode: "RECORDING_OFF",
+            causeCode: "SUCCESS_RECORDING_OFF",
           },
         },
       });
