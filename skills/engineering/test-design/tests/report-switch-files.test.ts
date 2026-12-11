@@ -57,8 +57,8 @@ describe("recording switch file safety and override messages", () => {
         exitCode: 0,
         envelope: {
           result: {
-            causeCode: "RECORDING_OFF",
-            data: { outcome: "skipped", cause: "RECORDING_OFF" },
+            causeCode: "SUCCESS_RECORDING_OFF",
+            data: { outcome: "skipped", cause: "SUCCESS_RECORDING_OFF" },
           },
         },
       });
@@ -109,8 +109,8 @@ describe("recording switch file safety and override messages", () => {
         signal: null,
         envelope: {
           result: {
-            causeCode: "RECORDING_OFF",
-            data: { outcome: "skipped", cause: "RECORDING_OFF" },
+            causeCode: "SUCCESS_RECORDING_OFF",
+            data: { outcome: "skipped", cause: "SUCCESS_RECORDING_OFF" },
           },
         },
       });
@@ -209,8 +209,8 @@ describe("recording switch file safety and override messages", () => {
         exitCode: 0,
         envelope: {
           result: {
-            causeCode: "RECORDING_OFF",
-            data: { outcome: "skipped", cause: "RECORDING_OFF" },
+            causeCode: "SUCCESS_RECORDING_OFF",
+            data: { outcome: "skipped", cause: "SUCCESS_RECORDING_OFF" },
           },
         },
       });
