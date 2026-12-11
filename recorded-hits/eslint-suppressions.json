@@ -1,1 +1,8 @@
-{}
+{
+  "hooks/coordinator/reground/src/main.ts": {
+    "repository/no-stdin-read": {
+      "count": 1,
+      "approved": "PR 98: kernel b5efa3a adds no-stdin-read; a Claude Code hook receives its input on stdin, so the reground hook must read it"
+    }
+  }
+}
