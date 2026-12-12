@@ -13,6 +13,7 @@ export {
   operationsIn,
   recordsIn,
   runCli,
+  settledIn,
   switchEnv,
 } from "./report-cli.ts";
 export { testSkillPackage } from "./skill-package.ts";

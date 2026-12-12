@@ -64,9 +64,14 @@ type RecordSkipOutcome =
 
 type RecordTarget = {
   readonly identity: string;
+  readonly skill: string;
   readonly folder: string;
   readonly name: string;
 };
+
+function recordKey(target: Pick<RecordTarget, "skill" | "name">): string {
+  return `records/${target.skill}/${target.name}`;
+}
 
 function declaration(target: RecordTarget) {
   return {
@@ -75,7 +80,7 @@ function declaration(target: RecordTarget) {
       resources: [
         {
           resource: "use-record",
-          key: recordPath(target.folder, target.name),
+          key: recordKey(target),
         },
       ],
     },

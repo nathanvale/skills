@@ -118,7 +118,14 @@ function framedBodies(text: string): readonly unknown[] {
 }
 
 export function operationsIn(stateRoot: string): readonly OperationRecord[] {
-  const folder = join(stateRoot, "switch-state", "operations");
+  return casesIn(join(stateRoot, "switch-state", "operations"));
+}
+
+export function settledIn(stateRoot: string): readonly OperationRecord[] {
+  return casesIn(join(stateRoot, "switch-state", "settled"));
+}
+
+function casesIn(folder: string): readonly OperationRecord[] {
   return entriesIn(folder).map((name) => {
     const [intent] = framedBodies(
       readFileSync(join(folder, name, "intent"), "utf8"),

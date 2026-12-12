@@ -1,6 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { testFolder } from "@repo/test-support";
 import {
   anyNumber,
@@ -12,7 +12,9 @@ import {
   operationsIn,
   recordsIn,
   runCli,
+  settledIn,
   switchEnv,
+  writersAtBarrier,
 } from "@repo/use-records/testing";
 
 setDefaultTimeout(60_000);
@@ -90,6 +92,14 @@ function writtenPath(envelope: unknown): string {
   return path;
 }
 
+function recordKeyOf(path: string): string {
+  return `records/test-design/${basename(path, ".json")}`;
+}
+
+function scopeOf(intent: unknown): unknown {
+  return Reflect.get(Object(intent), "scope");
+}
+
 describe("report add runs its record write as a state transaction", () => {
   test("a written record carries a completed record.write proof and leaves its operation record keyed to the record file", () => {
     inState((state, records) => {
@@ -120,7 +130,11 @@ describe("report add runs its record write as a state transaction", () => {
             effects: ["record.write"],
             scope: containing({
               resources: [
-                { resource: "use-record", key: path, keys: [`key:${path}`] },
+                {
+                  resource: "use-record",
+                  key: recordKeyOf(path),
+                  keys: [`key:${recordKeyOf(path)}`],
+                },
               ],
             }),
           }),
@@ -361,4 +375,165 @@ describe("every report add run either opens one transaction its result proves, o
       });
     },
   );
+});
+
+function inReadOnlyState<T>(run: (state: string) => T): T {
+  return inState((state) => {
+    chmodSync(state, 0o500);
+    try {
+      return run(state);
+    } finally {
+      chmodSync(state, 0o700);
+    }
+  });
+}
+
+describe("an unusable state folder refuses report add with exit 3, even with recording off, since a changing command needs a state proof for every success", () => {
+  test("a relative state home refuses DOMAIN_REPORT_STATE_ROOT_INVALID and makes no folder", () => {
+    inState((state) => {
+      const ran = runCli(cli, cleanUse, {
+        cwd: state,
+        env: {
+          ...switchEnv(state),
+          NATHANVALE_SKILLS_STATE_HOME: "relative-state",
+          NATHANVALE_SKILLS_RECORDING: "off",
+        },
+      });
+      expect({
+        exitCode: ran.exitCode,
+        envelope: envelopeOf(ran),
+      }).toMatchObject({
+        exitCode: 3,
+        envelope: {
+          message: matching(/^NATHANVALE_SKILLS_STATE_HOME: .+ Repair: /),
+          result: {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
+            outcome: "refused",
+            transactionState: "unchanged",
+            effects: noEffects,
+          },
+        },
+      });
+      expect(entriesIn(state)).toEqual([]);
+    });
+  });
+
+  test.each(["off", "on"])(
+    "a read-only state home with recording %s refuses DOMAIN_REPORT_STATE_UNAVAILABLE and writes nothing",
+    (recording) => {
+      inReadOnlyState((state) => {
+        const ran = runCli(cli, cleanUse, {
+          cwd: state,
+          env: { ...switchEnv(state), NATHANVALE_SKILLS_RECORDING: recording },
+        });
+        expect({
+          exitCode: ran.exitCode,
+          envelope: envelopeOf(ran),
+        }).toMatchObject({
+          exitCode: 3,
+          envelope: {
+            message: matching(
+              /^No record was added \(unavailable\)\. Repair: /,
+            ),
+            result: {
+              commandIdentity: identity,
+              causeCode: "DOMAIN_REPORT_STATE_UNAVAILABLE",
+              outcome: "refused",
+              transactionState: "unchanged",
+              effects: noEffects,
+              handoff: {
+                owner: "human",
+                inspect: [
+                  {
+                    kind: "command",
+                    command: "test-design.report.switch.pending",
+                  },
+                ],
+              },
+            },
+          },
+        });
+        expect(entriesIn(state)).toEqual([]);
+      });
+    },
+  );
+});
+
+const stateKeyCharacters = /^[\p{L}\p{N}._:/@+-]$/u;
+
+const outsideKeyCharacters = Array.from(
+  { length: 0x7e - 0x20 + 1 },
+  (_, index) => String.fromCodePoint(0x20 + index),
+)
+  .filter((character) => character !== "/")
+  .filter((character) => !stateKeyCharacters.test(character))
+  .join("");
+
+const unkeyableStateHomes: readonly (readonly [string, string])[] = [
+  [
+    "every printable character outside the state key pattern",
+    `home ${outsideKeyCharacters}`,
+  ],
+  ["a path longer than a state key", "h".repeat(240)],
+];
+
+describe("the record write lock key stays a valid state key whatever the state home path holds", () => {
+  test.each(unkeyableStateHomes)(
+    "a state home with %s keeps a known scope keyed to the record file",
+    (_name, folder) => {
+      inState((parent) => {
+        const state = join(parent, folder);
+        mkdirSync(state);
+        const ran = runCli(cli, cleanUse, { cwd: state, env: baseEnv(state) });
+        const envelope = envelopeOf(ran);
+        expect({ exitCode: ran.exitCode, envelope }).toMatchObject({
+          exitCode: 0,
+          envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
+        });
+        const key = recordKeyOf(writtenPath(envelope));
+        expect(operationsIn(state).map((one) => scopeOf(one.intent))).toEqual([
+          containing({
+            unknown: false,
+            resources: [{ resource: "use-record", key, keys: [`key:${key}`] }],
+          }),
+        ]);
+      });
+    },
+  );
+
+  test("16 parallel writers under a state home with a space all complete, one record file each", async () => {
+    const parent = testFolder("report-transaction-");
+    try {
+      const state = join(parent, "with space");
+      mkdirSync(state);
+      const ran = await writersAtBarrier(16, cli, () => cleanUse, {
+        cwd: state,
+        env: baseEnv(state),
+      });
+      expect(
+        ran.map((one) => ({
+          exitCode: one.exitCode,
+          stderr: one.stderr,
+          causeCode: resultOf(JSON.parse(one.stdout)).causeCode,
+        })),
+      ).toEqual(
+        Array.from({ length: 16 }, () => ({
+          exitCode: 0,
+          stderr: "",
+          causeCode: "SUCCESS_COMPLETED",
+        })),
+      );
+      expect(recordsIn(join(state, "test-design", "records"))).toHaveLength(16);
+      const scopes = [...operationsIn(state), ...settledIn(state)].map((one) =>
+        scopeOf(one.intent),
+      );
+      expect(scopes).toHaveLength(16);
+      expect(scopes).toEqual(
+        Array.from({ length: 16 }, () => containing({ unknown: false })),
+      );
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
 });

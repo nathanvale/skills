@@ -82,7 +82,7 @@ function makeReportAddCommand(
         commandIdentity: identity,
         causeCode: "SUCCESS_RECORDING_OFF",
         trigger:
-          "Recording is off (by environment variable, switch file, expired until date, or a missing or unreadable switch file).",
+          "Recording is off (by environment variable, switch file, expired until date, or a missing or unreadable switch file) and the state folder can journal record.write as not needed.",
         guidance: { next: { kind: "done" } },
         repairAction: null,
         independentObservable:
@@ -169,7 +169,7 @@ function makeReportAddCommand(
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
         trigger:
-          "NATHANVALE_SKILLS_STATE_HOME is relative, or no absolute state folder can be found.",
+          "NATHANVALE_SKILLS_STATE_HOME is relative, or no absolute state folder can be found; this refuses even with NATHANVALE_SKILLS_RECORDING=off, since a skipped write still needs a state proof.",
         guidance: { next: { kind: "instruction", text: repairs.state } },
         repairAction: `Repair: ${repairs.state}`,
         independentObservable: "No records folder was created.",
@@ -232,7 +232,8 @@ function makeReportAddCommand(
         ...stationWords,
         commandIdentity: identity,
         causeCode: "DOMAIN_REPORT_STATE_UNAVAILABLE",
-        trigger: "The state folder cannot take a record write.",
+        trigger:
+          "The state folder cannot take a record write, or, with recording off, its not-needed journal entry.",
         guidance: recordHandoff(
           skill.value,
           "The state folder cannot take a record write.",
@@ -251,14 +252,10 @@ function makeReportAddCommand(
       const gate = checkSwitchGate(host);
       if (gate.kind === "refuse") return refuse(gate.refusal);
       if (gate.kind === "skip") {
-        if (!host.stateRoot.ok)
-          return refuse({
-            causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
-            message: `${host.stateRoot.variable}: ${host.stateRoot.detail} Nothing was recorded. Repair: ${repairs.state}`,
-          });
         const skipped = await skipRecord(state, context.state, {
           identity,
-          folder: recordsFolder(host.stateRoot.root, skill.value),
+          skill: skill.value,
+          folder: recordsFolder(gate.stateRoot, skill.value),
           name: `${compactTime(host.now().toISOString())}-${host.newId()}`,
         });
         if (skipped.kind === "refused")
@@ -302,6 +299,7 @@ function makeReportAddCommand(
         context.state,
         {
           identity,
+          skill: record.skill.value,
           folder: recordsFolder(stateRoot, record.skill.value),
           name: `${compactTime(record.time.value)}-${host.newId()}`,
         },
