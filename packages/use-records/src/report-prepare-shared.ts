@@ -27,6 +27,13 @@ export const repairs = {
   none: "Use --skill none together with --rule none only on --kind finding --source fix.",
   write:
     "Make the records folder named in the message writable by this user, then run report add again.",
+  unconfirmed:
+    "Run report switch pending to see the operation id, then check the record file named in the message by hand before running report add again.",
+  held: "Run report switch pending to see the other report add run, wait for it to end, then run report add again.",
+  unresolved:
+    "Run report switch pending to inspect the unfinished report add write and check its record file by hand before running report add again.",
+  unavailable:
+    "Set NATHANVALE_SKILLS_STATE_HOME or XDG_STATE_HOME to an absolute writable folder, or set HOME, then run report add again.",
 } as const;
 
 export type Refusal = {
@@ -40,7 +47,6 @@ export type Refusal = {
     | "DOMAIN_REPORT_PRIORITY_MINOR"
     | "DOMAIN_REPORT_STAMPED_FIELD"
     | "DOMAIN_REPORT_STATE_ROOT_INVALID"
-    | "DOMAIN_REPORT_WRITE_FAILED"
     | "DOMAIN_RUNTIME_UNSUPPORTED";
   readonly message: string;
 };

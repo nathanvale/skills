@@ -20,6 +20,24 @@ const handoffRow = {
   guidance: "handoff",
 } as const;
 
+const failedAfterWriteRow = {
+  outcome: "failed",
+  transactionState: "completed",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "handoff",
+} as const;
+
+const unconfirmedRow = {
+  outcome: "failed",
+  transactionState: "unknown",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "handoff",
+} as const;
+
 export const causes = {
   ...commonCauses,
   SUCCESS_RECORDING_OFF: {
@@ -34,14 +52,7 @@ export const causes = {
   DOMAIN_SWITCH_HELD: handoffRow,
   DOMAIN_SWITCH_UNRESOLVED: handoffRow,
   DOMAIN_SWITCH_STATE_UNAVAILABLE: handoffRow,
-  DOMAIN_SWITCH_UNCONFIRMED: {
-    outcome: "failed",
-    transactionState: "unknown",
-    failureClass: "domain",
-    exitCode: 3,
-    retryable: false,
-    guidance: "handoff",
-  },
+  DOMAIN_SWITCH_UNCONFIRMED: unconfirmedRow,
   DOMAIN_REPORT_BASE_INVALID: refusedRow,
   DOMAIN_REPORT_GAP_MISSING: refusedRow,
   DOMAIN_REPORT_GAP_UNEXPECTED: refusedRow,
@@ -51,27 +62,17 @@ export const causes = {
   DOMAIN_REPORT_PRIORITY_MINOR: refusedRow,
   DOMAIN_REPORT_STAMPED_FIELD: refusedRow,
   DOMAIN_REPORT_STATE_ROOT_INVALID: refusedRow,
-  DOMAIN_REPORT_WRITE_FAILED: refusedRow,
+  DOMAIN_REPORT_WRITE_FAILED: failedAfterWriteRow,
+  DOMAIN_REPORT_HELD: handoffRow,
+  DOMAIN_REPORT_UNRESOLVED: handoffRow,
+  DOMAIN_REPORT_STATE_UNAVAILABLE: handoffRow,
+  DOMAIN_REPORT_UNCONFIRMED: unconfirmedRow,
   DOMAIN_RETRO_STATE_ROOT_INVALID: refusedRow,
   DOMAIN_RETRO_SIGNATURE_UNKNOWN: refusedRow,
   DOMAIN_RETRO_PACK_MISSING: refusedRow,
   DOMAIN_RETRO_CASE_EXISTS: refusedRow,
-  DOMAIN_RETRO_WRITE_FAILED: {
-    outcome: "failed",
-    transactionState: "completed",
-    failureClass: "domain",
-    exitCode: 3,
-    retryable: false,
-    guidance: "handoff",
-  },
-  DOMAIN_RETRO_DRAFT_UNCONFIRMED: {
-    outcome: "failed",
-    transactionState: "unknown",
-    failureClass: "domain",
-    exitCode: 3,
-    retryable: false,
-    guidance: "handoff",
-  },
+  DOMAIN_RETRO_WRITE_FAILED: failedAfterWriteRow,
+  DOMAIN_RETRO_DRAFT_UNCONFIRMED: unconfirmedRow,
   DOMAIN_RETRO_DRAFT_HELD: handoffRow,
   DOMAIN_RETRO_DRAFT_UNRESOLVED: handoffRow,
   DOMAIN_RETRO_STATE_UNAVAILABLE: handoffRow,

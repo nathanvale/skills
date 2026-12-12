@@ -102,7 +102,11 @@ describe("recording switch until-date boundary in Australia/Melbourne", () => {
 
       const added = await invoke(folder, at2359Melbourne, addArgs);
       expect(added).toMatchObject({
-        result: { causeCode: "SUCCESS_UNCHANGED", exitCode: 0 },
+        result: {
+          causeCode: "SUCCESS_COMPLETED",
+          exitCode: 0,
+          transactionState: "completed",
+        },
       });
       expect(recordsIn(join(folder, "demo-design", "records"))).toHaveLength(1);
     });

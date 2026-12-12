@@ -94,6 +94,48 @@ export function anyText(): unknown {
   return expect.any(String);
 }
 
+export function anyNumber(): unknown {
+  return expect.any(Number);
+}
+
 export function containing(value: object): unknown {
   return expect.objectContaining(value);
+}
+
+type OperationRecord = {
+  readonly intent: unknown;
+  readonly events: readonly unknown[];
+};
+
+function framedBodies(text: string): readonly unknown[] {
+  const lines = text.split("\n");
+  return lines.flatMap((line, index): readonly unknown[] => {
+    const body = lines[index + 1];
+    if (!line.startsWith("C3S1 ") || body === undefined) return [];
+    const parsed: unknown = JSON.parse(body);
+    return [parsed];
+  });
+}
+
+export function operationsIn(stateRoot: string): readonly OperationRecord[] {
+  return casesIn(join(stateRoot, "switch-state", "operations"));
+}
+
+export function settledIn(stateRoot: string): readonly OperationRecord[] {
+  return casesIn(join(stateRoot, "switch-state", "settled"));
+}
+
+function casesIn(folder: string): readonly OperationRecord[] {
+  return entriesIn(folder).map((name) => {
+    const [intent] = framedBodies(
+      readFileSync(join(folder, name, "intent"), "utf8"),
+    );
+    const eventsFile = join(folder, name, "events");
+    return {
+      intent,
+      events: existsSync(eventsFile)
+        ? framedBodies(readFileSync(eventsFile, "utf8"))
+        : [],
+    };
+  });
 }

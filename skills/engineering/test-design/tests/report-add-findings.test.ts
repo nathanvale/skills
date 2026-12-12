@@ -49,7 +49,7 @@ describe("report add review and finding records", () => {
       ]);
       expect(rev).toMatchObject({
         exitCode: 0,
-        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+        envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
       });
       expect(singleRecord(records)).toMatchObject({
         format: 2,
