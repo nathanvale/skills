@@ -9,7 +9,7 @@ Every proof runs on a **production build**, baseline and branch side by side, wi
 - **Fake world:** made-up records, a stub backend and a stand-in for any agent or paid API; no real keys, no real user data, no network. Serve download and quota routes as 403 so no run can spend them.
 - **Devices:** a desktop context (1280 x 800) and a phone or tablet context (`isMobile`, `hasTouch`, `deviceScaleFactor`), CPU throttled 4x through CDP `Emulation.setCPUThrottlingRate`. Add a WebKit context for the target if it is Safari.
 - **Touch in Chromium:** use CDP `Input.synthesizeTapGesture`; `dispatchTouchEvent` never sets `:active`.
-- **Touch in WebKit:** `touchscreen.tap` presses and releases in one frame; dispatch a held `PointerEvent` (`pointerdown`, wait, `pointerup`) to measure the press.
+- **Touch in WebKit:** `touchscreen.tap` presses and releases in one frame and can fire a second `pointerdown`; dispatch a held `PointerEvent` (`pointerdown`, wait, `pointerup`) to measure the press, and count only the first `pointerdown`. It gives no lead time before the click, so the lab cannot show what preloading by intent gains in WebKit.
 - **Browser versions:** pin `playwright-core` to the version whose browsers are installed (`~/Library/Caches/ms-playwright`) instead of downloading new ones.
 
 ## Frame recorder (wrong frames)
@@ -100,7 +100,7 @@ Every long frame gets a named script. Expect none during an animation; a page sw
 
 ## Back/forward cache
 
-Leave the site (navigate to another origin), press Back, and read `pageshow`'s `persisted`; expect `true`. In Chrome DevTools, Application > Back/forward cache names what blocked it (an in-progress `fetch`, an `unload` listener) ([bfcache](https://web.dev/articles/bfcache)).
+Leave the site (navigate to another origin), press Back, and read `pageshow`'s `persisted`; expect `true`. Playwright's Chromium turns the cache off by default: launch with `ignoreDefaultArgs: ["--disable-back-forward-cache"]`. A restore fires `pageshow`, not `load`, so wait for that (or for `commit`). In Chrome DevTools, Application > Back/forward cache names what blocked it (an in-progress `fetch`, an `unload` listener) ([bfcache](https://web.dev/articles/bfcache)).
 
 ## Field data
 
