@@ -51,35 +51,42 @@ Variants used for other symptoms:
 
 ## Raw HTML equals hydrated DOM
 
-For each server-rendered page: fetch the page's HTML with JavaScript off (or `fetch(location.href)` and parse with `DOMParser`), extract the same state key the frame recorder uses (titles, items, placeholders, preference attributes), and compare it with the live DOM after hydration. Set aside attributes effects set after hydration, and name them. Also: no hydration warnings in the console. When a change could re-render on hydration, mark a node before hydration and check it is the same node after.
+For each server-rendered page: fetch the page's HTML with JavaScript off (or `fetch(location.href)` and parse with `DOMParser`), extract the same state key the frame recorder uses (titles, items, placeholders, preference attributes), and compare it with the live DOM after hydration. Set aside attributes effects set after hydration, and name them. Also count recoverable hydration errors: pass `onRecoverableError` to `hydrateRoot` in a test build, or count the `console.error` calls React makes for them in production, and expect zero ([hydrateRoot](https://react.dev/reference/react-dom/client/hydrateRoot)); production builds print no dev warnings, so silence alone proves nothing. When a change could re-render on hydration, mark a node before hydration and check it is the same node after.
 
 ## Lighthouse
 
 ```sh
-for i in 1 2 3; do
+for i in 1 2 3 4 5; do
   npx lighthouse "$URL" --only-categories=performance --output=json --output-path="lh-$i.json" --quiet --chrome-flags="--headless=new"
 done
 # repeat with --throttling-method=devtools, and with --preset=desktop
 ```
 
-- Report the **median of 3** for LCP, TBT, CLS and score, baseline beside branch, mobile and desktop, in both throttling methods.
-- Simulated throttling (the default) models the network and charges every script fetched before LCP; DevTools throttling slows a real load. When they disagree, report both and explain the gap; do not tune to one.
+- Report the **median of 5** for LCP, TBT, CLS and score (five runs are about twice as stable as one, [variability](https://github.com/GoogleChrome/lighthouse/blob/main/docs/variability.md)), baseline beside branch, mobile and desktop, in both throttling methods.
+- Simulated throttling (the default) models the load from an unthrottled run; DevTools throttling slows a real load. Desktop with DevTools throttling applies no throttling at all, so read it as an unthrottled run. When they disagree, report both and explain the gap; do not tune to one.
 - A page holding an open stream never goes network-quiet; cover it with frames and raw HTML instead, and say so.
 - Lighthouse is lab data. Say there is no field data unless real-user metrics exist.
 
-## INP at the 75th percentile
+## Interaction latency (lab)
 
-Tap each control at least 10 times on the throttled phone context and observe:
+INP proper is the 75th percentile across real page loads; a lab run gives **interaction latency** per control, which predicts it. One tap fires several events (`pointerdown`, `pointerup`, `click`) that share one `interactionId`; keep the longest per interaction.
 
 ```ts
-new PerformanceObserver((list) => {
-  for (const e of list.getEntries() as PerformanceEventTiming[]) if (e.interactionId) durations.push(e.duration);
-}).observe({ type: "event", buffered: true, durationThreshold: 16 });
+const longest = new Map<number, number>();
+const keep = (e: PerformanceEventTiming) => {
+  if (e.interactionId) longest.set(e.interactionId, Math.max(longest.get(e.interactionId) ?? 0, e.duration));
+};
+if (PerformanceObserver.supportedEntryTypes.includes("event")) {
+  new PerformanceObserver((list) => list.getEntries().forEach((e) => keep(e as PerformanceEventTiming)))
+    .observe({ type: "event", buffered: true, durationThreshold: 16 });
+  new PerformanceObserver((list) => list.getEntries().forEach((e) => keep(e as PerformanceEventTiming)))
+    .observe({ type: "first-input", buffered: true });
+}
 ```
 
-Report p75 and max per control, baseline beside branch. WebKit does not expose Event Timing; report press-to-frame there instead.
+Tap each control at least 10 times on the throttled phone context; report the 75th percentile and max of `longest` per control, baseline beside branch. Event Timing is Baseline since Safari 26.2; feature-detect it as above and fall back to press-to-frame where it is missing. Entries under 16 ms are not reported, so a fast control may show fewer interactions than taps ([INP](https://web.dev/articles/inp)).
 
-## Long Animation Frames
+## Long Animation Frames (Chromium only)
 
 ```ts
 new PerformanceObserver((list) => {
@@ -89,7 +96,15 @@ new PerformanceObserver((list) => {
 }).observe({ type: "long-animation-frame", buffered: true });
 ```
 
-Every long frame gets a named script. Expect none during an animation; a page swap or hydration may appear and is compared with the baseline's same frame. For per-frame work during a glide, record a DevTools performance trace and read script, style and layout time per frame (budget 10 ms).
+Every long frame gets a named script. Expect none during an animation; a page swap or hydration may appear and is compared with the baseline's same frame. WebKit and Firefox do not expose these entries; use a WebKit trace or frame counts there. For per-frame work during a glide, record a DevTools performance trace and read script, style and layout time per frame (budget 10 ms).
+
+## Back/forward cache
+
+Leave the site (navigate to another origin), press Back, and read `pageshow`'s `persisted`; expect `true`. In Chrome DevTools, Application > Back/forward cache names what blocked it (an in-progress `fetch`, an `unload` listener) ([bfcache](https://web.dev/articles/bfcache)).
+
+## Field data
+
+Lab runs are not field data. When the app has real users who agree to it, report Core Web Vitals with the [`web-vitals`](https://github.com/GoogleChrome/web-vitals) attribution build (INP phases: input delay, processing, presentation) and soft navigations for in-app moves. Without it, say "no field data" in the report.
 
 ## Seeded faults
 
