@@ -144,6 +144,13 @@ export const expectedPromotedSkills = [
     portableCli: null,
   },
   {
+    name: "product-naming",
+    bucket: "productivity",
+    invocation: "user-invoked",
+    promoted: true,
+    portableCli: "skills/productivity/product-naming/dist/cli.mjs",
+  },
+  {
     name: "remctl-setup",
     bucket: "productivity",
     invocation: "model-invoked",
