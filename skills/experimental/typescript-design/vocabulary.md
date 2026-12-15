@@ -5,7 +5,7 @@ The terms this skill uses, each defined once.
 - **Branded type:** a primitive tagged so values of different meaning cannot mix. _Avoid_: brand (names the tag, not the type).
 - **Discriminated union:** a union whose members share a literal tag field. A result union is a kind of discriminated union. See also Exhaustiveness check.
 - **Exhaustiveness check:** passing the leftover value to `never` so a new case fails to compile. See also Discriminated union. _Avoid_: never check.
-- **Parse, don't validate:** turn `unknown` into a trusted type once, at the trust boundary. _Avoid_: parsed boundary.
+- **Parse, don't validate:** preserve checked invariants in a stricter readonly type (from `unknown` at a trust boundary or from a looser internal type) instead of checking and discarding proof. _Avoid_: parsed boundary.
 - **Trust boundary:** where untrusted input (arguments, environment, files, network) enters the program. Not a module's interface, which sits at a seam (codebase-design's term).
 - **Type guard:** a function returning `value is T`, so the compiler narrows after a check. See also Assertion function.
 - **Assertion function:** a function declared `asserts value is T` that throws unless the check passes, so the compiler narrows after the call. See also Type guard.
