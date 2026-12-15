@@ -6,9 +6,10 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - `check.assertion-outside-constructor` `as` (other than `as const`, including `as const satisfies T`), `!` or `any` anywhere, a brand included;
 - `check.skipped-narrowing` narrowing that skips a stronger form: discriminant switch, then `in`, then `typeof` or `instanceof`, then a type guard, and `as` never;
 - `check.hand-written-guard` a hand-written property-by-property guard where the repository has a schema library;
-- `check.unconstructive-type` a `!`, cast or "never happens" throw that a constructive type (`[T, ...T[]]`) would remove;
+- `check.unconstructive-type` a `!`, cast, "never happens" throw or weakened `| undefined` return type that a constructive input (`[T, ...T[]]`) would remove;
 - `check.positional-parameters` three or more positional parameters, or two of one type, outside a hot path;
-- `check.unknown-rechecked` `unknown` checked again after its trust boundary, or used before parsing;
+- `check.unknown-rechecked` an already-established invariant checked again after its parser, or unparsed input used before parsing (staged passes adding new invariants are fine);
+- `check.proof-discarding-validator` a checking or `validate*` function returning `void`, `Promise<void>` or a plain `boolean` instead of narrowing or returning a refined type;
 - `check.annotated-any-call` an annotation on an `any`-returning call such as `JSON.parse`;
 - `check.weak-guard` a type guard or assertion function that checks less than it claims;
 - `check.parsed-spread` a parsed value spread whole;
