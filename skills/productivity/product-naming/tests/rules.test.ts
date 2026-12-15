@@ -166,6 +166,8 @@ describe("similar-name variants, hygiene flags, metaphone, and lookalikes", () =
   test("produces identical Metaphone keys for phonetic collisions", () => {
     expect(metaphoneKey("rollpin")).toBe(metaphoneKey("rolpin"));
     expect(metaphoneKey("stempost")).not.toBe(metaphoneKey("rollpin"));
+    expect(metaphoneKey("sign")).toBe("SN");
+    expect(metaphoneKey("sign")).toBe(metaphoneKey("sine"));
   });
 
   test("measures Damerau-Levenshtein distance and detects visual lookalikes", () => {
@@ -208,6 +210,7 @@ describe("status classification, RDAP URLs, and screen outcome", () => {
         brewCollision: false,
         primaryRegistry: "free",
         similarNameHits: [],
+        similarNameStatus: "skipped",
         githubAccount: "rate-limited",
         githubExactRepos: [],
         githubRepoSearchStatus: "skipped",
@@ -228,6 +231,7 @@ describe("status classification, RDAP URLs, and screen outcome", () => {
         brewCollision: false,
         primaryRegistry: "free",
         similarNameHits: ["roll-pin"],
+        similarNameStatus: "taken",
         githubAccount: "free",
         githubExactRepos: [],
         githubRepoSearchStatus: "free",
@@ -248,6 +252,7 @@ describe("status classification, RDAP URLs, and screen outcome", () => {
         brewCollision: false,
         primaryRegistry: "free",
         similarNameHits: [],
+        similarNameStatus: "free",
         githubAccount: "free",
         githubExactRepos: [
           {
@@ -277,6 +282,7 @@ describe("status classification, RDAP URLs, and screen outcome", () => {
         brewCollision: false,
         primaryRegistry: "free",
         similarNameHits: [],
+        similarNameStatus: "free",
         githubAccount: "free",
         githubExactRepos: [
           {
@@ -306,6 +312,7 @@ describe("status classification, RDAP URLs, and screen outcome", () => {
         brewCollision: false,
         primaryRegistry: "free",
         similarNameHits: [],
+        similarNameStatus: "free",
         githubAccount: "free",
         githubExactRepos: [
           {
@@ -325,6 +332,48 @@ describe("status classification, RDAP URLs, and screen outcome", () => {
     ).toEqual({
       outcome: "cut",
       cutReasons: ["github-exact-repo"],
+      triageReasons: [],
+    });
+
+    expect(
+      evaluateScreenOutcome({
+        pathCollision: false,
+        manCollision: false,
+        brewCollision: false,
+        primaryRegistry: "free",
+        similarNameHits: [],
+        similarNameStatus: "free",
+        githubAccount: "free",
+        githubExactRepos: [],
+        githubRepoSearchStatus: "free",
+        secondaryRegistries: { pypi: "unknown", crates: "free" },
+        rdapDomains: [],
+        nowMs: fixedNowMs,
+      }),
+    ).toEqual({
+      outcome: "needs-recheck",
+      cutReasons: [],
+      triageReasons: [],
+    });
+
+    expect(
+      evaluateScreenOutcome({
+        pathCollision: false,
+        manCollision: false,
+        brewCollision: false,
+        primaryRegistry: "free",
+        similarNameHits: [],
+        similarNameStatus: "free",
+        githubAccount: "free",
+        githubExactRepos: [],
+        githubRepoSearchStatus: "free",
+        secondaryRegistries: { pypi: "rate-limited", crates: "free" },
+        rdapDomains: [],
+        nowMs: fixedNowMs,
+      }),
+    ).toEqual({
+      outcome: "needs-recheck",
+      cutReasons: [],
       triageReasons: [],
     });
   });

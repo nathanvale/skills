@@ -189,6 +189,62 @@ describe("product-naming screen command", () => {
     });
   });
 
+  test("routes candidates to needsRecheck when npm similar-name probes are rate-limited", async () => {
+    const ports = createFakePorts({
+      rateLimitedUrls: new Set(["https://registry.npmjs.org/roll-pin"]),
+    });
+    const result = await runCli(ports, [
+      "screen",
+      "--name",
+      "rollpin",
+      "--primary",
+      "npm",
+      "--skip-brew",
+      "--skip-github-repos",
+      "--skip-rdap",
+    ]);
+    expect(result.exitCode).toBe(0);
+    expect(result.data).toMatchObject({
+      survivors: [],
+      needsRecheck: [
+        {
+          name: "rollpin",
+          outcome: "needs-recheck",
+          similarNameStatus: "rate-limited",
+        },
+      ],
+      cut: [],
+    });
+
+    const mixedPorts = createFakePorts({
+      takenUrls: new Set(["https://registry.npmjs.org/roll-pin"]),
+      rateLimitedUrls: new Set(["https://registry.npmjs.org/roll_pin"]),
+    });
+    const mixed = await runCli(mixedPorts, [
+      "screen",
+      "--name",
+      "rollpin",
+      "--primary",
+      "npm",
+      "--skip-brew",
+      "--skip-github-repos",
+      "--skip-rdap",
+    ]);
+    expect(mixed.exitCode).toBe(0);
+    expect(mixed.data).toMatchObject({
+      survivors: [],
+      needsRecheck: [],
+      cut: [
+        {
+          name: "rollpin",
+          outcome: "cut",
+          cutReasons: ["npm-similar-name"],
+          similarNameHits: ["roll-pin"],
+        },
+      ],
+    });
+  });
+
   test("refuses missing candidates, unreadable input, and invalid JSON input", async () => {
     const ports = createFakePorts({
       files: { "bad.json": "{not-valid" },

@@ -54,6 +54,7 @@ export type CandidateScreenRecord = {
   readonly brewCollision: boolean;
   readonly primaryRegistry: AvailabilityStatus;
   readonly similarNameHits: readonly string[];
+  readonly similarNameStatus: AvailabilityStatus;
   readonly githubAccount: AvailabilityStatus;
   readonly githubExactRepos: readonly ExactGitHubRepo[];
   readonly githubRepoSearchStatus: AvailabilityStatus;
@@ -292,6 +293,7 @@ type ScreenOutcomeInput = {
   readonly brewCollision: boolean;
   readonly primaryRegistry: AvailabilityStatus;
   readonly similarNameHits: readonly string[];
+  readonly similarNameStatus: AvailabilityStatus;
   readonly githubAccount: AvailabilityStatus;
   readonly githubExactRepos: readonly ExactGitHubRepo[];
   readonly githubRepoSearchStatus: AvailabilityStatus;
@@ -360,10 +362,15 @@ export function evaluateScreenOutcome(input: ScreenOutcomeInput): {
   if (cutReasons.length > 0) {
     return { outcome: "cut", cutReasons, triageReasons };
   }
+  const hasUncertainSecondary = Object.values(input.secondaryRegistries).some(
+    isUncertainStatus,
+  );
   const hasUncertainCheck =
     isUncertainStatus(input.primaryRegistry) ||
+    isUncertainStatus(input.similarNameStatus) ||
     isUncertainStatus(input.githubAccount) ||
-    isUncertainStatus(input.githubRepoSearchStatus);
+    isUncertainStatus(input.githubRepoSearchStatus) ||
+    hasUncertainSecondary;
   if (hasUncertainCheck) {
     return { outcome: "needs-recheck", cutReasons: [], triageReasons };
   }

@@ -67,6 +67,7 @@ type PreliminaryRecord = {
   readonly brewCollision: boolean;
   readonly primaryRegistry: AvailabilityStatus;
   readonly similarNameHits: readonly string[];
+  readonly similarNameStatus: AvailabilityStatus;
   readonly githubAccount: AvailabilityStatus;
 };
 
@@ -89,6 +90,7 @@ function buildScreenRecord(options: {
     brewCollision: prelim.brewCollision,
     primaryRegistry: prelim.primaryRegistry,
     similarNameHits: prelim.similarNameHits,
+    similarNameStatus: prelim.similarNameStatus,
     githubAccount: prelim.githubAccount,
     githubExactRepos: extras.githubExactRepos,
     githubRepoSearchStatus: extras.githubRepoSearchStatus,
@@ -106,6 +108,7 @@ function buildScreenRecord(options: {
     brewCollision: prelim.brewCollision,
     primaryRegistry: prelim.primaryRegistry,
     similarNameHits: prelim.similarNameHits,
+    similarNameStatus: prelim.similarNameStatus,
     githubAccount: prelim.githubAccount,
     githubExactRepos: extras.githubExactRepos,
     githubRepoSearchStatus: extras.githubRepoSearchStatus,
@@ -131,6 +134,7 @@ function makeShortCircuitPrelim(options: {
     brewCollision: options.brewCollision ?? false,
     primaryRegistry: options.primaryRegistry ?? "skipped",
     similarNameHits: [],
+    similarNameStatus: "skipped",
     githubAccount: options.githubAccount ?? "skipped",
   };
 }
@@ -167,7 +171,7 @@ async function runPreliminaryCandidate(options: {
   if (githubAccount !== "free") {
     return makeShortCircuitPrelim({ entry, primaryRegistry, githubAccount });
   }
-  const [similarNameHits, manCollision] = await Promise.all([
+  const [similarNameProbe, manCollision] = await Promise.all([
     runOptions.primary === "npm"
       ? checkNpmSimilar({
           fetchLike: runOptions.ports.fetch,
@@ -175,7 +179,7 @@ async function runPreliminaryCandidate(options: {
           userAgent: USER_AGENT,
           timeoutMs: FETCH_TIMEOUT_MS,
         })
-      : Promise.resolve([]),
+      : Promise.resolve({ hits: [], status: "skipped" as const }),
     runOptions.ports.hasManpage({
       name: entry.name,
       programs: runOptions.programs,
@@ -189,7 +193,8 @@ async function runPreliminaryCandidate(options: {
     manCollision,
     brewCollision: false,
     primaryRegistry,
-    similarNameHits,
+    similarNameHits: similarNameProbe.hits,
+    similarNameStatus: similarNameProbe.status,
     githubAccount,
   };
 }
@@ -201,6 +206,8 @@ function isPreliminaryClean(record: PreliminaryRecord): boolean {
     !record.manCollision &&
     record.primaryRegistry === "free" &&
     record.similarNameHits.length === 0 &&
+    (record.similarNameStatus === "free" ||
+      record.similarNameStatus === "skipped") &&
     record.githubAccount === "free"
   );
 }

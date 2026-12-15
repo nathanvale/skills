@@ -37,7 +37,7 @@ function mapC(ctx: ConsonantContext): ConsonantStep {
 function mapG(ctx: ConsonantContext): ConsonantStep {
   if (ctx.next === "H" && !isVowel(ctx.next2)) return { emit: "", step: 2 };
   if (ctx.next === "N" && ctx.index + 2 === ctx.upper.length) {
-    return { emit: "", step: 2 };
+    return { emit: "", step: 1 };
   }
   if (isSoftFollower(ctx.next)) return { emit: "J", step: 1 };
   return { emit: "K", step: 1 };

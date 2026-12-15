@@ -339,14 +339,18 @@ type KeyedCandidate = {
 function findPhoneticCollisions(options: {
   readonly subject: KeyedCandidate;
   readonly peers: readonly KeyedCandidate[];
+  readonly selfMatch: "exclude" | "include";
 }): readonly string[] {
   if (options.subject.key.length === 0) return [];
   const matches: string[] = [];
   for (const peer of options.peers) {
     if (
-      peer.name.value !== options.subject.name.value &&
-      peer.key === options.subject.key
+      options.selfMatch === "exclude" &&
+      peer.name.value === options.subject.name.value
     ) {
+      continue;
+    }
+    if (peer.key === options.subject.key) {
       matches.push(peer.name.value);
     }
   }
@@ -356,10 +360,17 @@ function findPhoneticCollisions(options: {
 function findLookalikeCollisions(options: {
   readonly subject: CandidateName;
   readonly peers: readonly KeyedCandidate[];
+  readonly selfMatch: "exclude" | "include";
 }): readonly string[] {
   const matches: string[] = [];
   for (const peer of options.peers) {
-    if (isVisualLookalike(options.subject.value, peer.name.value)) {
+    const identicalMatch =
+      options.selfMatch === "include" &&
+      peer.name.value === options.subject.value;
+    if (
+      identicalMatch ||
+      isVisualLookalike(options.subject.value, peer.name.value)
+    ) {
       matches.push(peer.name.value);
     }
   }
@@ -440,18 +451,22 @@ function makeVariantsCommand() {
         phoneticPeerCollisions: findPhoneticCollisions({
           subject: entry,
           peers: candidateKeys,
+          selfMatch: "exclude",
         }),
         phoneticSiblingCollisions: findPhoneticCollisions({
           subject: entry,
           peers: siblings,
+          selfMatch: "include",
         }),
         lookalikePeerCollisions: findLookalikeCollisions({
           subject: entry.name,
           peers: candidateKeys,
+          selfMatch: "exclude",
         }),
         lookalikeSiblingCollisions: findLookalikeCollisions({
           subject: entry.name,
           peers: siblings,
+          selfMatch: "include",
         }),
       }));
       return context.result(

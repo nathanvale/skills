@@ -74,14 +74,19 @@ export async function checkRegistry(options: {
   });
 }
 
+type SimilarNameProbeResult = {
+  readonly hits: readonly string[];
+  readonly status: AvailabilityStatus;
+};
+
 export async function checkNpmSimilar(options: {
   readonly fetchLike: FetchLike;
   readonly name: CandidateName;
   readonly userAgent: string;
   readonly timeoutMs: Milliseconds;
-}): Promise<readonly string[]> {
+}): Promise<SimilarNameProbeResult> {
   const variants = similarNameVariants(options.name);
-  if (variants.length === 0) return [];
+  if (variants.length === 0) return { hits: [], status: "free" };
   const statuses = await Promise.all(
     variants.map(async (variant) => ({
       variant,
@@ -95,10 +100,27 @@ export async function checkNpmSimilar(options: {
     })),
   );
   const hits: string[] = [];
+  let hasRateLimited = false;
+  let hasUnknown = false;
   for (const item of statuses) {
-    if (item.status === "taken") hits.push(item.variant);
+    if (item.status === "taken") {
+      hits.push(item.variant);
+    } else if (item.status === "rate-limited") {
+      hasRateLimited = true;
+    } else if (item.status === "unknown") {
+      hasUnknown = true;
+    }
   }
-  return hits;
+  if (hits.length > 0) {
+    return { hits, status: "taken" };
+  }
+  if (hasRateLimited) {
+    return { hits: [], status: "rate-limited" };
+  }
+  if (hasUnknown) {
+    return { hits: [], status: "unknown" };
+  }
+  return { hits: [], status: "free" };
 }
 
 export async function checkRdapDomains(options: {

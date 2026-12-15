@@ -105,6 +105,26 @@ describe("product-naming doctor, variants, and process invocation", () => {
       ],
     });
 
+    const identicalSibling = await runCli(ports, [
+      "variants",
+      "--name",
+      "rollpin",
+      "--sibling",
+      "rollpin",
+    ]);
+    expect(identicalSibling.exitCode).toBe(0);
+    expect(identicalSibling.data).toMatchObject({
+      items: [
+        {
+          name: "rollpin",
+          phoneticPeerCollisions: [],
+          phoneticSiblingCollisions: ["rollpin"],
+          lookalikePeerCollisions: [],
+          lookalikeSiblingCollisions: ["rollpin"],
+        },
+      ],
+    });
+
     const empty = await runCli(ports, ["variants"]);
     expect(empty.causeCode).toBe("DOMAIN_PRODUCT_NAMING_NO_CANDIDATES");
     expect(empty.exitCode).toBe(3);
