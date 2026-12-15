@@ -8,7 +8,7 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - `check.hand-written-guard` a hand-written property-by-property guard where the repository has a schema library;
 - `check.unconstructive-type` a `!`, cast, "never happens" throw or weakened `| undefined` return type that a constructive input (`[T, ...T[]]`) would remove;
 - `check.positional-parameters` three or more positional parameters, or two of one type, outside a hot path;
-- `check.unknown-rechecked` `unknown` or a loose input checked again after its parser, or used before parsing;
+- `check.unknown-rechecked` an already-established invariant checked again after its parser, or unparsed input used before parsing (staged passes adding new invariants are fine);
 - `check.proof-discarding-validator` a checking or `validate*` function returning `void`, `Promise<void>` or a plain `boolean` instead of narrowing or returning a refined type;
 - `check.annotated-any-call` an annotation on an `any`-returning call such as `JSON.parse`;
 - `check.weak-guard` a type guard or assertion function that checks less than it claims;
