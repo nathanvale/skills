@@ -71,7 +71,8 @@ Explain a decision or term when asked.
 - `decide.brand` **Brand** units (`Milliseconds`, `Bytes`) and identifiers (`OperationId`) so swaps fail to compile (_Effective TypeScript_, Item 64); same-unit fields stay apart by name. Brand only via a checking parser (preferred when callers need the failure reason) or type guard at the boundary, never `as`. Follow the repository's brand pattern; otherwise:
 
   ```ts
-  type Milliseconds = number & { readonly __brand: "Milliseconds" };
+  declare const __brand: unique symbol;
+  type Milliseconds = number & { readonly [__brand]: "Milliseconds" };
   function isMilliseconds(v: number): v is Milliseconds { return Number.isInteger(v) && v >= 0; }
   function parseMilliseconds(v: unknown): { ok: true; value: Milliseconds } | { ok: false; reason: string } {
     return typeof v === "number" && isMilliseconds(v) ? { ok: true, value: v } : { ok: false, reason: "invalid ms" };
