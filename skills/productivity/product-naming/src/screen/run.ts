@@ -254,7 +254,8 @@ async function enrichSurvivor(options: {
           name: prelim.entry.name,
           headers: ghHeaders,
           timeoutMs: FETCH_TIMEOUT_MS,
-          nowMs,
+          now: runOptions.ports.now,
+          sleep: runOptions.ports.sleep,
         })
       : { status: "skipped" as const, repos: [], suggestedDelayMs: null };
   const rdapDomains = runOptions.skipRdap

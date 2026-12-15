@@ -132,6 +132,9 @@ export function createFakePorts(options: {
 export async function runCli(
   ports: ScreenPorts,
   argv: readonly string[],
+  options?: {
+    readonly repoSearchDelayMs?: ReturnType<typeof makeMilliseconds>;
+  },
 ): Promise<{
   readonly causeCode: string;
   readonly outcome: string;
@@ -141,7 +144,7 @@ export async function runCli(
   const runtime = createProductNamingCli({
     env: {},
     ports,
-    repoSearchDelayMs: makeMilliseconds(0),
+    repoSearchDelayMs: options?.repoSearchDelayMs ?? makeMilliseconds(0),
   });
   const execute = runInProcess(runtime.contract, runtime.setup);
   const ran = await execute(argv);
