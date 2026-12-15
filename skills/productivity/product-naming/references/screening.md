@@ -35,7 +35,7 @@ Cut any **Name candidate** that fails any of these checks before or during Step 
 
 The bundled `product-naming screen` CLI sorts every **Name candidate** into four **Screen outcome** buckets instead of conflating soft signals with hard collisions:
 
-- **`survivor`:** Free across local binaries, primary registry, GitHub account/repos, and secondary registries.
+- **`survivor`:** Free across local binaries, primary registry, GitHub account, and secondary registries. GitHub repositories are free only when the run included the repository check.
 - **`triage`:** Clear on every hard **Knockout check**, with only a soft signal such as an **Inactive repository** on GitHub (archived, or 0 stars with no push in the past 12 months) or a secondary-registry-only hit (`pypi`/`crates` when targeting `npm`). Inspect stack context before promoting or cutting.
 - **`needs-recheck`:** Rate-limited (`429`/`403`) or transient network error (`unknown`) on a primary registry or GitHub **Knockout check**. Re-run directly via `--retry-recheck`.
 - **`cut`:** Hard collision on `PATH`, `man(1)`/`man(8)`, Homebrew, primary registry, **Similar-name variant**, GitHub account, or an **Active repository** on GitHub (any stars, or a non-archived push within the past 12 months, regardless of language stack).

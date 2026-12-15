@@ -72,7 +72,7 @@ bun --no-env-file <skill-dir>/dist/cli.mjs variants --name <candidate>... --sibl
 
 Review the four **Screen outcome** buckets returned by `screen`:
 
-- `survivors`: Passed every automated **Knockout check** cleanly.
+- `survivors`: Passed every automated **Knockout check** that ran. A run with `--skip-github-repos` does not check GitHub repositories, so run that check before manual clearance.
 - `triage`: Clear on every hard **Knockout check**, with only a soft signal (an **Inactive repository** on GitHub or a secondary-registry-only hit). Inspect stack context manually before promoting or cutting.
 - `needsRecheck`: Hit a `429` or transient error on a primary registry or GitHub **Knockout check**. Resume only those candidates by feeding the prior JSON output back with `--retry-recheck`:
 
@@ -80,7 +80,7 @@ Review the four **Screen outcome** buckets returned by `screen`:
 bun --no-env-file <skill-dir>/dist/cli.mjs screen --primary npm --input - --retry-recheck --json < prior-run.json
 ```
 
-- `cut`: Hard collision on `PATH`, `man(1)`, Homebrew, primary registry, **Similar-name variant**, GitHub account, or an **Active repository** on GitHub.
+- `cut`: Hard collision on `PATH`, `man(1)`, Homebrew, primary registry, **Similar-name variant** (for `npm` primaries), GitHub account, or an **Active repository** on GitHub.
 
 Then complete manual web clearance in [references/screening.md](references/screening.md) for every **Survivor** (and any promoted **Triage candidate**) before presenting it: **Likelihood of Confusion** (sight/sound/autocorrect/plural neighbors), **Nice Class 9 and 42** vs. unrelated-class trademarks, **Search noise floor**, and **Disaster check**. Cut any active Class 9/42 collision.
 
