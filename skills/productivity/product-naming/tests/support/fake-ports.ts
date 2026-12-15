@@ -116,9 +116,9 @@ export function createFakePorts(options: {
     },
     readStdin: () => {
       if (options.stdinText === undefined || options.stdinText === null) {
-        return { ok: false };
+        return Promise.resolve({ ok: false });
       }
-      return { ok: true, text: options.stdinText };
+      return Promise.resolve({ ok: true, text: options.stdinText });
     },
     listPathBinaries: () => pathBins,
     hasExecutable: ({ name }) => executables.has(name),

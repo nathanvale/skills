@@ -7,6 +7,7 @@ const BREW_CASKS_URL = "https://formulae.brew.sh/api/cask.json";
 
 export type HomebrewIndex =
   | { readonly status: "loaded"; readonly names: ReadonlySet<string> }
+  | { readonly status: "partial"; readonly names: ReadonlySet<string> }
   | { readonly status: "unavailable" };
 
 function collectFormulaNames(payload: unknown, names: Set<string>): void {
@@ -56,7 +57,10 @@ export async function loadHomebrewIndex(options: {
     if (casksRes.ok) {
       collectCaskNames(await casksRes.json(), names);
     }
-    return { status: "loaded", names };
+    if (formulasRes.ok && casksRes.ok) {
+      return { status: "loaded", names };
+    }
+    return { status: "partial", names };
   } catch {
     return { status: "unavailable" };
   }

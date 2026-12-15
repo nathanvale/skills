@@ -2,12 +2,10 @@ import { contractFor } from "agent-cli-kernel";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { productNamingCauses } from "./causes.ts";
 import type { Milliseconds } from "./screen/brands.ts";
-import {
-  createScreenCommand,
-  createVariantsCommand,
-} from "./screen/commands.ts";
+import { createScreenCommand } from "./screen/commands.ts";
 import { createDoctorCommand } from "./screen/doctor.ts";
 import type { PathBoundary, ScreenPorts } from "./screen/ports.ts";
+import { createVariantsCommand } from "./screen/variants.ts";
 
 export type ProductNamingCliOptions = {
   readonly env: Readonly<Record<string, string | undefined>>;

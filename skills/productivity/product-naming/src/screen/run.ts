@@ -366,7 +366,7 @@ export async function runKnockoutScreen(
         timeoutMs: FETCH_TIMEOUT_MS,
       });
   const brewNames =
-    brewIndex.status === "loaded" ? brewIndex.names : EMPTY_NAMES;
+    brewIndex.status === "unavailable" ? EMPTY_NAMES : brewIndex.names;
   const ghHeaders = githubHeadersFor({
     auth: options.githubAuth,
     userAgent: USER_AGENT,

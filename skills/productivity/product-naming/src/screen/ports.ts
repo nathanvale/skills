@@ -1,5 +1,13 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { delimiter } from "node:path";
+import {
+  accessSync,
+  constants,
+  createReadStream,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
+import { delimiter, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
   ParsedPath,
@@ -48,9 +56,9 @@ export type ScreenPorts = {
   readonly readTextFile: (
     path: string,
   ) => { readonly ok: true; readonly text: string } | { readonly ok: false };
-  readonly readStdin: () =>
-    | { readonly ok: true; readonly text: string }
-    | { readonly ok: false };
+  readonly readStdin: () => Promise<
+    { readonly ok: true; readonly text: string } | { readonly ok: false }
+  >;
   readonly listPathBinaries: (
     env: Readonly<Record<string, string | undefined>>,
   ) => ReadonlySet<string>;
@@ -79,6 +87,58 @@ const MAN_TIMEOUT_MS = 2_000;
 const GH_TOKEN_TIMEOUT_MS = 4_000;
 const SHUTDOWN_MS = 500;
 const SMALL_OUTPUT_LIMIT_BYTES = 4_096;
+
+function isExecutableFile(fullPath: string): boolean {
+  try {
+    const stats = statSync(fullPath);
+    if (!stats.isFile()) return false;
+    accessSync(fullPath, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function firstNonBlankToken(
+  env: Readonly<Record<string, string | undefined>>,
+): string | null {
+  for (const candidate of [env["GH_TOKEN"], env["GITHUB_TOKEN"]]) {
+    if (candidate === undefined) continue;
+    const trimmed = candidate.trim();
+    if (trimmed.length > 0) return trimmed;
+  }
+  return null;
+}
+
+async function readBoundedFd(
+  fd: number,
+  maxBytes: number,
+): Promise<
+  { readonly ok: true; readonly text: string } | { readonly ok: false }
+> {
+  const stream = createReadStream("", { fd, autoClose: false });
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  try {
+    for await (const rawChunk of stream) {
+      const chunk = Buffer.isBuffer(rawChunk)
+        ? rawChunk
+        : Buffer.from(String(rawChunk));
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maxBytes) {
+        stream.destroy();
+        return { ok: false };
+      }
+      chunks.push(chunk);
+    }
+    const combined = Buffer.concat(chunks, totalBytes);
+    return { ok: true, text: new TextDecoder("utf-8").decode(combined) };
+  } catch {
+    return { ok: false };
+  } finally {
+    stream.destroy();
+  }
+}
 
 function resolveExecutable(options: {
   readonly name: string;
@@ -124,17 +184,7 @@ export function createLiveScreenPorts(): ScreenPorts {
         return { ok: false };
       }
     },
-    readStdin: () => {
-      try {
-        const text = readFileSync(0, "utf8");
-        if (Buffer.byteLength(text, "utf8") > MAX_INPUT_BYTES) {
-          return { ok: false };
-        }
-        return { ok: true, text };
-      } catch {
-        return { ok: false };
-      }
-    },
+    readStdin: () => readBoundedFd(0, MAX_INPUT_BYTES),
     listPathBinaries: (env) => {
       const binaries = new Set<string>();
       const rawPath = env["PATH"] ?? "";
@@ -142,7 +192,9 @@ export function createLiveScreenPorts(): ScreenPorts {
         if (folder.length === 0 || !existsSync(folder)) continue;
         try {
           for (const entry of readdirSync(folder)) {
-            binaries.add(entry.toLowerCase());
+            if (isExecutableFile(join(folder, entry))) {
+              binaries.add(entry.toLowerCase());
+            }
           }
         } catch {
           continue;
@@ -177,11 +229,11 @@ export function createLiveScreenPorts(): ScreenPorts {
       return false;
     },
     resolveGitHubToken: async (options) => {
-      const direct = options.env["GH_TOKEN"] ?? options.env["GITHUB_TOKEN"];
-      if (direct !== undefined && direct.trim().length > 0) {
+      const direct = firstNonBlankToken(options.env);
+      if (direct !== null) {
         return {
           status: "authenticated",
-          token: direct.trim(),
+          token: direct,
           source: "env",
         };
       }
