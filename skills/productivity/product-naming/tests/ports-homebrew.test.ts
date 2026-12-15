@@ -65,7 +65,11 @@ describe("Homebrew index loading and live screen ports", () => {
 
   test("skips blank GH_TOKEN and falls back to GITHUB_TOKEN", async () => {
     const ports = createLiveScreenPorts();
-    const { boundary } = createProductNamingCli({ env: {}, ports }).contract;
+    const { boundary } = createProductNamingCli({
+      env: {},
+      ports,
+      repoSearchDelayMs: makeMilliseconds(0),
+    }).contract;
     const resolution = await ports.resolveGitHubToken({
       env: {
         GH_TOKEN: "   \t  ",
