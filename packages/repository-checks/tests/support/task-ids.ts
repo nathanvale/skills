@@ -18,6 +18,10 @@ export const helloWorld = {
   build: "@repo/hello-world#build",
   test: "@repo/hello-world#test",
 } as const;
+const productNaming = {
+  build: "@repo/product-naming#build",
+  test: "@repo/product-naming#test",
+} as const;
 const remctlSetup = {
   build: "@repo/remctl-setup#build",
   test: "@repo/remctl-setup#test",
@@ -54,6 +58,8 @@ export const bundledPackageTasks: readonly string[] = [
   googleContacts.test,
   helloWorld.build,
   helloWorld.test,
+  productNaming.build,
+  productNaming.test,
   remctlSetup.build,
   remctlSetup.test,
 ];

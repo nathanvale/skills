@@ -25,6 +25,7 @@
     "./skills/productivity/cv-tailor",
     "./skills/productivity/imessage-reader",
     "./skills/productivity/linear-intake",
+    "./skills/productivity/product-naming",
     "./skills/productivity/remctl-setup"
   ],
   "version": "0.1.0"
