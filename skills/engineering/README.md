@@ -14,6 +14,6 @@ Daily code and repository hardening skills shipped in the plugin.
 ## Model-invoked
 
 - **[codebase-design](./codebase-design/SKILL.md)**: Shared vocabulary for designing deep modules: Matt Pocock's codebase-design text with rule ids and use recording.
-- **[knowledge-base](./knowledge-base/SKILL.md)**: Read Greptile's knowledge base for one of Nathan's repositories through the Greptile MCP tools. Use whenever you need context on Nathan's codebase, such as how a repository works, its architecture, conventions or one subsystem, onboarding to an unfamiliar repository, or planning or reviewing a change in modules you have not read.
+- **[knowledge-base](./knowledge-base/SKILL.md)**: Use first, before reading code, grepping or calling gh, whenever you need context on one of Nathan's repositories, such as how it works or is organised, its architecture, conventions or one subsystem, onboarding to it, or planning or reviewing a change in modules you have not read. Reads Greptile's per-repository knowledge base through the Greptile MCP tools.
 - **[taxonomy-design](./taxonomy-design/SKILL.md)**: Structure a glossary's vocabulary. Use when creating, renaming, auditing, or extending a glossary, or comparing naming metaphors.
 - **[test-design](./test-design/SKILL.md)**: Design or change tests, fixtures, test doubles or harnesses, or review existing tests. Use before editing any repository test artifact, or when asked to review test design.

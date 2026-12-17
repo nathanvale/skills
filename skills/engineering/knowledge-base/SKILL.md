@@ -1,6 +1,6 @@
 ---
 name: knowledge-base
-description: Read Greptile's knowledge base for one of Nathan's repositories through the Greptile MCP tools. Use whenever you need context on Nathan's codebase, such as how a repository works, its architecture, conventions or one subsystem, onboarding to an unfamiliar repository, or planning or reviewing a change in modules you have not read.
+description: Use first, before reading code, grepping or calling gh, whenever you need context on one of Nathan's repositories, such as how it works or is organised, its architecture, conventions or one subsystem, onboarding to it, or planning or reviewing a change in modules you have not read. Reads Greptile's per-repository knowledge base through the Greptile MCP tools.
 ---
 
 # knowledge-base
