@@ -6,6 +6,7 @@ General workflow skills shipped in the plugin.
 
 - **[cv-tailor](./cv-tailor/SKILL.md)**: Tailor a CV to one job ad from confirmed evidence and prove it with parse, recruiter-search, and blind reader tests through the cv-tailor CLI.
 - **[imessage-reader](./imessage-reader/SKILL.md)**: Read, search, watch, or explicitly send Apple Messages on macOS through imsg when the user names iMessage, SMS, Messages.app, or Mac message history.
+- **[product-naming](./product-naming/SKILL.md)**: Name a developer product from real repo ADRs with 4 semantic fields, automated registry/GitHub/PATH/RDAP knockout screening, and in-situ finalists.
 
 ## Model-invoked
 

@@ -17,6 +17,7 @@
     "./skills/experimental/code-review",
     "./skills/experimental/delivery-slice",
     "./skills/experimental/node-design",
+    "./skills/experimental/perceived-performance",
     "./skills/experimental/swift-design",
     "./skills/experimental/test-runner",
     "./skills/experimental/typescript-design",
@@ -24,6 +25,7 @@
     "./skills/productivity/cv-tailor",
     "./skills/productivity/imessage-reader",
     "./skills/productivity/linear-intake",
+    "./skills/productivity/product-naming",
     "./skills/productivity/remctl-setup"
   ],
   "version": "0.1.0"

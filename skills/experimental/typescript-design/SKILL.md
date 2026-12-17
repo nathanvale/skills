@@ -68,18 +68,20 @@ Explain a decision or term when asked.
 
 ## Decide
 
-- `decide.brand` **Brand** every unit of measure (`Milliseconds`, `Bytes`) and identifier (`OperationId`), so swapping two of them fails to compile (_Effective TypeScript_, Item 64); two fields of one unit stay apart by name. A brand comes only from a verifying type guard, called once at the trust boundary; never from `as`. Follow the repository's brand pattern if it has one; otherwise:
+- `decide.brand` **Brand** units (`Milliseconds`, `Bytes`) and identifiers (`OperationId`) so swaps fail to compile (_Effective TypeScript_, Item 64); same-unit fields stay apart by name. Brand only via a checking parser (preferred when callers need the failure reason) or type guard at the boundary, never `as`. Follow the repository's brand pattern; otherwise:
 
   ```ts
-  type Milliseconds = number & { readonly __brand: "Milliseconds" };
-  function isMilliseconds(value: number): value is Milliseconds {
-    return Number.isInteger(value) && value >= 0;
+  declare const __brand: unique symbol;
+  type Milliseconds = number & { readonly [__brand]: "Milliseconds" };
+  function isMilliseconds(v: number): v is Milliseconds { return Number.isInteger(v) && v >= 0; }
+  function parseMilliseconds(v: unknown): { ok: true; value: Milliseconds } | { ok: false; reason: string } {
+    return typeof v === "number" && isMilliseconds(v) ? { ok: true, value: v } : { ok: false, reason: "invalid ms" };
   }
   ```
 
-- `decide.parse` **Parse** at the trust boundary, where arguments, environment, files and network enter: they arrive as `unknown` and become a readonly domain type in one place, through the repository's schema library if it has one, inferring the type. Past it, trust the type. Copy named fields out of a parsed value.
-- `decide.return-failures` **Return** expected failures; throw only bugs. An expected failure is one a caller can act on: a refusal or a bad input is returned as a value in a result union.
-- `decide.tag` **Tag** every state: a discriminated union, each member carrying only its own fields; every `switch` on the tag ends in `default: { const unhandled: never = value; }`, so a new member fails to compile. Only the tag carries state, never an optional field, sentinel or boolean. Build shapes so an illegal value cannot exist (`[T, ...T[]]` for non-empty, `start` plus `duration` for a range), but keep `T[]` until the loose type forces a `!`, a cast or a "never happens" throw. Pass an options object, not positional arguments, off hot paths; a boolean parameter becomes a named option, and a fixed string set a literal union or `as const` object, never an `enum`.
+- `decide.parse` **Parse** so every check keeps its proof in a stricter readonly type (from `unknown` or loose `string`/`T[]`), using the repository's schema library when present. Return the refined value or a result union, never a `void` or plain `boolean` validator. Staged typed passes (`Raw` to `Parsed` to `Resolved`) are fine before side effects. Past the parser, trust the type and copy named fields.
+- `decide.return-failures` **Return** expected failures; throw only bugs. An expected failure is one a caller can act on: a refusal or bad input returns in a result union.
+- `decide.tag` **Tag** every state with a discriminated union whose members carry only their own fields; end every union `switch` in `default: { const unhandled: never = value; return unhandled; }`. Never encode state in an optional field, sentinel or boolean. Make illegal states unrepresentable (`[T, ...T[]]`, `start` plus `duration`, deriving redundant fields instead of storing denormalized copies) and strengthen inputs over weakened `| undefined` outputs; keep `T[]` only until it forces `!`, a cast, a "never happens" throw or a weakened return. Use an options object off hot paths, named options over booleans, and literal unions or `as const` objects over `enum`.
 - `decide.declare-returns` **Declare** return types at module and trust boundaries, including internal helpers whose results cross them: excess-property checks fire only against a declared target. Annotate by default; write `as const satisfies T` for a value that must be checked and stay literal, since an annotation widens it; `as` comes last.
 - `decide.inject` **Inject** volatile dependencies: input and output (files, network, processes), the clock, randomness and the environment come in as parameters from one wiring point, typed by a narrow `Pick` of what is used.
 - `decide.plain-types` **Plain** types a reader follows at a glance: a conditional or mapped type only where it removes real duplication across a public interface. Derive within one concern; spell a storage or wire format out in full, so it changes alone. Use named exports and `import type`, imported from the defining module.

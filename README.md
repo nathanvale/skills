@@ -57,6 +57,7 @@ npx skills@latest add nathanvale/skills
 
 - **[cv-tailor](./skills/productivity/cv-tailor/SKILL.md)**: Tailor a CV to one job ad from confirmed evidence and prove it with parse, recruiter-search, and blind reader tests through the cv-tailor CLI.
 - **[imessage-reader](./skills/productivity/imessage-reader/SKILL.md)**: Read, search, watch, or explicitly send Apple Messages on macOS through imsg when the user names iMessage, SMS, Messages.app, or Mac message history.
+- **[product-naming](./skills/productivity/product-naming/SKILL.md)**: Name a developer product from real repo ADRs with 4 semantic fields, automated registry/GitHub/PATH/RDAP knockout screening, and in-situ finalists.
 
 #### Model-invoked
 
@@ -74,6 +75,7 @@ Experimental skills that load with the plugin but are not yet stable.
 - **[code-review](./skills/experimental/code-review/SKILL.md)**: Two-axis review (Spec and Standards) whose Standards axis also runs the review checklist of every design skill the diff touches. Use to review a branch, a pull request or work in progress against its ticket, spec and coding standards.
 - **[delivery-slice](./skills/experimental/delivery-slice/SKILL.md)**: Turn an accepted Wayfinder branch outcome into a reviewable spec draft and dependency-linked vertical-slice ticket drafts using to-spec and to-tickets. Use after a bounded outcome is agreed; unresolved planning belongs with Wayfinder.
 - **[node-design](./skills/experimental/node-design/SKILL.md)**: Write, change or review Node-style TypeScript on Node or Bun: apply the runtime and architecture decisions agents skip by default (streams, backpressure, cancellation, child processes, shutdown, async control flow), prefer a lint or test gate over prose, and teach the ideas to a person who asks.
+- **[perceived-performance](./skills/experimental/perceived-performance/SKILL.md)**: Make a server-rendered web front end feel instant (TanStack Start, React or Redact with Suspense, TanStack Query): flashes on load or Back, slow taps or navigation, late press feedback, page jumps, slow mutations, bursty streamed replies. Measure first, set a budget, prove with frames and Lighthouse.
 - **[swift-design](./skills/experimental/swift-design/SKILL.md)**: Write, change or review Swift for macOS apps and CLIs: Accessibility observers, CGEventTap, hotkeys, permissions, SMAppService login items, Developer ID signing and notarisation, Swift 6 concurrency, SwiftPM and Swift Testing; prefer a compiler, lint or test gate over prose, and teach when asked.
 - **[test-runner](./skills/experimental/test-runner/SKILL.md)**: Run Bun tests: pass/fail gates, coverage, repair of failures in files you are editing, and triage of broader suite failures. Also proves and benchmarks the runner itself.
 - **[typescript-design](./skills/experimental/typescript-design/SKILL.md)**: Design, write, change or review TypeScript: apply the design decisions agents skip by default (brands, parsing at trust boundaries, result unions, unions over flags), prefer a compiler or lint gate over a decision kept in prose, and teach the ideas to a person who asks.

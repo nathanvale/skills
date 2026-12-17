@@ -88,6 +88,13 @@ export const expectedPromotedSkills = [
     portableCli: "skills/experimental/node-design/dist/cli.mjs",
   },
   {
+    name: "perceived-performance",
+    bucket: "experimental",
+    invocation: "model-invoked",
+    promoted: true,
+    portableCli: null,
+  },
+  {
     name: "swift-design",
     bucket: "experimental",
     invocation: "model-invoked",
@@ -135,6 +142,13 @@ export const expectedPromotedSkills = [
     invocation: "model-invoked",
     promoted: true,
     portableCli: null,
+  },
+  {
+    name: "product-naming",
+    bucket: "productivity",
+    invocation: "user-invoked",
+    promoted: true,
+    portableCli: "skills/productivity/product-naming/dist/cli.mjs",
   },
   {
     name: "remctl-setup",
