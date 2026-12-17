@@ -48,6 +48,7 @@ npx skills@latest add nathanvale/skills
 #### Model-invoked
 
 - **[codebase-design](./skills/engineering/codebase-design/SKILL.md)**: Shared vocabulary for designing deep modules: Matt Pocock's codebase-design text with rule ids and use recording.
+- **[knowledge-base](./skills/engineering/knowledge-base/SKILL.md)**: Read Greptile's knowledge base for one of Nathan's repositories through the Greptile MCP tools. Use whenever you need context on Nathan's codebase, such as how a repository works, its architecture, conventions or one subsystem, onboarding to an unfamiliar repository, or planning or reviewing a change in modules you have not read.
 - **[taxonomy-design](./skills/engineering/taxonomy-design/SKILL.md)**: Structure a glossary's vocabulary. Use when creating, renaming, auditing, or extending a glossary, or comparing naming metaphors.
 - **[test-design](./skills/engineering/test-design/SKILL.md)**: Design or change tests, fixtures, test doubles or harnesses, or review existing tests. Use before editing any repository test artifact, or when asked to review test design.
 
