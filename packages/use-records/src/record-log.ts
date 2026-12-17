@@ -242,11 +242,15 @@ function readOne<T>(options: RecordLogOptions<T>, name: string): Reading<T> {
   };
 }
 
+export function recordPath(root: string, name: string): string {
+  return join(root, `${name}${recordSuffix}`);
+}
+
 export function recordLog<T>(options: RecordLogOptions<T>): RecordLog<T> {
   const { root, files } = options;
   return {
     append: (record, name) => {
-      const final = join(root, `${name}${recordSuffix}`);
+      const final = recordPath(root, name);
       const temp = join(root, `.${name}${recordSuffix}${tempSuffix}`);
       let ancestors: readonly string[];
       try {

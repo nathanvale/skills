@@ -74,7 +74,11 @@ function gapOf(kind: GapKind, rule: RuleId): Gap {
 
 type SwitchDecision =
   | { readonly kind: "proceed" }
-  | { readonly kind: "skip"; readonly reason: string }
+  | {
+      readonly kind: "skip";
+      readonly reason: string;
+      readonly stateRoot: string;
+    }
   | { readonly kind: "refuse"; readonly refusal: Refusal };
 
 function outcomeOf(
@@ -105,6 +109,15 @@ function outcomeOf(
   };
 }
 
+function stateRootRefusal(
+  stateRoot: Extract<Host["stateRoot"], { readonly ok: false }>,
+): Refusal {
+  return {
+    causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
+    message: `${stateRoot.variable}: ${stateRoot.detail} Nothing was recorded. Repair: ${repairs.state}`,
+  };
+}
+
 function checkCommonHost(
   input: ReportAddInput,
   host: Host,
@@ -121,10 +134,7 @@ function checkCommonHost(
       `--note: ${noteText.reason} Nothing was recorded. Repair: ${repairs.note}`,
     );
   if (!host.stateRoot.ok)
-    return refusal(
-      "DOMAIN_REPORT_STATE_ROOT_INVALID",
-      `${host.stateRoot.variable}: ${host.stateRoot.detail} Nothing was recorded. Repair: ${repairs.state}`,
-    );
+    return { ok: false, refusal: stateRootRefusal(host.stateRoot) };
   return {
     ok: true,
     value: { noteText: noteText.value, stateRoot: host.stateRoot.root },
@@ -140,20 +150,15 @@ export function checkSwitchGate(host: Host): SwitchDecision {
         message: `Bun ${host.runtimeVersion} is not supported; nothing was recorded. Repair: ${runtimeRepair}`,
       },
     };
-  if (host.recording.kind === "off")
-    return { kind: "skip", reason: "variable" };
   if (host.recording.kind === "on") return { kind: "proceed" };
   if (!host.stateRoot.ok)
-    return {
-      kind: "refuse",
-      refusal: {
-        causeCode: "DOMAIN_REPORT_STATE_ROOT_INVALID",
-        message: `${host.stateRoot.variable}: ${host.stateRoot.detail} Nothing was recorded. Repair: ${repairs.state}`,
-      },
-    };
-  const status = evaluateSwitch(host, host.stateRoot.root);
+    return { kind: "refuse", refusal: stateRootRefusal(host.stateRoot) };
+  const stateRoot = host.stateRoot.root;
+  if (host.recording.kind === "off")
+    return { kind: "skip", reason: "variable", stateRoot };
+  const status = evaluateSwitch(host, stateRoot);
   return status.state === "off"
-    ? { kind: "skip", reason: status.reason }
+    ? { kind: "skip", reason: status.reason, stateRoot }
     : { kind: "proceed" };
 }
 

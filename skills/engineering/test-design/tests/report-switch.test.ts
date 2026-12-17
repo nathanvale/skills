@@ -106,7 +106,7 @@ describe("recording switch through the bundled CLI", () => {
           },
         },
       });
-      expect(entriesIn(state)).toEqual([]);
+      expect(entriesIn(state)).toEqual(["switch-state"]);
       expect(recordsIn(records)).toEqual([]);
     });
   });
@@ -152,7 +152,7 @@ describe("recording switch through the bundled CLI", () => {
         envelope: envelopeOf(recorded),
       }).toMatchObject({
         exitCode: 0,
-        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+        envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
       });
       expect(recordsIn(records)).toHaveLength(1);
 
@@ -272,7 +272,7 @@ describe("recording switch through the bundled CLI", () => {
             },
           },
         });
-        expect(entriesIn(state)).toEqual(["switch.json"]);
+        expect(entriesIn(state)).toEqual(["switch-state", "switch.json"]);
         expect(recordsIn(records)).toEqual([]);
       });
     },
@@ -345,7 +345,7 @@ describe("recording switch through the bundled CLI", () => {
         envelope: envelopeOf(recorded),
       }).toMatchObject({
         exitCode: 0,
-        envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+        envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
       });
       expect(recordsIn(records)).toHaveLength(1);
     });

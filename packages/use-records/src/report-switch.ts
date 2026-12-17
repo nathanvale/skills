@@ -22,6 +22,7 @@ import {
   writeSwitchFile,
 } from "./recording-switch.ts";
 import type { SwitchState } from "./report-switch-pending.ts";
+import { transactionRefusal } from "./transaction-refusal.ts";
 import {
   checkRuntimeAndState,
   coordinationRepairs,
@@ -62,22 +63,17 @@ function checkUntil(rawUntil: string | undefined, now: Date): CheckedUntil {
   return { ok: true, until: parsed.value };
 }
 
-function transactionRefusal(kind: string) {
-  if (kind === "held-lock")
-    return {
-      causeCode: "DOMAIN_SWITCH_HELD",
-      repair: coordinationRepairs.held,
-    } as const;
-  if (kind === "unresolved-case")
-    return {
-      causeCode: "DOMAIN_SWITCH_UNRESOLVED",
-      repair: coordinationRepairs.unresolved,
-    } as const;
-  return {
+const switchRefusals = {
+  held: { causeCode: "DOMAIN_SWITCH_HELD", repair: coordinationRepairs.held },
+  unresolved: {
+    causeCode: "DOMAIN_SWITCH_UNRESOLVED",
+    repair: coordinationRepairs.unresolved,
+  },
+  unavailable: {
     causeCode: "DOMAIN_SWITCH_STATE_UNAVAILABLE",
     repair: coordinationRepairs.unavailable,
-  } as const;
-}
+  },
+} as const;
 
 type SwitchChangeOutcome =
   | {
@@ -90,12 +86,16 @@ type SwitchChangeOutcome =
       readonly kind: "refused";
       readonly causeCode:
         | "DOMAIN_REPORT_STATE_ROOT_INVALID"
-        | "DOMAIN_REPORT_WRITE_FAILED"
         | "DOMAIN_RUNTIME_UNSUPPORTED"
         | "DOMAIN_SWITCH_HELD"
         | "DOMAIN_SWITCH_UNRESOLVED"
         | "DOMAIN_SWITCH_STATE_UNAVAILABLE";
       readonly message: string;
+    }
+  | {
+      readonly kind: "write-failed";
+      readonly message: string;
+      readonly proof: TransactionProof<"switch.write">;
     }
   | {
       readonly kind: "unconfirmed";
@@ -149,23 +149,23 @@ async function persistSwitchChange(
     },
   );
   if (outcome.kind !== "ran") {
-    const refused = transactionRefusal(outcome.kind);
+    const refused = transactionRefusal(outcome.kind, switchRefusals);
     return {
       kind: "refused",
       causeCode: refused.causeCode,
       message: `Recording switch was not changed (${outcome.kind}). Repair: ${refused.repair}`,
     };
   }
-  if (written?.kind === "failed")
-    return {
-      kind: "refused",
-      causeCode: "DOMAIN_REPORT_WRITE_FAILED",
-      message: `Could not write switch.json in ${ready.stateRoot} (${written.detail}); switch was not changed. Repair: ${switchRepairs.write}`,
-    };
   if (written === undefined || outcome.proof.transactionState !== "completed")
     return {
       kind: "unconfirmed",
       message: `Could not confirm switch.json in ${ready.stateRoot}. Repair: ${coordinationRepairs.unconfirmed}`,
+      proof: outcome.proof,
+    };
+  if (written.kind === "failed")
+    return {
+      kind: "write-failed",
+      message: `Could not write switch.json in ${ready.stateRoot} (${written.detail}); switch was not changed. Repair: ${switchRepairs.write}`,
       proof: outcome.proof,
     };
   return {
@@ -221,7 +221,9 @@ function failedSwitchChange<const Identity extends string, const Result>(
       (
         selected: {
           readonly commandIdentity: Identity;
-          readonly causeCode: "DOMAIN_SWITCH_UNCONFIRMED";
+          readonly causeCode:
+            | "DOMAIN_REPORT_WRITE_FAILED"
+            | "DOMAIN_SWITCH_UNCONFIRMED";
         },
         facts: {
           readonly message: string;
@@ -233,15 +235,27 @@ function failedSwitchChange<const Identity extends string, const Result>(
   },
   changed: FailedSwitchChange,
 ): Result {
-  return changed.kind === "refused"
-    ? context.result(
+  switch (changed.kind) {
+    case "refused":
+      return context.result(
         { commandIdentity: identity, causeCode: changed.causeCode },
         { message: changed.message, data: null, effects: noEffects },
-      )
-    : context.result(
+      );
+    case "write-failed":
+      return context.result(
+        { commandIdentity: identity, causeCode: "DOMAIN_REPORT_WRITE_FAILED" },
+        { message: changed.message, data: null, transaction: changed.proof },
+      );
+    case "unconfirmed":
+      return context.result(
         { commandIdentity: identity, causeCode: "DOMAIN_SWITCH_UNCONFIRMED" },
         { message: changed.message, data: null, transaction: changed.proof },
       );
+    default: {
+      const unhandled: never = changed;
+      return unhandled;
+    }
+  }
 }
 
 function makeSwitchOnCommand(skill: string, state: SwitchState, host: Host) {

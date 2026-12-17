@@ -14,4 +14,4 @@ Write one `--kind review` record with repeated `--clean-rule` for each rule chec
 
 Record a fix finding only after the fix is committed, as the last commit; otherwise record it later. Write one `--kind finding --source fix` record with `--priority`, `--rule`, `--gap`, `--why`, `--finding` (report or thread URL), `--expected` and `--actual`. Pass `--introduced-by` only when an add-only fix cannot be blamed. When no design skill owns the cause, pass `--skill none --rule none`.
 
-Done when it confirms, skips or refuses. On a refusal, fix the named field once if the repair line says how; otherwise state it in one line and finish. Records are written only by this command.
+Done when it confirms, skips or refuses. On a refusal, fix the named field once if the repair line says how; otherwise state it in one line and finish. On a failed or handoff result, report it in one line and do not retry. Records are written only by this command.

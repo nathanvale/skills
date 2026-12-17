@@ -58,7 +58,7 @@ test("bun-design bundled CLI writes a record with recording on and skips with SU
       envelope: envelopeOf(ranOn),
     }).toMatchObject({
       exitCode: 0,
-      envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+      envelope: { result: { causeCode: "SUCCESS_COMPLETED" } },
     });
     expect(
       recordsIn(join(stateOn, "bun-design", "records")).map(

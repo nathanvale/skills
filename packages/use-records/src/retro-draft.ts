@@ -21,6 +21,7 @@ import { findPatterns } from "./patterns.ts";
 import type { RetroState } from "./retro-pending.ts";
 import { pendingStep } from "./retro-pending.ts";
 import type { FolderReading, RetroDefinition } from "./retro-suite.ts";
+import { transactionRefusal } from "./transaction-refusal.ts";
 import {
   plural,
   readSuite,
@@ -64,22 +65,17 @@ function refusedSummary(folders: readonly FolderReading[]): string {
   return items.length === 0 ? "" : ` Refused records: ${items.join(", ")}.`;
 }
 
-function transactionRefusal(kind: string) {
-  if (kind === "held-lock")
-    return {
-      causeCode: "DOMAIN_RETRO_DRAFT_HELD",
-      repair: draftRepairs.held,
-    } as const;
-  if (kind === "unresolved-case")
-    return {
-      causeCode: "DOMAIN_RETRO_DRAFT_UNRESOLVED",
-      repair: draftRepairs.unresolved,
-    } as const;
-  return {
+const draftRefusals = {
+  held: { causeCode: "DOMAIN_RETRO_DRAFT_HELD", repair: draftRepairs.held },
+  unresolved: {
+    causeCode: "DOMAIN_RETRO_DRAFT_UNRESOLVED",
+    repair: draftRepairs.unresolved,
+  },
+  unavailable: {
     causeCode: "DOMAIN_RETRO_STATE_UNAVAILABLE",
     repair: draftRepairs.unavailable,
-  } as const;
-}
+  },
+} as const;
 
 function makeDraftEvalCommand(
   definition: RetroDefinition,
@@ -321,7 +317,7 @@ function makeDraftEvalCommand(
         },
       );
       if (outcome.kind !== "ran") {
-        const refused = transactionRefusal(outcome.kind);
+        const refused = transactionRefusal(outcome.kind, draftRefusals);
         return refuse(
           refused.causeCode,
           `No case was drafted (${outcome.kind}). Repair: ${refused.repair}`,

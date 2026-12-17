@@ -7,10 +7,13 @@ export {
   entriesIn,
   envelopeOf,
   anyText,
+  anyNumber,
   folderMode,
   matching,
+  operationsIn,
   recordsIn,
   runCli,
+  settledIn,
   switchEnv,
 } from "./report-cli.ts";
 export { testSkillPackage } from "./skill-package.ts";

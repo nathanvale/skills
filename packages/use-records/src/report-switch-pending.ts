@@ -55,8 +55,15 @@ const stateStationWords = {
 const writeStationWords = {
   ...stationWords,
   causeCode: "DOMAIN_REPORT_WRITE_FAILED",
-  trigger: "The state root folder or switch.json could not be written.",
-  guidance: { next: { kind: "instruction", text: switchRepairs.write } },
+  trigger:
+    "The switch.json write started, but the state root folder or switch.json could not be written.",
+  guidance: {
+    handoff: {
+      owner: "human",
+      reason: "The switch.json write started and failed.",
+      inspect: [{ kind: "instruction", text: switchRepairs.write }],
+    },
+  },
   repairAction: `Repair: ${switchRepairs.write}`,
   independentObservable: "switch.json was not updated.",
 } as const;
@@ -261,7 +268,8 @@ function makeSwitchPendingCommand(
   return command({
     identity,
     route: ["report", "switch", "pending"],
-    summary: "List unfinished recording switch changes recorded in state.",
+    summary:
+      "List unfinished recording switch changes and report add writes recorded in state.",
     input: emptySwitchInput,
     capabilities: {},
     stations: [
@@ -279,7 +287,7 @@ function makeSwitchPendingCommand(
         },
         repairAction: null,
         independentObservable:
-          "The data lists unfinished recording switch changes.",
+          "The data lists unfinished recording switch changes and report add writes.",
       }),
       station(causes, {
         ...stationWords,
@@ -343,7 +351,7 @@ function makeSwitchPendingCommand(
       return context.result(
         { commandIdentity: identity, causeCode: succeeded },
         {
-          message: `${String(items.length)} unfinished recording switch ${noun}.`,
+          message: `${String(items.length)} unfinished recording ${noun}.`,
           data: { unfinished: items },
           effects: noEffects,
         },

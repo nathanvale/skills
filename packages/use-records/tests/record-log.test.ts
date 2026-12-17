@@ -367,9 +367,10 @@ describe("report add distinguishes post-rename sync failure from pre-rename fail
       expect(ran.envelope).toMatchObject({
         message: `Recorded this demo-design use in ${expectedPath}. Warning: Directory sync failed (EIO); durability was not confirmed. Do not retry report add.`,
         result: {
-          causeCode: "SUCCESS_UNCHANGED",
+          causeCode: "SUCCESS_COMPLETED",
           exitCode: 0,
           outcome: "success",
+          transactionState: "completed",
           data: {
             path: expectedPath,
             warning:
@@ -393,7 +394,7 @@ describe("report add distinguishes post-rename sync failure from pre-rename fail
     });
   });
 
-  test("pre-rename failure still refuses with DOMAIN_REPORT_WRITE_FAILED and publishes no record", async () => {
+  test("pre-rename failure is a failed, completed DOMAIN_REPORT_WRITE_FAILED write that publishes no record", async () => {
     await inFolderAsync(async (folder) => {
       const base = createRecordFiles();
       const files = {
@@ -428,7 +429,8 @@ describe("report add distinguishes post-rename sync failure from pre-rename fail
         result: {
           causeCode: "DOMAIN_REPORT_WRITE_FAILED",
           exitCode: 3,
-          outcome: "refused",
+          outcome: "failed",
+          transactionState: "completed",
           data: null,
         },
       });
