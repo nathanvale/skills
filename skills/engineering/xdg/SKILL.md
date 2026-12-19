@@ -27,7 +27,7 @@ Apply these XDG Base Directory Specification v0.8 rules when choosing, resolving
 ## Directory creation and naming
 
 - Create missing destination directories with mode `0700`. Leave permissions unchanged on any directory that already exists.
-- Namespace each tool under a lowercase, non-dotted subdirectory: `<base>/<app>/` for a standalone CLI, or `<base>/<suite>/<component>/` for a multi-tool suite.
+- Namespace each tool under a lowercase subdirectory with no leading dot: `<base>/<app>/` for a standalone CLI, or `<base>/<suite>/<component>/` for a multi-tool suite.
 - Use plain directory names inside XDG base directories, such as `$XDG_CONFIG_HOME/myapp/`, without a leading dot.
 
 ## Sources and platform notes
