@@ -183,10 +183,14 @@ function isStartingRunFolder(path: string): boolean {
 }
 
 function hasMarkEntry(path: string): boolean {
-  return (
-    lstatSync(join(path, testRunProcessMark), { throwIfNoEntry: false }) !==
-    undefined
-  );
+  try {
+    return (
+      lstatSync(join(path, testRunProcessMark), { throwIfNoEntry: false }) !==
+      undefined
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isLiveRunFolder(path: string): boolean {
@@ -239,7 +243,7 @@ function leftoversOf(
       .map((name) => join(folder, name))
       .filter(
         (path) =>
-          path !== runFolder && !isLiveRunFolder(path) && ownedBy(path, owner),
+          path !== runFolder && ownedBy(path, owner) && !isLiveRunFolder(path),
       ),
   );
 }
